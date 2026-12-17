@@ -3,6 +3,7 @@ import Quickshell.Hyprland
 import Quickshell.Services.Notifications
 import Quickshell.Wayland
 import QtQuick
+import qs.desk
 import qs.theme
 
 // Notices as they arrive, under the menu bar. A critical one stays until it is answered.
@@ -56,7 +57,7 @@ PanelWindow {
 
                 Timer {
                     interval: card.modelData.expireTimeout > 0 ? Math.max(3000, card.modelData.expireTimeout) : 6000
-                    running: !card.hovered && card.modelData.urgency !== NotificationUrgency.Critical
+                    running: !Desk.posing && !card.hovered && card.modelData.urgency !== NotificationUrgency.Critical
                     onTriggered: Notices.hide(card.modelData)
                 }
             }

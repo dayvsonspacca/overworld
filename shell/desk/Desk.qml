@@ -13,10 +13,12 @@ Singleton {
     property ShellScreen screen: Quickshell.screens[0] ?? null
     // No notice pops up, though all are kept.
     property bool quiet: false
-    // A picture of the screen is being taken, so what is on it stays as it is.
+    // A picture of the screen is being taken, so what is on it stays as it is: no panel opens or closes, no notice comes or goes.
     property bool posing: false
 
     function toggle(name: string): void {
+        if (posing)
+            return;
         if (panel === name) {
             close();
             return;

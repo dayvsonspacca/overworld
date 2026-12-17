@@ -84,7 +84,6 @@ PanelWindow {
                 if (root.held && !hover.hovered)
                     linger.restart();
                 root.held = false;
-                menu.visible = false;
             }
         }
     }
@@ -273,9 +272,10 @@ PanelWindow {
         color: "transparent"
 
         HyprlandFocusGrab {
-            active: menu.visible
+            // The shade would take the grab, and the menu would go with it.
+            active: menu.visible && !Desk.posing
             windows: [menu]
-            onCleared: if (!Desk.posing) menu.visible = false
+            onCleared: menu.visible = false
         }
 
         Rectangle {

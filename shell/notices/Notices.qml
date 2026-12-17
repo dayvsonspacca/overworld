@@ -12,7 +12,16 @@ Singleton {
     readonly property var all: [...server.trackedNotifications.values].reverse()
     // Those on the screen right now.
     property var popups: []
+    // Those that came while a picture was being taken, to show after it.
+    property var late: []
     property var arrivals: ({})
+
+    function show(): void {
+        if (Desk.posing || !late.length)
+            return;
+        popups = [...popups, ...late];
+        late = [];
+    }
 
     function hide(notice: Notification): void {
         popups = popups.filter(n => n !== notice);
@@ -53,9 +62,21 @@ Singleton {
         onNotification: notice => {
             notice.tracked = true;
             root.arrivals[notice.id] = new Date();
-            notice.closed.connect(() => root.popups = root.popups.filter(n => n !== notice));
+            notice.closed.connect(() => {
+                root.popups = root.popups.filter(n => n !== notice);
+                root.late = root.late.filter(n => n !== notice);
+            });
             if (!Desk.quiet || notice.urgency === NotificationUrgency.Critical)
-                root.popups = [...root.popups, notice];
+                root.late = [...root.late, notice];
+            root.show();
+        }
+    }
+
+    Connections {
+        target: Desk
+
+        function onPosingChanged(): void {
+            root.show();
         }
     }
 }

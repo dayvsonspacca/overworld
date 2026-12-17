@@ -4,64 +4,88 @@ import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
 import qs.desk
+import qs.lock
+import qs.notices
 import qs.theme
 
 // Pictures of the screen: all of it, or the part a drag picks. Each goes to the clipboard and to Pictures/Screenshots.
 Scope {
     id: root
 
+    // Where a part is being picked. The shade stays there, unseen, until the picture is taken: what lies under it
+    // gets the cursor and the keyboard back only then, and so doesn't change before.
     property ShellScreen screen: null
-    readonly property string script: 'folder="$(xdg-user-dir PICTURES)/Screenshots"; mkdir -p "$folder"; file="$folder/$(date +"%Y-%m-%d %H-%M-%S").png"; if grim "$@" "$file"; then wl-copy --type image/png < "$file"; notify-send -a Overworld -i "$file" "Screenshot copied" "It is also in the Screenshots folder"; else notify-send -a Overworld "The screenshot failed"; fi'
+    // From the choice until the picture is on disk.
+    property bool taking: false
 
     function focused(): ShellScreen {
         return Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? Quickshell.screens[0];
     }
 
-    function shoot(options: var): void {
-        Quickshell.execDetached(["sh", "-c", script, "sh", ...options]);
+    // False when there is nothing to start: a picture is still being taken, or the screen is locked.
+    function ready(): bool {
+        if (taking || Locker.locked)
+            return false;
+        // The notice of the last picture has no place in the next one.
+        Notices.popups.filter(n => n.appName === "Overworld").forEach(n => Notices.hide(n));
+        return true;
+    }
+
+    function take(options: var): void {
+        taking = true;
+        shot.options = options;
+        settle.start();
+    }
+
+    Binding {
+        target: Desk
+        property: "posing"
+        value: root.screen !== null || root.taking
+    }
+
+    Connections {
+        target: Locker
+
+        function onLockedChanged(): void {
+            root.screen = null;
+        }
     }
 
     IpcHandler {
         target: "capture"
 
         function region(): void {
-            Desk.close();
-            Desk.posing = true;
-            root.screen = root.focused();
+            if (root.ready())
+                root.screen = root.focused();
         }
 
         function screen(): void {
-            Desk.posing = true;
-            root.screen = null;
-            settle.options = ["-o", root.focused().name];
-            settle.start();
+            if (root.ready())
+                root.take(["-o", root.focused().name]);
         }
     }
 
-    // Waits for the shade to leave the screen before the picture is taken.
+    // Waits for the shade and the last notice to leave the screen before the picture is taken.
     Timer {
         id: settle
 
-        property var options
+        interval: 220
+        onTriggered: shot.running = true
+    }
 
-        interval: 120
-        onTriggered: {
-            root.shoot(options);
-            pose.start();
+    Process {
+        id: shot
+
+        property var options: []
+
+        command: ["sh", "-c", 'folder="$(xdg-user-dir PICTURES)/Screenshots"; mkdir -p "$folder"; file="$folder/$(date +"%Y-%m-%d %H-%M-%S").png"; grim "$@" "$file" && printf %s "$file"', "sh", ...options]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.screen = null;
+                root.taking = false;
+                Quickshell.execDetached(["sh", "-c", 'if [ "$1" ]; then wl-copy --type image/png < "$1"; notify-send -a Overworld -i "$1" "Screenshot copied" "It is also in the Screenshots folder"; else notify-send -a Overworld "The screenshot failed"; fi', "sh", text]);
+            }
         }
-    }
-
-    // The picture is taken by another program, which needs a moment to start.
-    Timer {
-        id: pose
-
-        interval: 500
-        onTriggered: Desk.posing = root.screen !== null
-    }
-
-    function cancel(): void {
-        screen = null;
-        Desk.posing = false;
     }
 
     LazyLoader {
@@ -89,7 +113,8 @@ Scope {
 
             Shortcut {
                 sequence: "Escape"
-                onActivated: root.cancel()
+                enabled: !root.taking
+                onActivated: root.screen = null
             }
 
             // The shade, in four parts around the hole.
@@ -108,12 +133,13 @@ Scope {
                     y: modelData.y
                     width: modelData.width
                     height: modelData.height
+                    visible: !root.taking
                     color: "#80000000"
                 }
             }
 
             Rectangle {
-                visible: shade.hole.width > 0
+                visible: shade.hole.width > 0 && !root.taking
                 x: shade.hole.x - 2
                 y: shade.hole.y - 2
                 width: shade.hole.width + 4
@@ -125,11 +151,12 @@ Scope {
 
             MouseArea {
                 anchors.fill: parent
+                enabled: !root.taking
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 cursorShape: Qt.CrossCursor
                 onPressed: event => {
                     if (event.button === Qt.RightButton)
-                        root.cancel();
+                        root.screen = null;
                     else
                         shade.from = Qt.point(event.x, event.y);
                 }
@@ -144,9 +171,7 @@ Scope {
                         shade.hole = Qt.rect(0, 0, 0, 0);
                         return;
                     }
-                    settle.options = ["-g", `${Math.round(root.screen.x + hole.x)},${Math.round(root.screen.y + hole.y)} ${Math.round(hole.width)}x${Math.round(hole.height)}`];
-                    root.screen = null;
-                    settle.start();
+                    root.take(["-g", `${Math.round(root.screen.x + hole.x)},${Math.round(root.screen.y + hole.y)} ${Math.round(hole.width)}x${Math.round(hole.height)}`]);
                 }
             }
         }

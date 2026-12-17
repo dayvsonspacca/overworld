@@ -17,15 +17,16 @@ PanelWindow {
     property bool ready: false
 
     function show(path: string, level: real): void {
-        if (!ready || Desk.panel === "controls")
+        if (!ready || Desk.posing || Desk.panel === "controls")
             return;
         root.path = path;
         root.level = level;
+        visible = true;
         moment.restart();
     }
 
     screen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? Quickshell.screens[0] ?? null
-    visible: moment.running
+    visible: false
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     implicitWidth: 240
@@ -66,6 +67,8 @@ PanelWindow {
         id: moment
 
         interval: 1400
+        running: root.visible && !Desk.posing
+        onTriggered: root.visible = false
     }
 
     Glass {
