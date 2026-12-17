@@ -15,12 +15,44 @@ PanelWindow {
 
     readonly property HyprlandWorkspace workspace: Hyprland.monitorFor(modelData)?.activeWorkspace ?? null
     readonly property bool free: !workspace || workspace.toplevels.values.length === 0
-    readonly property bool shown: free || hover.hovered || menu.visible
-    readonly property int hovered: {
-        for (let i = 0; i < tiles.count; i++)
-            if (tiles.itemAt(i)?.hovered)
-                return i;
-        return -1;
+    readonly property bool shown: free || hover.hovered || linger.running || menu.visible
+
+    // Under the cursor the icons grow. Everything is worked out from where they lie at rest, which the growing doesn't change:
+    // an icon that measured the cursor against its own moving place would grow, move, lose the cursor and start over.
+    readonly property int count: apps.length + 1
+    readonly property real pitch: 50
+    readonly property real restWidth: count * pitch
+    readonly property real restLeft: (width - restWidth) / 2
+    // Where the cursor is or was last, and how far the growing has come, from 0 to 1.
+    property real cursor: width / 2
+    property real swell: over ? 1 : 0
+    readonly property bool over: menu.visible || (hover.hovered && Math.abs(hover.point.position.x - width / 2) <= restWidth / 2 + 12)
+    readonly property int hovered: hover.hovered && over ? Math.min(count - 1, Math.floor(reach / pitch)) : -1
+    readonly property real reach: Math.max(0, Math.min(restWidth, cursor - restLeft))
+
+    readonly property var slots: {
+        const growths = [];
+        for (let i = 0; i < count; i++) {
+            const away = Math.abs((i + 0.5) * pitch - reach) / 120;
+            growths.push(1 + (away < 1 ? 0.175 * swell * (1 + Math.cos(Math.PI * away)) : 0));
+        }
+        const wide = i => 44 * growths[i] + 6;
+
+        // The point of the row under the cursor stays there, and the rest makes room around it.
+        const at = Math.min(count - 1, Math.floor(reach / pitch));
+        let x = restLeft + reach - (reach / pitch - at) * wide(at);
+        for (let i = 0; i < at; i++)
+            x -= wide(i);
+
+        return growths.map((growth, i) => {
+            const slot = {x: x + 3, growth};
+            x += wide(i);
+            return slot;
+        });
+    }
+
+    Behavior on swell {
+        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
     }
 
     // Kept apps in their order, then the open ones that aren't kept.
@@ -45,19 +77,24 @@ PanelWindow {
     screen: modelData
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
-    implicitWidth: Math.min(modelData.width, Math.max(400, dock.width + 160))
     implicitHeight: 150
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.namespace: "overworld:dock"
 
-    anchors.bottom: true
+    // As wide as the screen, so it never changes size while the Dock does.
+    anchors {
+        bottom: true
+        left: true
+        right: true
+    }
 
     // The edge reaches past the Dock's sides, so it stays in while the Dock is up: a cursor there would lose the Dock it had just called.
+    // The Dock stays in until it is all the way down, so a cursor can catch it as it leaves.
     mask: Region {
         item: edge
 
         Region {
-            item: root.shown ? area : null
+            item: dock.rise > 0 ? area : null
         }
     }
 
@@ -66,7 +103,7 @@ PanelWindow {
 
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        width: parent.width
+        width: root.restWidth + 184
         height: 3
     }
 
@@ -75,7 +112,7 @@ PanelWindow {
 
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        width: dock.width
+        width: root.restWidth + 24
         height: dock.height + 8
     }
 
@@ -85,36 +122,48 @@ PanelWindow {
 
         HoverHandler {
             id: hover
+
+            onPointChanged: if (hovered) root.cursor = point.position.x
+            onHoveredChanged: hovered ? linger.stop() : linger.restart()
+        }
+
+        // A cursor that slips off for an instant doesn't send the Dock away.
+        Timer {
+            id: linger
+
+            interval: 250
         }
 
         Rectangle {
             id: dock
 
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: root.shown ? parent.height - height - 8 : parent.height + 4
-            width: row.width + 24
+            // 1 is up and 0 is out of sight.
+            property real rise: root.shown ? 1 : 0
+
+            x: root.slots[0].x - 15
+            y: parent.height + 4 - (height + 12) * rise
+            width: root.slots[root.count - 1].x + 44 * root.slots[root.count - 1].growth + 15 - x
             height: 68
             radius: Theme.radiusPanel
             color: Theme.glass
             border.width: 1
             border.color: Theme.edge
 
-            Behavior on y {
-                NumberAnimation { duration: 240; easing.type: Easing.OutQuint }
+            Behavior on rise {
+                NumberAnimation { duration: 280; easing.type: Easing.OutCubic }
             }
 
-            Row {
-                id: row
-
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 12
-                spacing: 6
+            // The tiles' places are the window's.
+            Item {
+                x: -dock.x
+                y: 12
+                height: 44
 
                 DockTile {
                     label: "Chat"
                     running: root.chat.visible
-                    near: root.hovered === 0
+                    slot: root.slots[0]
+                    hovered: root.hovered === 0
                     onPicked: root.chat.toggle()
 
                     Rectangle {
@@ -149,7 +198,8 @@ PanelWindow {
                         label: modelData.entry?.name ?? modelData.id
                         icon: Apps.icon(modelData.entry?.icon ?? modelData.id)
                         running: modelData.windows.length > 0
-                        near: root.hovered >= 0 && Math.abs(root.hovered - index) === 1
+                        slot: root.slots[index + 1] ?? root.slots[0]
+                        hovered: root.hovered === index + 1
                         onPicked: {
                             const windows = modelData.windows;
                             if (!windows.length)
@@ -183,7 +233,7 @@ PanelWindow {
         }
 
         anchor.window: root
-        anchor.rect.x: tile ? tile.mapToItem(null, tile.width / 2, 0).x - width / 2 : 0
+        anchor.rect.x: tile ? tile.x + tile.width / 2 - width / 2 : 0
         anchor.rect.y: root.height - dock.height - 16 - height
         implicitWidth: 200
         implicitHeight: options.implicitHeight + 12

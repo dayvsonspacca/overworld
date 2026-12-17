@@ -4,20 +4,16 @@ import Quickshell.Services.SystemTray
 import Quickshell.Wayland
 import Quickshell.Widgets
 import QtQuick
-import qs.chat
 import qs.controls
 import qs.desk
 import qs.system
 import qs.theme
 
-// The app in use on the left; the agent, the machine and the time on the right.
+// The app in use on the left; the machine and the time on the right.
 PanelWindow {
     id: root
 
     required property ShellScreen modelData
-
-    // Set by the shell, which owns the Chat's window.
-    required property var chat
 
     readonly property HyprlandMonitor monitor: Hyprland.monitorFor(modelData)
     readonly property Toplevel window: {
@@ -74,28 +70,6 @@ PanelWindow {
         anchors.right: parent.right
         anchors.rightMargin: 10
         spacing: 4
-
-        BarItem {
-            readonly property bool waiting: Chats.waiting
-
-            label: "Chat"
-            on: root.chat.visible
-            onClicked: root.chat.toggle()
-
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 8
-                height: 8
-                radius: 4
-                color: Chats.waiting || Chats.working ? Theme.accent : "transparent"
-                border.width: 1.5
-                border.color: Chats.waiting || Chats.working ? Theme.accent : Theme.muted
-            }
-
-            Label {
-                text: Chats.waiting ? "Claude is waiting" : Chats.working ? "Claude is working" : "Claude"
-            }
-        }
 
         Repeater {
             model: SystemTray.items

@@ -27,7 +27,6 @@ ShellRoot {
 
             MenuBar {
                 modelData: screen.modelData
-                chat: chatWindow
             }
 
             Dock {

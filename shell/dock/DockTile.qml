@@ -3,15 +3,15 @@ import QtQuick
 import qs.controls
 import qs.theme
 
-// An app of the Dock. It grows under the cursor, and its neighbours a little.
+// An app of the Dock, which says where it goes, how much it grows and whether the cursor is on it.
 Item {
     id: root
 
     required property string label
     property string icon
     property bool running: false
-    property bool near: false
-    readonly property bool hovered: mouse.containsMouse
+    required property var slot
+    property bool hovered: false
     default property alias content: holder.data
 
     signal picked
@@ -19,14 +19,9 @@ Item {
     signal another
     signal asked
 
-    readonly property real growth: hovered ? 1.35 : near ? 1.15 : 1
-
-    width: 44 * growth
+    x: slot.x
+    width: 44 * slot.growth
     height: 44
-
-    Behavior on width {
-        NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
-    }
 
     Accessible.role: Accessible.Button
     Accessible.name: label
@@ -39,7 +34,7 @@ Item {
         anchors.bottom: parent.bottom
         width: 44
         height: 44
-        scale: root.width / 44
+        scale: root.slot.growth
         transformOrigin: Item.Bottom
 
         IconImage {
@@ -81,13 +76,12 @@ Item {
         }
     }
 
+    // It takes in the gap to the next tile, half on each side.
     MouseArea {
-        id: mouse
-
         anchors.fill: parent
-        anchors.topMargin: -12
-        anchors.bottomMargin: -12
-        hoverEnabled: true
+        anchors.margins: -12
+        anchors.leftMargin: -3
+        anchors.rightMargin: -3
         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
         onClicked: event => event.button === Qt.RightButton ? root.asked() : event.button === Qt.MiddleButton ? root.another() : root.picked()
     }
