@@ -36,7 +36,9 @@ Singleton {
 
     function icon(notice: Notification): string {
         const entry = Apps.entry(notice.desktopEntry || notice.appName);
-        return notice.image || Apps.icon(notice.appIcon || entry?.icon || "dialog-information");
+        // notify-send and others give the name of an icon as the notice's picture.
+        const named = notice.image.startsWith("image://icon/") ? notice.image.slice(13) : "";
+        return !named && notice.image || Apps.icon(named || notice.appIcon || entry?.icon || "dialog-information");
     }
 
     NotificationServer {
