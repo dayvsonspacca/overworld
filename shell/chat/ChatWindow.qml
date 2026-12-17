@@ -14,6 +14,7 @@ FloatingWindow {
     readonly property Chat chat: Chats.current
     readonly property bool narrow: width < 640
     property bool listing: false
+    readonly property bool sendable: field.text.trim() !== "" && Acp.ready && !Chats.starting
 
     readonly property Toplevel shown: ToplevelManager.toplevels.values.find(t => t.appId === "org.quickshell" && t.title === title) ?? null
     // Open, but on another workspace or under an app that fills the screen.
@@ -50,10 +51,9 @@ FloatingWindow {
     }
 
     function submit(): void {
-        const text = field.text.trim();
-        if (!text || !Acp.ready || Chats.starting)
+        if (!sendable)
             return;
-        Chats.send(text);
+        Chats.send(field.text.trim());
         field.text = "";
         view.pinned = true;
     }
@@ -410,7 +410,8 @@ FloatingWindow {
                     implicitHeight: 44
                     radius: Theme.radiusLarge
                     filled: true
-                    opacity: stops || (field.text.trim() && Acp.ready) ? 1 : 0.5
+                    enabled: stops || root.sendable
+                    opacity: enabled ? 1 : 0.5
                     label: stops ? "Stop" : "Send"
                     path: stops ? "M6 6h12v12H6z" : "M12 19V5M6 11l6-6 6 6"
                     onClicked: stops ? root.chat.stop() : root.submit()

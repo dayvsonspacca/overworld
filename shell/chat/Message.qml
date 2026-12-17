@@ -103,7 +103,17 @@ Item {
                     path: "M9 6l6 6-6 6"
                     color: Theme.muted
                     rotation: call.open ? 90 : 0
-                    opacity: root.body ? 1 : 0
+                    visible: root.body !== ""
+                }
+
+                // With nothing to open yet, whether it is still running.
+                Rectangle {
+                    visible: !chevron.visible
+                    anchors.centerIn: chevron
+                    width: 6
+                    height: 6
+                    radius: 3
+                    color: root.status === "in_progress" ? Theme.accent : Theme.muted
                 }
 
                 Text {
