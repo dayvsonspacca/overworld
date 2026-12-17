@@ -47,6 +47,9 @@ FloatingWindow {
     implicitHeight: 680
     minimumSize: Qt.size(380, 400)
 
+    // Closed from outside, as with Super+W, it would still count as asked for, and never open again.
+    onClosed: visible = false
+
     onChatChanged: {
         view.pinned = true;
         field.focusInput();
