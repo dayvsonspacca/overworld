@@ -104,14 +104,21 @@ FloatingWindow {
         onActivated: Chats.compose()
     }
 
+    Shortcut {
+        sequence: "Escape"
+        enabled: sidebar.covers
+        onActivated: sidebar.closed()
+    }
+
     Sidebar {
         id: sidebar
 
+        covers: root.narrow && root.listing
         visible: !root.narrow || root.listing
         z: 1
         width: root.narrow ? parent.width : 232
         height: parent.height
-        onPicked: {
+        onClosed: {
             root.listing = false;
             field.focusInput();
         }
@@ -120,6 +127,8 @@ FloatingWindow {
     Item {
         id: main
 
+        // Tab doesn't go under the list.
+        enabled: !sidebar.covers
         anchors.left: root.narrow ? parent.left : sidebar.right
         anchors.right: parent.right
         height: parent.height
@@ -152,7 +161,7 @@ FloatingWindow {
                 anchors.right: close.left
                 anchors.leftMargin: root.narrow ? 52 : 24
                 anchors.rightMargin: 12
-                text: root.chat ? Chats.list.find(c => c.id === root.chat.session)?.title ?? "New conversation" : ""
+                text: root.chat ? Chats.name(root.chat.session) : ""
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 color: Theme.text

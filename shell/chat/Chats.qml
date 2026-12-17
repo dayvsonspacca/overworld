@@ -14,7 +14,7 @@ Singleton {
     // Uniji's name for the agent that only reads; see agents/reader.
     readonly property string agent: "overworld-chat"
 
-    // {id, title}, the most recent first.
+    // {id, title}, the most recent first; `name` also gives one to those without a title.
     property var list: []
     // Null is a new conversation, which exists once its first message is sent.
     property Chat current: null
@@ -31,6 +31,10 @@ Singleton {
     readonly property bool waiting: Object.values(opened).some(c => c.questions.length > 0)
 
     property var opened: ({})
+
+    function name(id: string): string {
+        return list.find(c => c.id === id)?.title || opened[id]?.opening.trim().replace(/\s+/g, " ") || "New conversation";
+    }
 
     function open(id: string): void {
         problem = "";
@@ -86,7 +90,7 @@ Singleton {
     function refresh(): void {
         Acp.call("session/list", {cwd: folder}, (result, error) => {
             if (result)
-                list = result.sessions.map(s => ({id: s.sessionId, title: s.title || "New conversation"}));
+                list = result.sessions.map(s => ({id: s.sessionId, title: s.title ?? ""}));
         });
     }
 

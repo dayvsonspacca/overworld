@@ -9,6 +9,8 @@ QtObject {
     property bool loading: false
     property string state: "idle"
     property string problem
+    // The first thing the person said, which names the conversation until the agent does.
+    property string opening
     // Sent, but not yet in the conversation.
     property list<string> outbox: []
     // What the agent waits for a person to answer, oldest first: {id, method, params}.
@@ -36,6 +38,8 @@ QtObject {
     function send(text: string): void {
         problem = "";
         outbox = [...outbox, text];
+        if (!opening)
+            opening = text;
         Acp.call("session/prompt", {sessionId: session, prompt: [{type: "text", text}]}, (result, error) => {
             const left = [...outbox];
             left.splice(left.indexOf(text), 1);
@@ -70,6 +74,8 @@ QtObject {
         switch (update.sessionUpdate) {
         case "user_message":
             put("user", update.messageId, update);
+            if (!opening)
+                opening = plain(update.content ?? []);
             break;
         case "agent_message":
             put("agent", update.messageId, update);
