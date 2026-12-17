@@ -19,7 +19,7 @@ FloatingWindow {
     // Open, but on another workspace or under an app that fills the screen.
     readonly property bool away: {
         const place = Hyprland.toplevels.values.find(t => t.wayland === shown)?.workspace;
-        return visible && place && !shown.activated ? !place.active || place.hasFullscreen : false;
+        return visible && shown && place && !shown.activated ? !place.active || place.hasFullscreen : false;
     }
 
     function show(): void {
@@ -90,8 +90,25 @@ FloatingWindow {
         }
     }
 
+    Component {
+        id: call
+
+        Call {
+            onTaken: {
+                Chats.open(chat.session);
+                root.show();
+            }
+        }
+    }
+
     Connections {
         target: Chats
+
+        // Activated also holds under the search or the shade of a picture, where the question is still seen.
+        function onAsked(chat: Chat, question: var): void {
+            if (!root.visible || !root.shown?.activated || sidebar.covers || Chats.current !== chat)
+                call.createObject(root, {chat, question});
+        }
 
         function onReturned(text: string): void {
             if (!field.text)

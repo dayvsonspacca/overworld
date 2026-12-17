@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="shell" x1="0" y1="8" x2="0" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff8f2"/>
+      <stop offset=".7" stop-color="#f0d3d6"/>
+      <stop offset="1" stop-color="#d9aebb"/>
+    </linearGradient>
+    <linearGradient id="bubble" x1="0" y1="32" x2="0" y2="102" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2a1a32"/>
+      <stop offset="1" stop-color="#6f3561"/>
+    </linearGradient>
+  </defs>
+  <path d="M42 8H86C112 8 120 16 120 42V86C120 112 112 120 86 120H42C16 120 8 112 8 86V42C8 16 16 8 42 8Z" fill="url(#shell)"/>
+  <path d="M44 32H84C96 32 102 38 102 50V68C102 80 96 86 84 86H66L48 102V86H44C32 86 26 80 26 68V50C26 38 32 32 44 32Z" fill="url(#bubble)"/>
+  <path d="M44 52H84" fill="none" stroke="#ffb27a" stroke-width="8" stroke-linecap="round"/>
+  <path d="M44 68H68" fill="none" stroke="#fdf1ea" stroke-width="8" stroke-linecap="round"/>
+  <path d="M42 8.750H86C111.400 8.750 119.250 16.600 119.250 42V86C119.250 111.400 111.400 119.250 86 119.250H42C16.600 119.250 8.750 111.400 8.750 86V42C8.750 16.600 16.600 8.750 42 8.750Z" fill="none" stroke="#8a4a6a" stroke-opacity=".45" stroke-width="1.500"/>
+</svg>

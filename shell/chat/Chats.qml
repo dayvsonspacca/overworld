@@ -26,9 +26,8 @@ Singleton {
     // A message that couldn't start its conversation, handed back so it isn't lost.
     signal returned(string text)
 
-    // Over every conversation opened: an agent at work, and one that needs an answer.
-    readonly property bool working: Object.values(opened).some(c => c.working)
-    readonly property bool waiting: Object.values(opened).some(c => c.questions.length > 0)
+    // The agent of a conversation, in view or not, needs an answer.
+    signal asked(Chat chat, var question)
 
     property var opened: ({})
 
@@ -147,8 +146,11 @@ Singleton {
 
         function onAsked(id: var, method: string, params: var): void {
             const chat = root.opened[params.sessionId];
-            if (chat)
-                chat.questions = [...chat.questions, {id, method, params}];
+            if (!chat)
+                return;
+            const question = {id, method, params};
+            chat.questions = [...chat.questions, question];
+            root.asked(chat, question);
         }
 
         function onWithdrawn(id: var): void {
