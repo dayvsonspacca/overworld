@@ -7,15 +7,18 @@ Rectangle {
     required property string text
     property bool filled: false
     property bool checked: false
+    // For what can't be undone.
+    property bool danger: false
+    readonly property bool hovered: enabled && mouse.containsMouse
 
     signal clicked
 
     implicitWidth: label.implicitWidth + 28
     implicitHeight: 32
-    radius: 16
-    color: filled || checked ? Theme.accent : mouse.containsMouse ? Theme.selected : "transparent"
-    border.width: activeFocus ? 2 : 1
-    border.color: activeFocus ? Theme.text : filled || checked ? Theme.accent : Theme.line
+    radius: height / 2
+    color: danger ? Theme.danger : filled || checked ? (hovered ? Theme.accentLit : Theme.accent) : hovered ? Theme.hover : Theme.track
+    border.width: activeFocus ? 2 : 0
+    border.color: Theme.text
     activeFocusOnTab: true
 
     Accessible.role: Accessible.Button
@@ -32,7 +35,7 @@ Rectangle {
         text: root.text
         textFormat: Text.PlainText
         elide: Text.ElideRight
-        color: root.filled || root.checked ? Theme.accentText : Theme.text
+        color: root.filled || root.checked || root.danger ? Theme.accentText : Theme.text
         font.family: Theme.sans
         font.pixelSize: Theme.small
         font.variableAxes: Theme.strong
@@ -45,5 +48,21 @@ Rectangle {
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: root.clicked()
+        // As IconButton does, though less, as it is wider.
+        onContainsPressChanged: {
+            rise.running = !containsPress;
+            if (containsPress)
+                root.scale = 0.96;
+        }
+    }
+
+    NumberAnimation {
+        id: rise
+
+        target: root
+        property: "scale"
+        to: 1
+        duration: 180
+        easing.type: Easing.OutCubic
     }
 }

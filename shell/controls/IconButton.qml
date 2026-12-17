@@ -11,14 +11,18 @@ Rectangle {
     property alias solid: icon.solid
     property alias tint: icon.color
     property bool filled: false
+    // Its color while nothing happens to it.
+    property color rest: "transparent"
     readonly property bool hovered: enabled && mouse.containsMouse
+    // Drawn as under the cursor. A place beside it that does the same can light it too.
+    property bool lit: hovered
 
     signal clicked
 
     implicitWidth: 32
     implicitHeight: 32
     radius: Theme.radius
-    color: filled ? Qt.lighter(Theme.accent, hovered ? 1.18 : 1) : hovered ? Theme.hover : "transparent"
+    color: filled ? (lit ? Theme.accentLit : Theme.accent) : lit ? Theme.hover : rest
     border.width: activeFocus ? 2 : 0
     border.color: filled ? Theme.text : Theme.accent
     activeFocusOnTab: true

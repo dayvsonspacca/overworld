@@ -28,15 +28,13 @@ Item {
         anchors.fill: parent
         radius: height / 2
         color: Theme.track
-        border.width: root.activeFocus ? 2 : 0
-        border.color: Theme.accent
     }
 
     Rectangle {
         width: Math.max(height, knob.x + knob.width)
         height: parent.height
         radius: height / 2
-        color: Theme.dark ? Theme.text : Theme.accent
+        color: Theme.accent
     }
 
     Rectangle {
@@ -47,8 +45,17 @@ Item {
         height: parent.height
         radius: height / 2
         color: "#ffffff"
-        border.width: Theme.dark ? 0 : 1
+        border.width: 1
         border.color: Theme.accent
+    }
+
+    // Over the bar, which would hide it.
+    Rectangle {
+        anchors.fill: parent
+        radius: height / 2
+        color: "transparent"
+        border.width: root.activeFocus ? 2 : 0
+        border.color: Theme.text
     }
 
     MouseArea {

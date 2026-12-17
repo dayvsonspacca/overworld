@@ -16,16 +16,19 @@ Singleton {
     readonly property color muted: dark ? "#cdb3c3" : "#6a4c60"
     readonly property color line: dark ? "#513a5a" : "#e2cfd8"
     readonly property color accent: dark ? "#ffb27a" : "#b23a52"
+    // The accent under the cursor. It goes away from the text on it, which stays readable.
+    readonly property color accentLit: dark ? Qt.lighter(accent, 1.18) : Qt.darker(accent, 1.18)
     readonly property color accentText: dark ? "#35162b" : "#fffafa"
-    readonly property color danger: dark ? "#ff9a9a" : "#a8202f"
+    readonly property color danger: dark ? "#ffa3a3" : "#a8202f"
 
     // Glass sits over the wallpaper and blurs it; a card is a lighter patch on it.
-    readonly property color glass: dark ? "#d93a2245" : "#e0fff6f5"
-    readonly property color edge: dark ? "#24ffffff" : "#80ffffff"
-    readonly property color card: dark ? "#1fffffff" : "#1c5a2448"
-    readonly property color track: dark ? "#2effffff" : "#265a2448"
-    // What a button without a color of its own gets under the cursor. It shows over a card, where `selected` is lost.
-    readonly property color hover: dark ? "#3dffffff" : "#305a2448"
+    readonly property color glass: dark ? "#ee3a2245" : "#eafff6f5"
+    readonly property color edge: dark ? "#24ffffff" : "#265a2448"
+    readonly property color card: dark ? "#17ffffff" : "#1c5a2448"
+    readonly property color track: dark ? "#25ffffff" : "#265a2448"
+    // What a button without a color of its own gets under the cursor. It shows over a card, where `selected` is lost,
+    // and over `track`, which a button with text rests on.
+    readonly property color hover: dark ? "#35ffffff" : "#4a5a2448"
     readonly property color bar: dark ? "#8c2a1630" : "#a6ffffff"
 
     readonly property var sky: dark ? ["#2c1c48", "#8a3d6b", "#f08a6c", "#ffcf8f"] : ["#8fbfe8", "#c3d8ee", "#fbdcd0", "#fff0d8"]
