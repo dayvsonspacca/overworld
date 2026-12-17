@@ -188,6 +188,8 @@ Overlay {
                         width: content.width
                         notice: modelData
                         color: Theme.card
+                        onClicked: if (opens) Notices.open(notice)
+                        onDismissed: notice.dismiss()
                     }
                 }
 

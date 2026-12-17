@@ -9,10 +9,18 @@ Rectangle {
     required property Notification notice
     readonly property var actions: (notice?.actions ?? []).filter(a => a.identifier !== "default")
     property alias hovered: hover.hovered
+    readonly property bool critical: Notices.critical(notice)
+    // Whether a click on it opens something.
+    readonly property bool opens: Notices.action(notice) !== null || Notices.window(notice) !== null
+
+    signal clicked
+    signal dismissed
 
     implicitHeight: content.implicitHeight + 24
     radius: 18
     color: Theme.glass
+    border.width: critical ? 1 : 0
+    border.color: critical ? Theme.danger : Theme.edge
 
     HoverHandler {
         id: hover
@@ -20,8 +28,8 @@ Rectangle {
 
     MouseArea {
         anchors.fill: parent
-        cursorShape: Qt.PointingHandCursor
-        onClicked: Notices.activate(root.notice)
+        cursorShape: root.opens ? Qt.PointingHandCursor : Qt.ArrowCursor
+        onClicked: root.clicked()
     }
 
     AppIcon {
@@ -49,11 +57,12 @@ Rectangle {
                 width: parent.width - 60
                 strong: true
                 text: root.notice?.summary ?? ""
+                color: root.critical ? Theme.danger : Theme.text
             }
 
             Label {
                 anchors.right: parent.right
-                visible: !hover.hovered
+                visible: !close.shown
                 text: root.notice ? Qt.formatTime(Notices.arrivals[root.notice.id], "h:mm AP") : ""
                 color: Theme.muted
                 font.pixelSize: 12
@@ -91,7 +100,12 @@ Rectangle {
     }
 
     IconButton {
-        visible: hover.hovered || activeFocus
+        id: close
+
+        readonly property bool shown: hover.hovered || activeFocus
+
+        // Not `visible`, which would keep the focus from ever reaching it.
+        opacity: shown ? 1 : 0
         anchors.right: parent.right
         anchors.rightMargin: 8
         y: 8
@@ -101,6 +115,10 @@ Rectangle {
         size: 12
         label: "Dismiss"
         path: Glyphs.close
-        onClicked: root.notice.dismiss()
+        onClicked: {
+            if (activeFocus)
+                nextItemInFocusChain().forceActiveFocus(Qt.TabFocusReason);
+            root.dismissed();
+        }
     }
 }

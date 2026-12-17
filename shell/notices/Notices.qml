@@ -2,6 +2,7 @@ pragma Singleton
 
 import Quickshell
 import Quickshell.Services.Notifications
+import Quickshell.Wayland
 import QtQuick
 import qs.desk
 
@@ -21,6 +22,14 @@ Singleton {
             return;
         popups = [...popups, ...late];
         late = [];
+        read();
+    }
+
+    // The controls list the notices, so they don't pop up again after them. A critical one still waits for its answer,
+    // and one that isn't kept would be lost.
+    function read(): void {
+        if (Desk.panel === "controls")
+            popups = popups.filter(n => critical(n) || n.transient);
     }
 
     function hide(notice: Notification): void {
@@ -34,13 +43,26 @@ Singleton {
             notice.dismiss();
     }
 
-    // What a click on the notice does, which apps name "default".
-    function activate(notice: Notification): void {
-        const action = notice.actions.find(a => a.identifier === "default");
-        if (action)
-            action.invoke();
+    function critical(notice: Notification): bool {
+        return notice?.urgency === NotificationUrgency.Critical;
+    }
+
+    // What a click on the notice does, which apps name "default"; without it, the app's window comes to the front.
+    function action(notice: Notification): NotificationAction {
+        return notice?.actions.find(a => a.identifier === "default") ?? null;
+    }
+
+    function window(notice: Notification): Toplevel {
+        const app = Apps.entry(notice?.desktopEntry || notice?.appName || "")?.id;
+        return app ? ToplevelManager.toplevels.values.find(t => Apps.entry(t.appId)?.id === app) ?? null : null;
+    }
+
+    function open(notice: Notification): void {
+        if (action(notice))
+            action(notice).invoke();
         else
-            notice.dismiss();
+            window(notice)?.activate();
+        Desk.close();
     }
 
     function icon(notice: Notification): string {
@@ -66,7 +88,7 @@ Singleton {
                 root.popups = root.popups.filter(n => n !== notice);
                 root.late = root.late.filter(n => n !== notice);
             });
-            if (!Desk.quiet || notice.urgency === NotificationUrgency.Critical)
+            if (!Desk.quiet || root.critical(notice))
                 root.late = [...root.late, notice];
             root.show();
         }
@@ -77,6 +99,10 @@ Singleton {
 
         function onPosingChanged(): void {
             root.show();
+        }
+
+        function onPanelChanged(): void {
+            root.read();
         }
     }
 }
