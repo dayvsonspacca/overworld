@@ -1,6 +1,8 @@
 pragma Singleton
 
 import Quickshell
+import Quickshell.Io
+import Qt.labs.folderlistmodel
 import QtQuick
 
 Singleton {
@@ -8,6 +10,32 @@ Singleton {
 
     // Icons drawn for Overworld, by the name of the icon each one replaces. Another terminal or file manager only needs a line here.
     readonly property var drawn: ({"kitty": "terminal.svg", "org.gnome.Nautilus": "files.svg"})
+
+    // Pictures the person chose for apps, by the same name: ~/.config/overworld/icons/kitty.png. They win over any other.
+    readonly property var chosen: {
+        const found = {};
+        // It is read again when a picture takes the place of another, which leaves the count as it was.
+        for (let i = 0; folder.status === FolderListModel.Ready && i < folder.count; i++)
+            // Its time is in the address, so that a new picture under the same name is seen.
+            found[folder.get(i, "fileName").replace(/\.[^.]+$/, "")] = `${folder.get(i, "fileUrl")}?${folder.get(i, "fileModified").getTime()}`;
+        return found;
+    }
+
+    FolderListModel {
+        id: folder
+
+        nameFilters: ["*.png", "*.svg"]
+        showDirs: false
+    }
+
+    // Only a folder that exists is watched.
+    Process {
+        readonly property string path: `${Quickshell.env("XDG_CONFIG_HOME") || `${Quickshell.env("HOME")}/.config`}/overworld/icons`
+
+        running: true
+        command: ["mkdir", "-p", path]
+        onExited: folder.folder = `file://${path}`
+    }
 
     function entry(id: string): DesktopEntry {
         // Reading the list makes what calls this follow the apps installed.
@@ -22,6 +50,8 @@ Singleton {
     }
 
     function icon(name: string): string {
+        if (chosen[name])
+            return chosen[name];
         if (drawn[name])
             return Qt.resolvedUrl(drawn[name]);
         return (name && Quickshell.iconPath(name, true)) || Qt.resolvedUrl("app.svg");

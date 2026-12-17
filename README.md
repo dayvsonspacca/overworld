@@ -55,6 +55,7 @@ qs -c overworld ipc call chat ask "What is using port 8080?"
 | --- | --- |
 | `~/.config/overworld/hyprland.lua` | Hyprland settings for this machine, such as its keyboard layout and monitors; it runs last |
 | `~/.config/overworld/dock.json` | The apps kept in the Dock, which its menu also changes |
+| `~/.config/overworld/icons` | Your own icons for apps, PNG or SVG, each named as the `Icon` of the app's desktop entry: `kitty.png` |
 
 ## License
 
