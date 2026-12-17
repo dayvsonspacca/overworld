@@ -7,15 +7,20 @@ Rectangle {
 
     required property string label
     property bool on: false
+    property int padding: 8
+    readonly property alias hovered: mouse.containsMouse
     default property alias content: row.data
 
     signal clicked
-    signal scrolled(bool up)
+    signal rightClicked
+    signal middleClicked
+    // How far the wheel turned: 120 is one notch, and up is positive.
+    signal scrolled(int delta)
 
-    implicitWidth: row.implicitWidth + 16
+    implicitWidth: row.implicitWidth + 2 * padding
     implicitHeight: 24
     radius: 6
-    color: on ? Theme.track : mouse.containsMouse ? Theme.card : "transparent"
+    color: on || mouse.pressed ? Theme.track : mouse.containsMouse ? Theme.card : "transparent"
 
     Accessible.role: Accessible.Button
     Accessible.name: label
@@ -33,7 +38,8 @@ Rectangle {
 
         anchors.fill: parent
         hoverEnabled: true
-        onClicked: root.clicked()
-        onWheel: event => root.scrolled(event.angleDelta.y > 0)
+        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+        onClicked: event => event.button === Qt.RightButton ? root.rightClicked() : event.button === Qt.MiddleButton ? root.middleClicked() : root.clicked()
+        onWheel: event => root.scrolled(event.angleDelta.y)
     }
 }

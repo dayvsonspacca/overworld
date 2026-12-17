@@ -2,7 +2,6 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Services.SystemTray
 import Quickshell.Wayland
-import Quickshell.Widgets
 import QtQuick
 import qs.controls
 import qs.desk
@@ -21,6 +20,14 @@ PanelWindow {
         return active?.activated && monitor?.activeWorkspace?.toplevels.values.some(t => t.wayland === active) ? active : null;
     }
 
+    // Many apps in the background would fill the bar: the ones past the fifth, and those that say they are idle, are tucked away.
+    // In order of their ids, as they come in a new one each time the shell starts.
+    readonly property var items: [...SystemTray.items.values].sort((a, b) => a.id.localeCompare(b.id))
+    readonly property var awake: items.filter(item => item.status !== Status.Passive)
+    readonly property var front: awake.length > 6 ? awake.filter((item, i) => i < 5 || item.status === Status.NeedsAttention) : awake
+    readonly property var tucked: items.filter(item => !front.includes(item))
+    property bool unfolded: false
+
     screen: modelData
     color: Theme.bar
     implicitHeight: Theme.barHeight
@@ -30,6 +37,12 @@ PanelWindow {
         top: true
         left: true
         right: true
+    }
+
+    // A menu leaves the bar in reach, so a click on its empty part closes it here.
+    MouseArea {
+        anchors.fill: parent
+        onClicked: Desk.close()
     }
 
     Row {
@@ -59,46 +72,54 @@ PanelWindow {
         Label {
             anchors.verticalCenter: parent.verticalCenter
             leftPadding: 6
-            width: Math.min(implicitWidth, root.width / 2 - 200)
+            width: Math.max(0, Math.min(implicitWidth, root.width / 2 - 200, right.x - left.x - x - 24))
             visible: text !== ""
             text: root.window?.title ?? ""
         }
     }
 
     Row {
+        id: right
+
         anchors.verticalCenter: parent.verticalCenter
         anchors.right: parent.right
         anchors.rightMargin: 10
         spacing: 4
 
         Repeater {
-            model: SystemTray.items
+            model: ScriptModel {
+                values: root.unfolded ? root.tucked : []
+            }
 
-            MouseArea {
-                id: item
+            TrayItem {
+                on: menu.visible && menu.item === modelData
+                onAsked: menu.toggle(this)
+                onHoveredChanged: tip.follow(this)
+            }
+        }
 
-                required property SystemTrayItem modelData
+        BarItem {
+            visible: root.tucked.length > 0
+            label: root.unfolded ? "Show fewer apps" : `Show ${root.tucked.length} more`
+            padding: 6
+            onClicked: root.unfolded = !root.unfolded
+            onHoveredChanged: tip.follow(this)
 
-                anchors.verticalCenter: parent.verticalCenter
-                width: 24
-                height: 24
-                acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-                Accessible.role: Accessible.Button
-                Accessible.name: modelData.tooltipTitle || modelData.title || modelData.id
-                onClicked: event => {
-                    if (event.button === Qt.MiddleButton)
-                        modelData.secondaryActivate();
-                    else if (event.button === Qt.RightButton || modelData.onlyMenu)
-                        modelData.hasMenu && modelData.display(root, mapToItem(null, 0, 0).x, root.height);
-                    else
-                        modelData.activate();
-                }
+            Glyph {
+                size: 12
+                path: root.unfolded ? Glyphs.right : Glyphs.left
+            }
+        }
 
-                IconImage {
-                    anchors.centerIn: parent
-                    implicitSize: 16
-                    source: item.modelData.icon
-                }
+        Repeater {
+            model: ScriptModel {
+                values: root.front
+            }
+
+            TrayItem {
+                on: menu.visible && menu.item === modelData
+                onAsked: menu.toggle(this)
+                onHoveredChanged: tip.follow(this)
             }
         }
 
@@ -106,7 +127,7 @@ PanelWindow {
             label: "Controls"
             on: Desk.panel === "controls"
             onClicked: Desk.toggle("controls")
-            onScrolled: up => Sound.set(Math.max(0, Math.min(1, Sound.volume + (up ? 0.05 : -0.05))))
+            onScrolled: delta => Sound.set(Math.max(0, Math.min(1, Sound.volume + (delta > 0 ? 0.05 : -0.05))))
 
             Glyph {
                 path: Net.glyph
@@ -142,6 +163,30 @@ PanelWindow {
                 font.features: ({tnum: 1})
             }
         }
+    }
+
+    TrayMenu {
+        id: menu
+
+        function toggle(item: TrayItem): void {
+            if (visible && menu.item === item.modelData) {
+                Desk.close();
+                return;
+            }
+            menu.item = item.modelData;
+            at = item.mapToItem(null, 0, 0).x;
+            Desk.screen = root.modelData;
+            Desk.panel = panel;
+        }
+
+        // One for each screen's bar.
+        panel: `tray ${root.modelData.name}`
+    }
+
+    Tip {
+        id: tip
+
+        anchor.window: root
     }
 
     SystemClock {
