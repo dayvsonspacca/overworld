@@ -10,7 +10,7 @@ import qs.desk
 import qs.system
 import qs.theme
 
-// The app in use on the left; the agent, the workspaces and the machine on the right.
+// The app in use on the left; the agent, the machine and the time on the right.
 PanelWindow {
     id: root
 
@@ -97,29 +97,6 @@ PanelWindow {
             }
         }
 
-        Row {
-            spacing: 0
-
-            Repeater {
-                model: Hyprland.workspaces.values.filter(w => w.id > 0 && w.monitor === root.monitor)
-
-                BarItem {
-                    required property HyprlandWorkspace modelData
-
-                    label: `Workspace ${modelData.name}`
-                    on: modelData.active
-                    implicitWidth: 24
-                    onClicked: modelData.activate()
-
-                    Label {
-                        text: modelData.name
-                        color: modelData.urgent ? Theme.accent : Theme.text
-                        font.features: ({tnum: 1})
-                    }
-                }
-            }
-        }
-
         Repeater {
             model: SystemTray.items
 
@@ -182,11 +159,12 @@ PanelWindow {
         }
 
         BarItem {
-            label: "Clock"
-            onClicked: Desk.toggle("controls")
+            label: "Calendar"
+            on: Desk.panel === "calendar"
+            onClicked: Desk.toggle("calendar")
 
             Label {
-                text: Qt.formatDateTime(clock.date, "ddd MMM d  h:mm AP")
+                text: Qt.formatDateTime(clock.date, "ddd MMM d  h:mm:ss AP")
                 font.features: ({tnum: 1})
             }
         }
@@ -195,6 +173,6 @@ PanelWindow {
     SystemClock {
         id: clock
 
-        precision: SystemClock.Minutes
+        precision: SystemClock.Seconds
     }
 }

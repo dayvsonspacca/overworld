@@ -52,8 +52,13 @@ PanelWindow {
 
     anchors.bottom: true
 
+    // The edge reaches past the Dock's sides, so it stays in while the Dock is up: a cursor there would lose the Dock it had just called.
     mask: Region {
-        item: root.shown ? area : edge
+        item: edge
+
+        Region {
+            item: root.shown ? area : null
+        }
     }
 
     Item {
@@ -68,93 +73,94 @@ PanelWindow {
     Item {
         id: area
 
-        anchors.horizontalCenter: dock.horizontalCenter
+        anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         width: dock.width
         height: dock.height + 8
     }
 
+    // Holds the Dock rather than lying behind it, where the tiles would take the cursor from it.
     Item {
         anchors.fill: parent
 
         HoverHandler {
             id: hover
         }
-    }
 
-    Rectangle {
-        id: dock
-
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: root.shown ? parent.height - height - 8 : parent.height + 4
-        width: row.width + 24
-        height: 68
-        radius: Theme.radiusPanel
-        color: Theme.glass
-        border.width: 1
-        border.color: Theme.edge
-
-        Behavior on y {
-            NumberAnimation { duration: 240; easing.type: Easing.OutQuint }
-        }
-
-        Row {
-            id: row
+        Rectangle {
+            id: dock
 
             anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 12
-            spacing: 6
+            y: root.shown ? parent.height - height - 8 : parent.height + 4
+            width: row.width + 24
+            height: 68
+            radius: Theme.radiusPanel
+            color: Theme.glass
+            border.width: 1
+            border.color: Theme.edge
 
-            DockTile {
-                label: "Chat"
-                running: root.chat.visible
-                near: root.hovered === 0
-                onPicked: root.chat.toggle()
-
-                Rectangle {
-                    anchors.fill: parent
-                    anchors.margins: 2
-                    radius: 10
-                    color: Theme.accent
-
-                    Glyph {
-                        anchors.centerIn: parent
-                        size: 24
-                        path: Glyphs.chat
-                        color: Theme.accentText
-                    }
-                }
+            Behavior on y {
+                NumberAnimation { duration: 240; easing.type: Easing.OutQuint }
             }
 
-            Repeater {
-                id: tiles
+            Row {
+                id: row
 
-                model: ScriptModel {
-                    values: root.apps
-                    objectProp: "id"
-                }
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 12
+                spacing: 6
 
                 DockTile {
-                    id: tile
+                    label: "Chat"
+                    running: root.chat.visible
+                    near: root.hovered === 0
+                    onPicked: root.chat.toggle()
 
-                    required property var modelData
-                    required property int index
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: 2
+                        radius: 10
+                        color: Theme.accent
 
-                    label: modelData.entry?.name ?? modelData.id
-                    icon: Apps.icon(modelData.entry?.icon ?? modelData.id)
-                    running: modelData.windows.length > 0
-                    near: root.hovered >= 0 && Math.abs(root.hovered - index) === 1
-                    onPicked: {
-                        const windows = modelData.windows;
-                        if (!windows.length)
-                            Apps.launch(modelData.entry);
-                        else
-                            // The next window after the one in use, so clicks walk through them.
-                            windows[(windows.findIndex(w => w.activated) + 1) % windows.length].activate();
+                        Glyph {
+                            anchors.centerIn: parent
+                            size: 24
+                            path: Glyphs.chat
+                            color: Theme.accentText
+                        }
                     }
-                    onAnother: Apps.launch(modelData.entry)
-                    onAsked: menu.open(tile)
+                }
+
+                Repeater {
+                    id: tiles
+
+                    model: ScriptModel {
+                        values: root.apps
+                        objectProp: "id"
+                    }
+
+                    DockTile {
+                        id: tile
+
+                        required property var modelData
+                        required property int index
+
+                        label: modelData.entry?.name ?? modelData.id
+                        icon: Apps.icon(modelData.entry?.icon ?? modelData.id)
+                        running: modelData.windows.length > 0
+                        near: root.hovered >= 0 && Math.abs(root.hovered - index) === 1
+                        onPicked: {
+                            const windows = modelData.windows;
+                            if (!windows.length)
+                                Apps.launch(modelData.entry);
+                            else
+                                // The next window after the one in use, so clicks walk through them.
+                                windows[(windows.findIndex(w => w.activated) + 1) % windows.length].activate();
+                        }
+                        onAnother: Apps.launch(modelData.entry)
+                        onAsked: menu.open(tile)
+                    }
                 }
             }
         }

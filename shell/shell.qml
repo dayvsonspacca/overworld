@@ -47,6 +47,8 @@ ShellRoot {
 
     Controls {}
 
+    CalendarPanel {}
+
     Toasts {}
 
     Osd {}
