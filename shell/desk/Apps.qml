@@ -2,10 +2,13 @@ pragma Singleton
 
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 import Qt.labs.folderlistmodel
 import QtQuick
 
 Singleton {
+    id: root
+
     readonly property var all: [...DesktopEntries.applications.values].filter(e => !e.noDisplay).sort((a, b) => a.name.localeCompare(b.name))
 
     // Icons drawn for Overworld, by the name of the icon each one replaces. Another terminal or file manager only needs a line here.
@@ -73,7 +76,32 @@ Singleton {
         return all.map(e => ({entry: e, rank: rank(e)})).filter(r => r.rank < 4).sort((a, b) => a.rank - b.rank).map(r => r.entry);
     }
 
-    function launch(entry: DesktopEntry): void {
-        entry?.execute();
+    // The apps called that have no window yet, by id. One that never opens any is let go after a while.
+    property var starting: []
+
+    function launch(app: DesktopEntry): void {
+        if (!app)
+            return;
+        app.execute();
+        if (ToplevelManager.toplevels.values.some(window => entry(window.appId)?.id === app.id))
+            return;
+        starting = [...starting, app.id];
+        patience.restart();
+    }
+
+    Timer {
+        id: patience
+
+        interval: 8000
+        onTriggered: root.starting = []
+    }
+
+    Connections {
+        target: ToplevelManager.toplevels
+
+        function onObjectInsertedPost(window: Toplevel): void {
+            const id = root.entry(window.appId)?.id;
+            root.starting = root.starting.filter(other => other !== id);
+        }
     }
 }

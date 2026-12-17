@@ -11,6 +11,8 @@ Item {
     required property string icon
     property string cover: ""
     property bool running: false
+    // It was called and has no window yet.
+    property bool starting: false
     required property var slot
     property bool hovered: false
     property alias beside: beside.data
@@ -44,6 +46,16 @@ Item {
         height: 44
         scale: root.slot.growth
         transformOrigin: Item.Bottom
+
+        // Fades at once, so that even a short press is seen, and comes back slower.
+        NumberAnimation on opacity {
+            id: back
+
+            running: false
+            to: 1
+            duration: 180
+            easing.type: Easing.OutCubic
+        }
 
         AppIcon {
             visible: !cover.ready
@@ -82,7 +94,9 @@ Item {
     }
 
     Rectangle {
-        visible: root.running
+        id: dot
+
+        visible: root.running || root.starting
         anchors.horizontalCenter: holder.horizontalCenter
         anchors.top: parent.bottom
         anchors.topMargin: 4
@@ -90,6 +104,15 @@ Item {
         height: 4
         radius: 2
         color: Theme.text
+
+        SequentialAnimation on opacity {
+            running: root.starting
+            loops: Animation.Infinite
+            onStopped: dot.opacity = 1
+
+            NumberAnimation { to: 0.35; duration: 700; easing.type: Easing.InOutSine }
+            NumberAnimation { to: 1; duration: 700; easing.type: Easing.InOutSine }
+        }
     }
 
     Rectangle {
@@ -124,6 +147,11 @@ Item {
         anchors.rightMargin: -3
         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
         onClicked: event => event.button === Qt.RightButton ? root.asked() : event.button === Qt.MiddleButton ? root.another() : root.picked()
+        onContainsPressChanged: {
+            back.running = !containsPress;
+            if (containsPress)
+                holder.opacity = 0.65;
+        }
     }
 
     Item {

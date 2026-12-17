@@ -220,10 +220,13 @@ PanelWindow {
                         icon: Apps.icon(modelData.entry?.icon ?? modelData.id)
                         cover: player?.trackArtUrl ?? ""
                         running: modelData.windows.length > 0
+                        starting: !running && Apps.starting.includes(modelData.id)
                         slot: root.slots[index] ?? root.nowhere
                         hovered: root.hovered === index
                         onPicked: {
                             const windows = modelData.windows;
+                            if (starting)
+                                return;
                             if (!windows.length)
                                 Apps.launch(modelData.entry);
                             else
