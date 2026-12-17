@@ -6,6 +6,9 @@ import QtQuick
 Singleton {
     readonly property var all: [...DesktopEntries.applications.values].filter(e => !e.noDisplay).sort((a, b) => a.name.localeCompare(b.name))
 
+    // Icons drawn for Overworld, by the name of the icon each one replaces. Another terminal or file manager only needs a line here.
+    readonly property var drawn: ({"kitty": "terminal.svg", "org.gnome.Nautilus": "files.svg"})
+
     function entry(id: string): DesktopEntry {
         // Reading the list makes what calls this follow the apps installed.
         if (!all.length || !id)
@@ -19,6 +22,8 @@ Singleton {
     }
 
     function icon(name: string): string {
+        if (drawn[name])
+            return Qt.resolvedUrl(drawn[name]);
         return (name && Quickshell.iconPath(name, true)) || Qt.resolvedUrl("app.svg");
     }
 
