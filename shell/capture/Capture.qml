@@ -26,10 +26,12 @@ Scope {
 
         function region(): void {
             Desk.close();
+            Desk.posing = true;
             root.screen = root.focused();
         }
 
         function screen(): void {
+            Desk.posing = true;
             root.screen = null;
             settle.options = ["-o", root.focused().name];
             settle.start();
@@ -43,7 +45,23 @@ Scope {
         property var options
 
         interval: 120
-        onTriggered: root.shoot(options)
+        onTriggered: {
+            root.shoot(options);
+            pose.start();
+        }
+    }
+
+    // The picture is taken by another program, which needs a moment to start.
+    Timer {
+        id: pose
+
+        interval: 500
+        onTriggered: Desk.posing = root.screen !== null
+    }
+
+    function cancel(): void {
+        screen = null;
+        Desk.posing = false;
     }
 
     LazyLoader {
@@ -71,7 +89,7 @@ Scope {
 
             Shortcut {
                 sequence: "Escape"
-                onActivated: root.screen = null
+                onActivated: root.cancel()
             }
 
             // The shade, in four parts around the hole.
@@ -111,7 +129,7 @@ Scope {
                 cursorShape: Qt.CrossCursor
                 onPressed: event => {
                     if (event.button === Qt.RightButton)
-                        root.screen = null;
+                        root.cancel();
                     else
                         shade.from = Qt.point(event.x, event.y);
                 }

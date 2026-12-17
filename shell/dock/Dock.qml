@@ -17,7 +17,10 @@ PanelWindow {
 
     readonly property HyprlandWorkspace workspace: Hyprland.monitorFor(modelData)?.activeWorkspace ?? null
     readonly property bool free: !workspace || workspace.toplevels.values.length === 0
-    readonly property bool shown: free || hover.hovered || linger.running || menu.visible
+    readonly property bool shown: free || pointed || linger.running || menu.visible
+    // Picking a part of the screen covers the Dock and takes the cursor from it, but the Dock stays as it was for the picture.
+    property bool held: false
+    readonly property bool pointed: hover.hovered || held
 
     // Under the cursor the icons grow. Everything is worked out from where they lie at rest, which the growing doesn't change:
     // an icon that measured the cursor against its own moving place would grow, move, lose the cursor and start over.
@@ -38,10 +41,10 @@ PanelWindow {
     // Where the cursor is or was last, and how far the growing has come, from 0 to 1.
     property real cursor: width / 2
     property real swell: over ? 1 : 0
-    readonly property bool over: menu.visible || (hover.hovered && Math.abs(hover.point.position.x - width / 2) <= restWidth / 2 + 12)
+    readonly property bool over: menu.visible || (pointed && Math.abs(cursor - width / 2) <= restWidth / 2 + 12)
     readonly property real reach: Math.max(0, Math.min(restWidth, cursor - restLeft))
     readonly property int reached: rest.filter(tile => tile.start <= reach).length - 1
-    readonly property int hovered: hover.hovered && over ? reached : -1
+    readonly property int hovered: pointed && over ? reached : -1
 
     readonly property var slots: {
         const growths = rest.map(tile => {
@@ -63,6 +66,21 @@ PanelWindow {
             x += wide(i);
             return slot;
         });
+    }
+
+    Connections {
+        target: Desk
+
+        function onPosingChanged(): void {
+            if (Desk.posing) {
+                root.held = hover.hovered || linger.running;
+            } else {
+                if (root.held && !hover.hovered)
+                    linger.restart();
+                root.held = false;
+                menu.visible = false;
+            }
+        }
     }
 
     Behavior on swell {
@@ -269,7 +287,7 @@ PanelWindow {
         HyprlandFocusGrab {
             active: menu.visible
             windows: [menu]
-            onCleared: menu.visible = false
+            onCleared: if (!Desk.posing) menu.visible = false
         }
 
         Rectangle {
