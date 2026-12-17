@@ -7,7 +7,11 @@ Overlay {
     id: root
 
     panel: "calendar"
-    onVisibleChanged: month.offset = 0
+    onVisibleChanged: {
+        month.offset = 0;
+        // Not on what Tab left it the last time.
+        month.forceActiveFocus();
+    }
 
     Glass {
         anchors.right: parent.right

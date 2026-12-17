@@ -23,11 +23,39 @@ Card {
         width: parent.width
         height: 26
 
-        Label {
-            anchors.verticalCenter: parent.verticalCenter
-            x: 4
-            strong: true
-            text: Qt.formatDate(root.first, "MMMM yyyy")
+        // The month's name, which goes back to this one from any other.
+        Rectangle {
+            width: name.width + 16
+            height: parent.height
+            x: -4
+            radius: Theme.radius
+            color: today.containsMouse ? Theme.hover : "transparent"
+            border.width: activeFocus ? 2 : 0
+            border.color: Theme.accent
+            activeFocusOnTab: root.offset !== 0
+
+            Accessible.role: root.offset ? Accessible.Button : Accessible.StaticText
+            Accessible.name: root.offset ? `${name.text}, back to this month` : name.text
+            Keys.onSpacePressed: root.offset = 0
+            Keys.onReturnPressed: root.offset = 0
+
+            Label {
+                id: name
+
+                anchors.centerIn: parent
+                strong: true
+                text: Qt.formatDate(root.first, "MMMM yyyy")
+            }
+
+            MouseArea {
+                id: today
+
+                anchors.fill: parent
+                enabled: root.offset !== 0
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.offset = 0
+            }
         }
 
         Row {
@@ -57,6 +85,8 @@ Card {
 
     Grid {
         columns: 7
+        // Room for the longest month, so that what is below stays where it is.
+        height: 22 + 6 * 25
 
         Repeater {
             model: ["S", "M", "T", "W", "T", "F", "S"]

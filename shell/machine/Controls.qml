@@ -15,6 +15,8 @@ Overlay {
 
     property string page
     property bool leaving: false
+    // What ends the session and has been clicked once, which a second click confirms.
+    property string sure
 
     readonly property BluetoothAdapter bluetooth: Bluetooth.defaultAdapter
     readonly property var profiles: [PowerProfile.PowerSaver, PowerProfile.Balanced, ...(PowerProfiles.hasPerformanceProfile ? [PowerProfile.Performance] : [])]
@@ -25,6 +27,23 @@ Overlay {
         page = "";
         leaving = false;
         month.offset = 0;
+        // Not on what Tab left it the last time.
+        content.forceActiveFocus();
+    }
+    onLeavingChanged: sure = ""
+
+    Timer {
+        id: doubt
+
+        interval: 3000
+        onTriggered: root.sure = ""
+    }
+
+    // The second half of a double click isn't an answer.
+    Timer {
+        id: twice
+
+        interval: Application.styleHints.mouseDoubleClickInterval
     }
 
     Glass {
@@ -32,14 +51,14 @@ Overlay {
         anchors.rightMargin: 8
         y: Theme.barHeight + 8
         width: 336
-        height: Math.min(content.implicitHeight + 24, parent.height - y - 8)
+        height: Math.min(content.implicitHeight + foot.height + 34, parent.height - y - 8)
 
-        Flickable {
-            anchors.fill: parent
-            anchors.margins: 12
+        Scroll {
+            x: 12
+            y: 12
+            width: parent.width - 24
+            height: foot.y - y - 10
             contentHeight: content.implicitHeight
-            boundsBehavior: Flickable.StopAtBounds
-            clip: true
 
             Column {
                 id: content
@@ -95,29 +114,39 @@ Overlay {
 
                         Toggle {
                             width: grid.cell
+                            title: "Night light"
+                            detail: Night.on ? "On" : "Off"
+                            path: Glyphs.moon
+                            on: Night.on
+                            onClicked: Night.on = !Night.on
+                        }
+
+                        // It only asks the system, which the theme follows.
+                        Toggle {
+                            width: grid.cell
+                            title: "Dark"
+                            detail: Theme.dark ? "On" : "Off"
+                            path: Glyphs.contrast
+                            on: Theme.dark
+                            onClicked: Quickshell.execDetached(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", Theme.dark ? "prefer-light" : "prefer-dark"])
+                        }
+
+                        Toggle {
+                            width: grid.cell
                             title: "Quiet"
-                            detail: Desk.quiet ? "No notices pop up" : "Off"
+                            detail: Desk.quiet ? "On" : "Off"
                             path: Glyphs.bell
                             on: Desk.quiet
                             onClicked: Desk.quiet = !Desk.quiet
                         }
 
                         Toggle {
-                            width: grid.cell
-                            title: "Night light"
-                            detail: Night.on ? "On" : "Off"
-                            path: Glyphs.sun
-                            on: Night.on
-                            onClicked: Night.on = !Night.on
-                        }
-
-                        Toggle {
                             visible: Battery.available
                             width: grid.cell
-                            title: root.profile
-                            detail: Battery.left
+                            title: "Power"
+                            detail: root.profile
                             path: Battery.glyph
-                            on: PowerProfiles.profile !== PowerProfile.Balanced
+                            on: PowerProfiles.profile === PowerProfile.Performance
                             onClicked: PowerProfiles.profile = root.profiles[(root.profiles.indexOf(PowerProfiles.profile) + 1) % root.profiles.length]
                         }
                     }
@@ -127,7 +156,10 @@ Overlay {
                     visible: root.page === "" && Sound.available
                     title: "Sound"
                     value: Sound.volume
+                    path: Sound.glyph
+                    muted: Sound.muted
                     onMoved: value => Sound.set(value)
+                    onToggled: Sound.toggleMute()
                 }
 
                 Level {
@@ -150,7 +182,7 @@ Overlay {
                 Item {
                     visible: root.page === "" && Notices.all.length > 0
                     width: parent.width
-                    height: 24
+                    height: 26
 
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
@@ -159,28 +191,19 @@ Overlay {
                         text: "Notices"
                     }
 
-                    MouseArea {
+                    TextButton {
                         anchors.right: parent.right
-                        anchors.rightMargin: 12
-                        width: clear.implicitWidth
-                        height: parent.height
-                        cursorShape: Qt.PointingHandCursor
-                        Accessible.role: Accessible.Button
+                        implicitHeight: 26
+                        text: "Clear"
                         Accessible.name: "Clear the notices"
                         onClicked: Notices.clear()
-
-                        Label {
-                            id: clear
-
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "Clear"
-                            color: Theme.accent
-                        }
                     }
                 }
 
                 Repeater {
-                    model: root.page === "" ? Notices.all : []
+                    model: ScriptModel {
+                        values: root.page === "" ? Notices.all : []
+                    }
 
                     NoticeCard {
                         required property var modelData
@@ -192,66 +215,96 @@ Overlay {
                         onDismissed: notice.dismiss()
                     }
                 }
+            }
+        }
 
-                Item {
-                    width: parent.width
-                    height: 32
+        // Always in reach, however long the notices are.
+        Column {
+            id: foot
+
+            x: 12
+            y: parent.height - height - 12
+            width: parent.width - 24
+            spacing: 10
+
+            Item {
+                width: parent.width
+                height: 32
+
+                Row {
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: 12
+                    spacing: 10
 
                     Label {
-                        anchors.verticalCenter: parent.verticalCenter
-                        x: 12
                         text: Quickshell.env("USER") ?? ""
                     }
 
-                    Row {
-                        anchors.right: parent.right
-                        anchors.rightMargin: 4
-
-                        IconButton {
-                            grid: 16
-                            size: 16
-                            label: "Lock"
-                            path: Glyphs.lock
-                            onClicked: {
-                                Desk.close();
-                                Locker.lock();
-                            }
-                        }
-
-                        IconButton {
-                            grid: 16
-                            size: 16
-                            label: "Power"
-                            path: Glyphs.power
-                            color: root.leaving ? Theme.track : "transparent"
-                            onClicked: root.leaving = !root.leaving
-                        }
+                    Label {
+                        visible: Battery.available
+                        text: Battery.left
+                        color: Theme.muted
                     }
                 }
 
-                Grid {
-                    visible: root.leaving
-                    width: parent.width
-                    columns: 2
-                    spacing: 8
+                Row {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 4
 
-                    Repeater {
-                        model: [
-                            {text: "Sleep", act: () => Session.suspend()},
-                            {text: "Log out", act: () => Session.logOut()},
-                            {text: "Restart", act: () => Session.restart()},
-                            {text: "Shut down", act: () => Session.shutDown()}
-                        ]
+                    IconButton {
+                        grid: 16
+                        size: 16
+                        label: "Lock"
+                        path: Glyphs.lock
+                        onClicked: {
+                            Desk.close();
+                            Locker.lock();
+                        }
+                    }
 
-                        TextButton {
-                            required property var modelData
+                    IconButton {
+                        grid: 16
+                        size: 16
+                        label: "Power"
+                        path: Glyphs.power
+                        rest: root.leaving ? Theme.track : "transparent"
+                        onClicked: root.leaving = !root.leaving
+                    }
+                }
+            }
 
-                            width: (content.width - 8) / 2
-                            text: modelData.text
-                            onClicked: {
-                                Desk.close();
-                                modelData.act();
+            Grid {
+                visible: root.leaving
+                width: parent.width
+                columns: 2
+                spacing: 8
+
+                Repeater {
+                    model: [
+                        {text: "Sleep", act: () => Session.suspend()},
+                        {text: "Log out", loses: true, act: () => Session.logOut()},
+                        {text: "Restart", loses: true, act: () => Session.restart()},
+                        {text: "Shut down", loses: true, act: () => Session.shutDown()}
+                    ]
+
+                    TextButton {
+                        required property var modelData
+
+                        width: (foot.width - 8) / 2
+                        danger: root.sure === modelData.text
+                        text: danger ? `${modelData.text} now?` : modelData.text
+                        onClicked: {
+                            // The unsaved work of every app goes with the session.
+                            if (modelData.loses && !danger) {
+                                root.sure = modelData.text;
+                                doubt.restart();
+                                twice.restart();
+                                return;
                             }
+                            if (twice.running)
+                                return;
+                            Desk.close();
+                            modelData.act();
                         }
                     }
                 }

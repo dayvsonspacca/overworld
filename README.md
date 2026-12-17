@@ -11,7 +11,7 @@ A Linux desktop for developers with AI at its center, made of parts that work to
 | Hyprland | `hypr/` | Windows, shortcuts and blur |
 | Reader | `agents/reader` | Claude limited to reading files and the web, which is what the Chat talks to |
 
-It follows the system's light or dark preference.
+It follows the system's light or dark preference, which the controls switch.
 
 ## Install
 
