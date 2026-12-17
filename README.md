@@ -34,7 +34,7 @@ uniji agent add claude-acp
 
 | Keys | |
 | --- | --- |
-| Super | Search: open an app, or ask Claude what you typed |
+| Super | Search: open an app, or ask the Chat what you typed |
 | Super+C | Chat |
 | Super+A | Controls, calendar and notices |
 | Super+L | Lock |

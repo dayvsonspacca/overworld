@@ -5,7 +5,7 @@ import qs.desk
 import qs.dock
 import qs.theme
 
-// Opens an app, or hands what was typed to Claude. Ctrl+Return asks whatever is selected.
+// Opens an app, or hands what was typed to the Chat. Ctrl+Return asks whatever is selected.
 Overlay {
     id: root
 
@@ -70,7 +70,7 @@ Overlay {
             font.family: Theme.sans
             font.pixelSize: 20
 
-            Accessible.name: "Search apps or ask Claude"
+            Accessible.name: "Search apps"
             Keys.onDownPressed: root.selected = (root.selected + 1) % Math.max(1, root.count)
             Keys.onUpPressed: root.selected = (root.selected - 1 + root.count) % Math.max(1, root.count)
             Keys.onReturnPressed: event => event.modifiers & Qt.ControlModifier ? root.ask() : root.run(root.selected)
@@ -79,7 +79,7 @@ Overlay {
             Label {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: !input.text && !input.preeditText
-                text: "Search apps or ask Claude"
+                text: "Search apps"
                 color: Theme.muted
                 font.pixelSize: 20
             }
@@ -142,7 +142,7 @@ Overlay {
                         anchors.verticalCenter: parent.verticalCenter
                         x: 54
                         width: parent.width - 100
-                        text: row.app?.name ?? `Ask Claude “${root.query}”`
+                        text: row.app?.name ?? `Ask “${root.query}”`
                         color: row.on ? Theme.accentText : Theme.text
                         font.pixelSize: Theme.body
                     }
