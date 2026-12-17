@@ -1,4 +1,4 @@
-import Quickshell.Networking
+import Quickshell
 import QtQuick
 import qs.controls
 import qs.system
@@ -10,6 +10,16 @@ Page {
     // The network whose password is being typed.
     property var asking: null
     property string problem
+    // While a password is typed or the cursor is on the list, its order holds still, whatever the signals do.
+    readonly property bool held: asking !== null || over.hovered
+    property var shown: []
+
+    function refresh(): void {
+        const now = Net.networks;
+        shown = held ? [...shown.filter(n => now.includes(n)), ...now.filter(n => !shown.includes(n))] : now;
+        if (!now.includes(asking))
+            asking = null;
+    }
 
     function pick(network: var): void {
         problem = "";
@@ -23,7 +33,20 @@ Page {
     }
 
     title: "Wi-Fi"
+    path: Glyphs.wifi
+    on: Net.enabled
     spacing: 4
+    onSwitched: Net.toggle()
+    onHeldChanged: refresh()
+    Component.onCompleted: refresh()
+
+    Connections {
+        target: Net
+
+        function onNetworksChanged(): void {
+            root.refresh();
+        }
+    }
 
     Binding {
         target: Net.wifi
@@ -40,20 +63,14 @@ Page {
         bottomPadding: 6
     }
 
-    Label {
-        visible: root.problem !== ""
-        width: parent.width
-        wrapMode: Text.Wrap
-        text: root.problem
-        color: Theme.danger
-    }
-
-    Flickable {
+    Scroll {
         width: parent.width
         height: Math.min(contentHeight, 340)
         contentHeight: list.implicitHeight
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
+
+        HoverHandler {
+            id: over
+        }
 
         Column {
             id: list
@@ -61,7 +78,9 @@ Page {
             width: parent.width
 
             Repeater {
-                model: Net.networks
+                model: ScriptModel {
+                    values: root.shown
+                }
 
                 Column {
                     id: item
@@ -73,6 +92,7 @@ Page {
                     Entry {
                         title: item.modelData.name
                         detail: item.modelData.stateChanging ? "Connecting" : item.modelData.connected ? "Connected" : item.modelData.known ? "Saved" : Net.open(item.modelData) ? "Open" : ""
+                        action: item.modelData.connected ? "Disconnect" : ""
                         path: Net.strength(item.modelData)
                         onClicked: root.pick(item.modelData)
                     }
@@ -128,5 +148,14 @@ Page {
                 }
             }
         }
+    }
+
+    // Under the list, whose rows then stay where they are.
+    Label {
+        visible: root.problem !== ""
+        width: parent.width
+        wrapMode: Text.Wrap
+        text: root.problem
+        color: Theme.danger
     }
 }

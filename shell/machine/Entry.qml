@@ -8,6 +8,9 @@ Rectangle {
 
     required property string title
     property string detail
+    // What a click does, shown in place of the detail when the cursor or the focus is here.
+    property string action
+    readonly property bool offers: action !== "" && (mouse.containsMouse || activeFocus)
     required property string path
 
     signal clicked
@@ -15,13 +18,13 @@ Rectangle {
     width: parent?.width ?? 0
     height: 38
     radius: Theme.radius + 2
-    color: mouse.containsMouse ? Theme.card : "transparent"
+    color: mouse.containsMouse ? Theme.hover : "transparent"
     border.width: activeFocus ? 2 : 0
     border.color: Theme.accent
     activeFocusOnTab: true
 
     Accessible.role: Accessible.Button
-    Accessible.name: detail ? `${title}, ${detail}` : title
+    Accessible.name: [title, detail, action].filter(text => text).join(", ")
     Keys.onSpacePressed: clicked()
     Keys.onReturnPressed: clicked()
 
@@ -44,8 +47,8 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         anchors.right: parent.right
         anchors.rightMargin: 8
-        text: root.detail
-        color: Theme.muted
+        text: root.offers ? root.action : root.detail
+        color: root.offers || mouse.containsMouse ? Theme.text : Theme.muted
     }
 
     MouseArea {
