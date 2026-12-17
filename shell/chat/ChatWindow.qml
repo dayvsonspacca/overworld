@@ -1,5 +1,7 @@
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
+import Quickshell.Wayland
 import QtQuick
 import qs.acp
 import qs.controls
@@ -13,13 +15,29 @@ FloatingWindow {
     readonly property bool narrow: width < 640
     property bool listing: false
 
+    readonly property Toplevel shown: ToplevelManager.toplevels.values.find(t => t.appId === "org.quickshell" && t.title === title) ?? null
+    // Open, but on another workspace or under an app that fills the screen.
+    readonly property bool away: {
+        const place = Hyprland.toplevels.values.find(t => t.wayland === shown)?.workspace;
+        return visible && place && !shown.activated ? !place.active || place.hasFullscreen : false;
+    }
+
     function show(): void {
-        visible = true;
+        listing = false;
         field.focusInput();
+        if (away) {
+            // A window opens where the person is, so it comes here by opening again.
+            visible = false;
+            Qt.callLater(() => visible = true);
+        } else if (visible) {
+            shown?.activate();
+        } else {
+            visible = true;
+        }
     }
 
     function toggle(): void {
-        if (visible)
+        if (visible && !away)
             visible = false;
         else
             show();
