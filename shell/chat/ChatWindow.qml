@@ -17,10 +17,11 @@ FloatingWindow {
     readonly property bool sendable: field.text.trim() !== "" && Acp.ready && !Chats.starting
 
     readonly property Toplevel shown: ToplevelManager.toplevels.values.find(t => t.appId === "org.quickshell" && t.title === title) ?? null
-    // Open, but on another workspace or under an app that fills the screen.
+    // Open, but not where the person is: on another workspace, though a second monitor may show it, or under an app that
+    // fills the screen.
     readonly property bool away: {
         const place = Hyprland.toplevels.values.find(t => t.wayland === shown)?.workspace;
-        return visible && shown && place && !shown.activated ? !place.active || place.hasFullscreen : false;
+        return visible && shown && place ? !place.focused || (place.hasFullscreen && !shown.activated) : false;
     }
 
     function show(): void {
