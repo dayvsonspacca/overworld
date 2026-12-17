@@ -254,16 +254,34 @@ PanelWindow {
 
         property DockTile tile: null
         readonly property var app: tile?.modelData ?? null
+        readonly property var options: [
+            ...(app?.entry ? [
+                {text: app.windows.length ? "New window" : "Open", act: () => Apps.launch(app.entry)},
+                {text: app.kept ? "Remove from Dock" : "Keep in Dock", act: () => Pins.toggle(app.id)}
+            ] : []),
+            ...(app?.windows.length ? [{text: app.windows.length > 1 ? `Close ${app.windows.length} windows` : "Close", act: () => app.windows.forEach(w => w.close())}] : [])
+        ]
+        // The option the cursor or the arrow keys are on.
+        property int current: -1
 
         function open(tile: DockTile): void {
             menu.tile = tile;
+            current = -1;
             Desk.screen = root.modelData;
             Desk.panel = panel;
         }
 
-        function choose(act: var): void {
+        function pick(index: int): void {
+            const option = options[index];
+            if (!option)
+                return;
             Desk.close();
-            act();
+            option.act();
+        }
+
+        function step(by: int): void {
+            const count = options.length;
+            current = ((current < 0 && by < 0 ? 0 : current) + by + count) % count;
         }
 
         panel: `dock ${root.modelData.name}`
@@ -273,11 +291,19 @@ PanelWindow {
             x: menu.tile ? menu.tile.x + menu.tile.width / 2 - width / 2 : 0
             y: parent.height - dock.height - 16 - height
             width: 200
-            height: options.height + 12
+            height: rows.height + 12
             radius: Theme.radiusLarge
             color: Theme.background
             border.width: 1
             border.color: Theme.line
+
+            focus: true
+            Accessible.role: Accessible.PopupMenu
+            Keys.onDownPressed: menu.step(1)
+            Keys.onUpPressed: menu.step(-1)
+            Keys.onReturnPressed: menu.pick(menu.current)
+            Keys.onEnterPressed: menu.pick(menu.current)
+            Keys.onSpacePressed: menu.pick(menu.current)
 
             // A click beside a row doesn't reach what closes the menu.
             MouseArea {
@@ -285,27 +311,27 @@ PanelWindow {
             }
 
             Column {
-                id: options
+                id: rows
 
                 anchors.centerIn: parent
                 width: parent.width - 12
 
-                MenuRow {
-                    visible: menu.app?.entry ?? false
-                    text: menu.app?.windows.length ? "New window" : "Open"
-                    onClicked: menu.choose(() => Apps.launch(menu.app.entry))
-                }
+                Repeater {
+                    model: menu.options.length
 
-                MenuRow {
-                    visible: menu.app?.entry ?? false
-                    text: menu.app?.kept ? "Remove from Dock" : "Keep in Dock"
-                    onClicked: menu.choose(() => Pins.toggle(menu.app.id))
-                }
+                    MenuRow {
+                        required property int index
 
-                MenuRow {
-                    visible: menu.app?.windows.length > 0
-                    text: menu.app?.windows.length > 1 ? `Close ${menu.app.windows.length} windows` : "Close"
-                    onClicked: menu.choose(() => menu.app.windows.forEach(w => w.close()))
+                        text: menu.options[index]?.text ?? ""
+                        current: menu.current === index
+                        onPicked: menu.pick(index)
+                        onPointed: inside => {
+                            if (inside)
+                                menu.current = index;
+                            else if (menu.current === index && !Desk.posing)
+                                menu.current = -1;
+                        }
+                    }
                 }
             }
         }

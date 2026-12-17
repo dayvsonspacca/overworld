@@ -6,30 +6,32 @@ Rectangle {
     id: root
 
     property alias text: label.text
+    property bool current: false
 
-    signal clicked
+    signal picked
+    signal pointed(bool inside)
 
     width: parent.width
     height: 32
     radius: Theme.radius
-    color: mouse.containsMouse ? Theme.accent : "transparent"
+    color: current ? Theme.accent : "transparent"
 
     Accessible.role: Accessible.MenuItem
     Accessible.name: text
+    Accessible.onPressAction: root.picked()
 
     Label {
         id: label
 
         anchors.verticalCenter: parent.verticalCenter
         x: 10
-        color: mouse.containsMouse ? Theme.accentText : Theme.text
+        color: root.current ? Theme.accentText : Theme.text
     }
 
     MouseArea {
-        id: mouse
-
         anchors.fill: parent
         hoverEnabled: true
-        onClicked: root.clicked()
+        onClicked: root.picked()
+        onContainsMouseChanged: root.pointed(containsMouse)
     }
 }
