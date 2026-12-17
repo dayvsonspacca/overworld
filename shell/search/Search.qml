@@ -15,6 +15,8 @@ Overlay {
     readonly property var apps: query ? Apps.search(query).slice(0, 6) : Pins.apps.map(id => Apps.entry(id)).filter(e => e).slice(0, 6)
     readonly property int count: apps.length + (query ? 1 : 0)
     property int selected: 0
+    // Where the cursor was last seen. Rows that come up under one that rests don't take the selection from the first.
+    property var pointer: null
 
     function ask(): void {
         if (!query)
@@ -22,6 +24,12 @@ Overlay {
         const message = query;
         Desk.close();
         chat.ask(message);
+    }
+
+    function point(index: int, at: point): void {
+        if (pointer && (at.x !== pointer.x || at.y !== pointer.y))
+            selected = index;
+        pointer = at;
     }
 
     function run(index: int): void {
@@ -38,6 +46,7 @@ Overlay {
     onVisibleChanged: {
         input.text = "";
         selected = 0;
+        pointer = null;
         if (visible)
             input.forceActiveFocus();
     }
@@ -70,16 +79,16 @@ Overlay {
             font.family: Theme.sans
             font.pixelSize: 20
 
-            Accessible.name: "Search apps"
+            Accessible.name: "Search or ask"
             Keys.onDownPressed: root.selected = (root.selected + 1) % Math.max(1, root.count)
             Keys.onUpPressed: root.selected = (root.selected - 1 + root.count) % Math.max(1, root.count)
             Keys.onReturnPressed: event => event.modifiers & Qt.ControlModifier ? root.ask() : root.run(root.selected)
-            Keys.onEnterPressed: root.run(root.selected)
+            Keys.onEnterPressed: event => event.modifiers & Qt.ControlModifier ? root.ask() : root.run(root.selected)
 
             Label {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: !input.text && !input.preeditText
-                text: "Search apps"
+                text: "Search or ask"
                 color: Theme.muted
                 font.pixelSize: 20
             }
@@ -141,7 +150,7 @@ Overlay {
 
                         anchors.verticalCenter: parent.verticalCenter
                         x: 54
-                        width: parent.width - 100
+                        width: parent.width - x - (row.app ? 46 : 100)
                         text: row.app?.name ?? `Ask “${root.query}”`
                         color: row.on ? Theme.accentText : Theme.text
                         font.pixelSize: Theme.body
@@ -156,10 +165,19 @@ Overlay {
                         color: Theme.accentText
                     }
 
+                    Label {
+                        visible: !row.on && !row.app
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.right: parent.right
+                        anchors.rightMargin: 14
+                        text: "Ctrl+Enter"
+                        color: Theme.muted
+                    }
+
                     MouseArea {
                         anchors.fill: parent
                         hoverEnabled: true
-                        onPositionChanged: root.selected = row.index
+                        onPositionChanged: event => root.point(row.index, mapToItem(null, event.x, event.y))
                         onClicked: root.run(row.index)
                     }
                 }
