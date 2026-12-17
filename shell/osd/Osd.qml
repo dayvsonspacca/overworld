@@ -32,7 +32,7 @@ PanelWindow {
     implicitWidth: 240
     implicitHeight: 48
     anchors.bottom: true
-    margins.bottom: 100
+    margins.bottom: 140
     mask: Region {}
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "overworld:level"
