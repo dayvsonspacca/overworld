@@ -15,6 +15,12 @@ Scope {
         }
     }
 
+    Keyboard {
+        id: keyboard
+
+        watching: Locker.locked
+    }
+
     WlSessionLock {
         locked: Locker.locked
 
@@ -78,7 +84,7 @@ Scope {
 
                         anchors.fill: parent
                         anchors.leftMargin: 18
-                        anchors.rightMargin: 18
+                        anchors.rightMargin: layout.visible ? layout.width + 28 : 18
                         verticalAlignment: TextInput.AlignVCenter
                         echoMode: TextInput.Password
                         focus: true
@@ -90,6 +96,10 @@ Scope {
                         Accessible.name: "Password"
                         Component.onCompleted: forceActiveFocus()
                         Keys.onEscapePressed: text = ""
+                        Keys.onReleased: event => {
+                            if (event.key === Qt.Key_CapsLock)
+                                keyboard.read();
+                        }
                         onAccepted: {
                             Locker.unlock(text);
                             text = "";
@@ -103,13 +113,24 @@ Scope {
                             font.pixelSize: Theme.body
                         }
                     }
+
+                    Label {
+                        id: layout
+
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.right: parent.right
+                        anchors.rightMargin: 18
+                        visible: text !== ""
+                        text: keyboard.layout
+                        color: Theme.muted
+                    }
                 }
 
                 Label {
                     anchors.horizontalCenter: parent.horizontalCenter
                     // Holds its line, so the field doesn't move.
-                    text: Locker.problem || " "
-                    color: "#ffb9b0"
+                    text: [Locker.problem, keyboard.caps ? "Caps Lock is on." : ""].filter(text => text).join(" ") || " "
+                    color: Locker.problem ? "#ffb9b0" : "#fdf1ea"
                 }
             }
         }
