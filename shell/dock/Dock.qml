@@ -248,7 +248,8 @@ PanelWindow {
         }
     }
 
-    PopupWindow {
+    // A panel of its own, so that it closes as the others do and stays for a screenshot.
+    Overlay {
         id: menu
 
         property DockTile tile: null
@@ -256,34 +257,32 @@ PanelWindow {
 
         function open(tile: DockTile): void {
             menu.tile = tile;
-            visible = true;
+            Desk.screen = root.modelData;
+            Desk.panel = panel;
         }
 
         function choose(act: var): void {
-            visible = false;
+            Desk.close();
             act();
         }
 
-        anchor.window: root
-        anchor.rect.x: tile ? tile.x + tile.width / 2 - width / 2 : 0
-        anchor.rect.y: root.height - dock.height - 16 - height
-        implicitWidth: 200
-        implicitHeight: options.implicitHeight + 12
-        color: "transparent"
-
-        HyprlandFocusGrab {
-            // The shade would take the grab, and the menu would go with it.
-            active: menu.visible && !Desk.posing
-            windows: [menu]
-            onCleared: menu.visible = false
-        }
+        panel: `dock ${root.modelData.name}`
+        onAppChanged: if (!app && visible) Desk.close()
 
         Rectangle {
-            anchors.fill: parent
+            x: menu.tile ? menu.tile.x + menu.tile.width / 2 - width / 2 : 0
+            y: parent.height - dock.height - 16 - height
+            width: 200
+            height: options.height + 12
             radius: Theme.radiusLarge
             color: Theme.background
             border.width: 1
             border.color: Theme.line
+
+            // A click beside a row doesn't reach what closes the menu.
+            MouseArea {
+                anchors.fill: parent
+            }
 
             Column {
                 id: options

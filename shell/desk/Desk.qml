@@ -8,7 +8,7 @@ import QtQuick
 Singleton {
     id: root
 
-    // "search", "controls", "calendar" or none.
+    // "search", "controls", "calendar", "dock" and the screen of the Dock whose menu it is, or none.
     property string panel
     property ShellScreen screen: Quickshell.screens[0] ?? null
     // No notice pops up, though all are kept.
