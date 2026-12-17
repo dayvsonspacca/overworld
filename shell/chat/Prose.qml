@@ -96,26 +96,6 @@ Column {
         }).replace(/^(\s*(?:[-*+]|\d+[.)])\s+[*_]{0,3})(?=<a )/gm, "$1⁠");
     }
 
-    component Words: TextEdit {
-        textFormat: TextEdit.MarkdownText
-        wrapMode: TextEdit.Wrap
-        readOnly: true
-        selectByMouse: true
-        color: Theme.text
-        selectionColor: Theme.accent
-        selectedTextColor: Theme.accentText
-        font.family: Theme.sans
-        font.pixelSize: Theme.body
-        onLinkActivated: link => {
-            if (/^https?:\/\//.test(link))
-                Qt.openUrlExternally(link);
-        }
-
-        HoverHandler {
-            cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.IBeamCursor
-        }
-    }
-
     Repeater {
         model: root.parts.length
 
