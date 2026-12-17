@@ -49,9 +49,17 @@ QtObject {
         Acp.notify("session/cancel", {sessionId: session});
     }
 
+    // What a question asks, in a line.
+    function words(question: var): string {
+        return question.method === "session/request_permission" ? `Allow this? ${question.params.title ?? ""}` : question.params.message ?? "";
+    }
+
     function reply(question: var, result: var): void {
         Acp.answer(question.id, result);
         withdraw(question.id);
+        // It goes on, though it may take a while to say so.
+        if (!questions.length)
+            state = "running";
     }
 
     function withdraw(id: var): void {

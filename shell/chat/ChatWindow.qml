@@ -311,17 +311,33 @@ FloatingWindow {
                 id: asking
 
                 readonly property var question: root.chat?.questions[0] ?? null
+                readonly property bool lost: root.chat?.state === "requires_action" && !question
 
                 width: parent.width
                 height: item ? Math.min(item.implicitHeight, main.height * 0.6) : 0
                 visible: item !== null
+                onLostChanged: patience.out = false
                 // A new question gets a new card, so no answer carries over.
                 onQuestionChanged: {
+                    const focused = activeFocus;
                     if (question)
                         setSource("Question.qml", {chat: root.chat, question});
                     else
                         source = "";
+                    if (focused)
+                        field.focusInput();
                 }
+            }
+
+            // A question comes a moment after the agent says it waits for one.
+            Timer {
+                id: patience
+
+                property bool out: false
+
+                interval: 1000
+                running: asking.lost
+                onTriggered: out = true
             }
 
             Text {
@@ -330,7 +346,7 @@ FloatingWindow {
                 text: {
                     if (Acp.unreachable)
                         return "The agents aren't answering. Check that Uniji is installed, then try again.";
-                    if (root.chat?.state === "requires_action" && !asking.question)
+                    if (asking.lost && patience.out)
                         return "The agent is waiting for an answer this window can't give.";
                     return root.chat?.problem || Chats.problem;
                 }

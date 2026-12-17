@@ -12,9 +12,13 @@ Rectangle {
     readonly property var params: question.params
     readonly property bool permission: question.method === "session/request_permission"
     readonly property string detail: permission ? chat.plain(params.subject?.toolCall?.content ?? []) : ""
-    readonly property var fields: Object.entries(params.requestedSchema?.properties ?? {}).map(([key, schema]) => ({key, schema}))
-    readonly property bool complete: (params.requestedSchema?.required ?? []).every(key => answers[key] !== undefined)
+    readonly property var required: params.requestedSchema?.required ?? []
+    readonly property var fields: (params.requestedSchema?.order ?? []).map(key => ({key, schema: params.requestedSchema.properties[key]}))
+    readonly property bool complete: required.every(key => answers[key] !== undefined) && !Object.values(answers).some(Number.isNaN)
 
+    readonly property Item focused: Window.activeFocusItem
+
+    // By the name of the field; NaN is what was typed where a number goes and isn't one.
     property var answers: ({})
 
     function set(key: string, value: var): void {
@@ -42,11 +46,28 @@ Rectangle {
     }
 
     function typed(field: var, text: string): void {
-        const number = ["number", "integer"].includes(field.schema.type);
-        set(field.key, number && text ? Number(text) : text);
+        const type = field.schema.type;
+        if (!["number", "integer"].includes(type) || !text.trim()) {
+            set(field.key, text.trim() && text);
+            return;
+        }
+        // Some write 1,5 and others 1.5.
+        const number = Number(text.replace(",", "."));
+        set(field.key, Number.isFinite(number) && (type === "number" || Number.isInteger(number)) ? number : NaN);
     }
 
-    implicitHeight: content.implicitHeight + 32
+    // Tab also reaches what is out of sight in a long form.
+    onFocusedChanged: {
+        let item = focused;
+        while (item && item !== content)
+            item = item.parent;
+        if (!item)
+            return;
+        const top = focused.mapToItem(content, 0, 0).y;
+        scroll.contentY = Math.max(0, Math.min(top - 14, Math.max(scroll.contentY, top + focused.height + 14 - scroll.height)));
+    }
+
+    implicitHeight: content.implicitHeight + buttons.implicitHeight + 46
     radius: Theme.radiusLarge
     color: Theme.raised
     border.width: 1
@@ -55,8 +76,12 @@ Rectangle {
     Flickable {
         id: scroll
 
-        anchors.fill: parent
+        anchors.top: parent.top
+        anchors.bottom: buttons.top
+        anchors.left: parent.left
+        anchors.right: parent.right
         anchors.margins: 16
+        anchors.bottomMargin: 14
         contentHeight: content.implicitHeight
         boundsBehavior: Flickable.StopAtBounds
         clip: true
@@ -69,7 +94,7 @@ Rectangle {
 
             Text {
                 width: parent.width
-                text: root.permission ? `Allow this? ${root.params.title ?? ""}` : root.params.message ?? ""
+                text: root.chat.words(root.question)
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 color: Theme.text
@@ -94,14 +119,15 @@ Rectangle {
 
                     required property var modelData
                     readonly property var options: root.choices(modelData.schema)
+                    readonly property string name: modelData.schema.description ?? modelData.schema.title ?? modelData.key
+                    readonly property bool wrong: Number.isNaN(root.answers[modelData.key])
 
                     width: content.width
                     spacing: 8
 
                     Text {
                         width: parent.width
-                        visible: field.options.length > 0
-                        text: field.modelData.schema.description ?? field.modelData.schema.title ?? field.modelData.key
+                        text: root.required.includes(field.modelData.key) ? field.name : `${field.name} (optional)`
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
                         color: Theme.text
@@ -133,48 +159,61 @@ Rectangle {
                         visible: field.options.length === 0
                         width: parent.width
                         color: Theme.background
-                        placeholder: field.modelData.schema.title ?? field.modelData.key
+                        label: field.name
+                        wrong: field.wrong
                         onTextChanged: root.typed(field.modelData, text)
                         onSubmitted: if (root.complete) send.clicked()
                     }
-                }
-            }
 
-            Flow {
-                width: parent.width
-                spacing: 8
-                layoutDirection: Qt.RightToLeft
-
-                Repeater {
-                    model: root.permission ? root.params.options : []
-
-                    TextButton {
-                        required property var modelData
-
-                        width: Math.min(implicitWidth, content.width)
-                        text: modelData.name
-                        filled: modelData.kind === "allow_once"
-                        onClicked: root.chat.reply(root.question, {outcome: {outcome: "selected", optionId: modelData.optionId}})
+                    Label {
+                        visible: field.wrong
+                        text: field.modelData.schema.type === "integer" ? "This needs a whole number." : "This needs a number."
+                        color: Theme.danger
                     }
                 }
-
-                TextButton {
-                    id: send
-
-                    visible: !root.permission
-                    enabled: root.complete
-                    opacity: enabled ? 1 : 0.5
-                    text: "Send answers"
-                    filled: true
-                    onClicked: root.chat.reply(root.question, {action: "accept", content: root.answers})
-                }
-
-                TextButton {
-                    visible: !root.permission
-                    text: "Skip"
-                    onClicked: root.chat.reply(root.question, {action: "decline"})
-                }
             }
+        }
+    }
+
+    // They stay in sight while a long form scrolls.
+    Flow {
+        id: buttons
+
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 16
+        spacing: 8
+        layoutDirection: Qt.RightToLeft
+
+        Repeater {
+            model: root.permission ? root.params.options : []
+
+            TextButton {
+                required property var modelData
+
+                width: Math.min(implicitWidth, content.width)
+                text: modelData.name
+                filled: modelData.kind === "allow_once"
+                onClicked: root.chat.reply(root.question, {outcome: {outcome: "selected", optionId: modelData.optionId}})
+            }
+        }
+
+        TextButton {
+            id: send
+
+            visible: !root.permission
+            enabled: root.complete
+            opacity: enabled ? 1 : 0.5
+            text: "Send answers"
+            filled: true
+            onClicked: root.chat.reply(root.question, {action: "accept", content: root.answers})
+        }
+
+        TextButton {
+            visible: !root.permission
+            text: "Skip"
+            onClicked: root.chat.reply(root.question, {action: "decline"})
         }
     }
 }

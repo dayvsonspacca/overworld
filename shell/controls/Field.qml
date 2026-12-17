@@ -7,6 +7,9 @@ Rectangle {
 
     property alias text: edit.text
     property string placeholder
+    // What the field is for, when the placeholder doesn't say it.
+    property string label: placeholder
+    property bool wrong: false
     property int maximumHeight: 180
 
     // Return, without Shift.
@@ -20,7 +23,7 @@ Rectangle {
     radius: Theme.radiusLarge
     color: Theme.raised
     border.width: 1
-    border.color: edit.activeFocus ? Theme.accent : Theme.line
+    border.color: wrong ? Theme.danger : edit.activeFocus ? Theme.accent : Theme.line
 
     Flickable {
         id: scroll
@@ -47,7 +50,7 @@ Rectangle {
             font.pixelSize: Theme.body
             activeFocusOnTab: true
 
-            Accessible.name: root.placeholder
+            Accessible.name: root.label
             Keys.onTabPressed: nextItemInFocusChain().forceActiveFocus(Qt.TabFocusReason)
             Keys.onBacktabPressed: nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason)
             Keys.onReturnPressed: event => {

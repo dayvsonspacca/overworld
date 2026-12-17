@@ -69,10 +69,15 @@ Singleton {
         } else if (message.method === "$/cancel_request") {
             withdrawn(message.params.requestId);
         } else if (message.id !== undefined) {
-            if (["session/request_permission", "elicitation/create"].includes(message.method))
+            if (["session/request_permission", "elicitation/create"].includes(message.method)) {
+                // A signal sorts the names in an object, but not those in a list.
+                const form = message.params.requestedSchema;
+                if (form)
+                    form.order = Object.keys(form.properties ?? {});
                 asked(message.id, message.method, message.params);
-            else
+            } else {
                 send({id: message.id, error: {code: -32601, message: `${message.method} is not supported`}});
+            }
         }
     }
 
