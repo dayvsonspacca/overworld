@@ -6,6 +6,8 @@ Rectangle {
     id: root
 
     required property string label
+    // What does the same from the keyboard, for the tip.
+    property string keys
     property bool on: false
     property int padding: 8
     readonly property alias hovered: mouse.containsMouse

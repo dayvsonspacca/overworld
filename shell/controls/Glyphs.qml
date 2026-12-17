@@ -23,6 +23,7 @@ Singleton {
     readonly property string play: "M4.5 2.5l9 5.5-9 5.5z"
     readonly property string power: "M8 2v6 M4.5 4.5a5 5 0 1 0 7 0"
     readonly property string previous: "M13 3L6 8l7 5z M3.5 3v10"
+    readonly property string quiet: "M4 11V7a4 4 0 0 1 8 0v4l1.2 1.5H2.8z M6.5 14a1.6 1.6 0 0 0 3 0 M2 2l12 12"
     readonly property string restart: "M13 8a5 5 0 1 1-1.5-3.6 M13 2.5v3h-3"
     readonly property string right: "M6 3l5 5-5 5"
     readonly property string search: "M2.5 7a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0 M10.3 10.3L14 14"

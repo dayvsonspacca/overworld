@@ -26,7 +26,7 @@ PopupWindow {
 
     anchor.rect.x: item ? Math.max(8, Math.min(anchor.window.width - width - 8, item.mapToItem(null, item.width / 2, 0).x - width / 2)) : 0
     anchor.rect.y: Theme.barHeight + 4
-    implicitWidth: name.width + 20
+    implicitWidth: row.width + 20
     implicitHeight: 26
     visible: rested && item !== null
     color: "transparent"
@@ -60,12 +60,22 @@ PopupWindow {
         border.width: 1
         border.color: Theme.line
 
-        Label {
-            id: name
+        Row {
+            id: row
 
             anchors.centerIn: parent
-            width: Math.min(implicitWidth, 320)
-            text: root.item?.label ?? ""
+            spacing: 10
+
+            Label {
+                width: Math.min(implicitWidth, 320)
+                text: root.item?.label ?? ""
+            }
+
+            Label {
+                visible: text !== ""
+                text: root.item?.keys ?? ""
+                color: Theme.muted
+            }
         }
     }
 }

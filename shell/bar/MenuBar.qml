@@ -55,7 +55,9 @@ PanelWindow {
         BarItem {
             label: "Search"
             on: Desk.panel === "search"
+            keys: "Super"
             onClicked: Desk.toggle("search")
+            onHoveredChanged: tip.follow(this)
 
             Mark {
                 anchors.verticalCenter: parent.verticalCenter
@@ -126,8 +128,15 @@ PanelWindow {
         BarItem {
             label: "Controls"
             on: Desk.panel === "controls"
+            keys: "Super+A"
             onClicked: Desk.toggle("controls")
+            onHoveredChanged: tip.follow(this)
             onScrolled: delta => Sound.set(Math.max(0, Math.min(1, Sound.volume + (delta > 0 ? 0.05 : -0.05))))
+
+            Glyph {
+                visible: Desk.quiet
+                path: Glyphs.quiet
+            }
 
             Glyph {
                 path: Net.glyph
@@ -157,6 +166,7 @@ PanelWindow {
             label: "Calendar"
             on: Desk.panel === "calendar"
             onClicked: Desk.toggle("calendar")
+            onHoveredChanged: tip.follow(this)
 
             Label {
                 text: Qt.formatDateTime(clock.date, "ddd MMM d  h:mm:ss AP")
