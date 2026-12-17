@@ -19,7 +19,6 @@ Card {
             height: 40
             radius: 10
             color: Theme.accent
-            clip: true
 
             Glyph {
                 anchors.centerIn: parent
@@ -27,12 +26,10 @@ Card {
                 color: Theme.accentText
             }
 
-            Image {
+            Cover {
                 anchors.fill: parent
-                // Only a cover already on this machine: the player picks the address.
-                source: root.player?.trackArtUrl.startsWith("file://") ? root.player.trackArtUrl : ""
-                sourceSize: Qt.size(96, 96)
-                fillMode: Image.PreserveAspectCrop
+                radius: parent.radius
+                url: root.player?.trackArtUrl ?? ""
             }
         }
 

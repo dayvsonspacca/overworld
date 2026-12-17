@@ -19,7 +19,7 @@ Singleton {
     readonly property string next: "M3 3l7 5-7 5z M12.5 3v10"
     readonly property string note: "M6 12V3l7-1.5v9 M2.7 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0 M9.7 10.5a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0"
     readonly property string offline: "M1.5 6a9.5 9.5 0 0 1 13 0 M3.8 8.6a6.2 6.2 0 0 1 8.4 0 M6.1 11.1a2.9 2.9 0 0 1 3.8 0 M2 2l12 12"
-    readonly property string pause: "M5 3v10 M11 3v10"
+    readonly property string pause: "M4.7 3.5h1.4v9h-1.4z M9.9 3.5h1.4v9h-1.4z"
     readonly property string play: "M4.5 2.5l9 5.5-9 5.5z"
     readonly property string power: "M8 2v6 M4.5 4.5a5 5 0 1 0 7 0"
     readonly property string previous: "M13 3L6 8l7 5z M3.5 3v10"

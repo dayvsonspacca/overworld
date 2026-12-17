@@ -9,6 +9,8 @@ Item {
     property color color
     property real size: 18
     property int grid: 24
+    // Filled and heavier, for what has to be found at a glance.
+    property bool solid: false
 
     implicitWidth: size
     implicitHeight: size
@@ -22,8 +24,8 @@ Item {
 
         ShapePath {
             strokeColor: root.color
-            strokeWidth: 1.8 * root.grid / 24
-            fillColor: "transparent"
+            strokeWidth: (root.solid ? 2.7 : 1.8) * root.grid / 24
+            fillColor: root.solid ? root.color : "transparent"
             capStyle: ShapePath.RoundCap
             joinStyle: ShapePath.RoundJoin
 

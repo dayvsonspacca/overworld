@@ -3,12 +3,13 @@ import qs.controls
 import qs.theme
 
 // An app of the Dock, which says where it goes, how much it grows and whether the cursor is on it.
-// Beside its icon it can hold more, in the room its slot has for it.
+// A picture can take the place of its icon, and beside it there can be more, in the room its slot has for it.
 Item {
     id: root
 
     required property string label
     required property string icon
+    property string cover: ""
     property bool running: false
     required property var slot
     property bool hovered: false
@@ -45,7 +46,38 @@ Item {
         transformOrigin: Item.Bottom
 
         AppIcon {
+            visible: !cover.ready
             source: root.icon
+        }
+
+        // Drawn larger than it shows, so that it stays sharp as it grows.
+        Cover {
+            id: cover
+
+            width: 64
+            height: 64
+            scale: 44 / width
+            transformOrigin: Item.TopLeft
+            layer.enabled: true
+            layer.smooth: true
+            radius: 15
+            url: root.cover
+        }
+
+        Rectangle {
+            visible: cover.ready
+            x: 28
+            y: 28
+            width: 20
+            height: 20
+            radius: 6
+            color: Theme.background
+
+            AppIcon {
+                anchors.centerIn: parent
+                side: 16
+                source: root.icon
+            }
         }
     }
 
@@ -66,7 +98,7 @@ Item {
         anchors.bottomMargin: 30
         visible: root.hovered
         width: name.width + 20
-        height: 26
+        height: name.height + 10
         radius: Theme.radius
         color: Theme.background
         border.width: 1
@@ -76,7 +108,10 @@ Item {
             id: name
 
             anchors.centerIn: parent
-            width: Math.min(implicitWidth, 320)
+            width: Math.min(implicitWidth, 420)
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+            maximumLineCount: 2
             text: root.label
         }
     }

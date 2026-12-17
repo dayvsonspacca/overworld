@@ -23,13 +23,13 @@ PanelWindow {
 
     // Under the cursor the icons grow. Everything is worked out from where they lie at rest, which the growing doesn't change:
     // an icon that measured the cursor against its own moving place would grow, move, lose the cursor and start over.
-    // The room each tile has beside its icon: an app that plays media has its buttons there.
-    readonly property var players: apps.map(app => Players.of(app.id))
+    // A music app with a track on has it beside its icon, in as much room whatever the track.
+    readonly property var players: apps.map(app => Players.music(app.entry) ? Players.of(app.id) : null)
     // Each tile at rest: where it starts, counted from the first, and the room beside its icon.
     readonly property var rest: {
         let start = 0;
         return players.map(player => {
-            const tile = {start, beside: player ? 92 : 0};
+            const tile = {start, beside: player ? 212 : 0};
             start += 50 + tile.beside;
             return tile;
         });
@@ -217,8 +217,9 @@ PanelWindow {
 
                         readonly property MprisPlayer player: root.players[index] ?? null
 
-                        label: player?.trackTitle ? [player.trackTitle, player.trackArtist].filter(text => text).join(" · ") : modelData.entry?.name ?? modelData.id
+                        label: player ? [player.trackTitle, player.trackArtist].filter(text => text).join(" · ") : modelData.entry?.name ?? modelData.id
                         icon: Apps.icon(modelData.entry?.icon ?? modelData.id)
+                        cover: player?.trackArtUrl ?? ""
                         running: modelData.windows.length > 0
                         slot: root.slots[index] ?? root.nowhere
                         hovered: root.hovered === index
@@ -235,12 +236,11 @@ PanelWindow {
 
                         beside: Loader {
                             active: tile.player !== null
-                            x: 4
-                            y: 8
+                            anchors.fill: parent
 
-                            sourceComponent: MediaButtons {
-                                side: 28
+                            sourceComponent: NowPlaying {
                                 player: tile.player
+                                live: dock.rise > 0
                             }
                         }
                     }
