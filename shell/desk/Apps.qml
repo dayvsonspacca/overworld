@@ -8,11 +8,18 @@ Singleton {
 
     function entry(id: string): DesktopEntry {
         // Reading the list makes what calls this follow the apps installed.
-        return all.length && id ? DesktopEntries.heuristicLookup(id) : null;
+        if (!all.length || !id)
+            return null;
+        const found = DesktopEntries.heuristicLookup(id);
+        if (found || !id.toLowerCase().endsWith(".exe"))
+            return found;
+        // Wine names a window after its program, not after the app installed.
+        const program = id.slice(0, -4).toLowerCase();
+        return all.find(e => [e.id, e.name].some(text => text.toLowerCase().split(/[^a-z0-9]+/).includes(program))) ?? null;
     }
 
     function icon(name: string): string {
-        return Quickshell.iconPath(name || "application-x-executable", true) || Quickshell.iconPath("application-x-executable");
+        return (name && Quickshell.iconPath(name, true)) || Qt.resolvedUrl("app.svg");
     }
 
     // The apps a query names, the closest first.
