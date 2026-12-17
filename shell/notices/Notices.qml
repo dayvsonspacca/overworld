@@ -1,0 +1,59 @@
+pragma Singleton
+
+import Quickshell
+import Quickshell.Services.Notifications
+import QtQuick
+import qs.desk
+
+// The notices apps send, kept until someone dismisses them.
+Singleton {
+    id: root
+
+    readonly property var all: [...server.trackedNotifications.values].reverse()
+    // Those on the screen right now.
+    property var popups: []
+    property var arrivals: ({})
+
+    function hide(notice: Notification): void {
+        popups = popups.filter(n => n !== notice);
+        if (notice.transient)
+            notice.expire();
+    }
+
+    function clear(): void {
+        for (const notice of all)
+            notice.dismiss();
+    }
+
+    // What a click on the notice does, which apps name "default".
+    function activate(notice: Notification): void {
+        const action = notice.actions.find(a => a.identifier === "default");
+        if (action)
+            action.invoke();
+        else
+            notice.dismiss();
+    }
+
+    function icon(notice: Notification): string {
+        const entry = Apps.entry(notice.desktopEntry || notice.appName);
+        return notice.image || Apps.icon(notice.appIcon || entry?.icon || "dialog-information");
+    }
+
+    NotificationServer {
+        id: server
+
+        keepOnReload: true
+        persistenceSupported: true
+        bodySupported: true
+        actionsSupported: true
+        imageSupported: true
+
+        onNotification: notice => {
+            notice.tracked = true;
+            root.arrivals[notice.id] = new Date();
+            notice.closed.connect(() => root.popups = root.popups.filter(n => n !== notice));
+            if (!Desk.quiet || notice.urgency === NotificationUrgency.Critical)
+                root.popups = [...root.popups, notice];
+        }
+    }
+}

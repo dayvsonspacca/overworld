@@ -1,55 +1,61 @@
 # Overworld
 
-[![CI](https://github.com/dayvsonspacca/overworld/actions/workflows/ci.yml/badge.svg)](https://github.com/dayvsonspacca/overworld/actions/workflows/ci.yml)
+A Linux desktop for developers with AI at its center, made of parts that work together and also on their own. It is QML on [Quickshell](https://quickshell.org) over Hyprland, with nothing to compile.
 
-A Linux desktop of its own, with AI agents woven through all of it. One look across the shell and every app, and agents that work alongside you and ask when they need you.
+![The Chat and the controls over the wallpaper's hills](.github/assets/desktop.png)
 
-![Allay and Dye side by side on Overworld](.github/assets/screenshots/desktop.png)
+| Part | Where | What it is |
+| --- | --- | --- |
+| Shell | `shell/` | Menu bar, Dock, search, controls, notices, lock screen and screenshots |
+| Chat | `shell/chat`, `shell/acp` | A window to talk to Claude about anything, also reached from the search |
+| Hyprland | `hypr/` | Windows, shortcuts and blur |
+| Reader | `agents/reader` | Claude limited to reading files and the web, which is what the Chat talks to |
 
-## The shell
-
-The desktop itself: taskbar, start menu, control center, notifications, lock screen and screen captures.
-
-![The start menu with the pinned apps](.github/assets/screenshots/start-menu.png)
-
-![The control center](.github/assets/screenshots/control-center.png)
-
-## The apps
-
-### Crafter
-
-An app for coding with AI. Each project keeps the rules its agent follows, a summary, todos and a library of skills; each chat reads as one thread of what the agent said, thought, planned and did, and lets you pick how it works, attach files and pictures and queue your next message. The agent keeps working when Crafter is closed, and a question it asks meanwhile comes as a notification that brings you back to the chat. It opens on a home of its own: every project at a glance, with the agents working or waiting on you and the chats you talked in last, and an agent in its corner that starts, clones or tidies projects for you.
-
-### Allay
-
-Where you hire the agents every app can use: see whether each is ready, choose how it starts and how much of your plan is used. Allay also runs in the background, holding every chat, so any app can talk to an agent.
-
-![Allay with Claude Code hired](.github/assets/screenshots/allay.png)
-
-### Dye
-
-Color palettes as a gallery, and Overworld's themes: each one previewed in an app and the shell, and applied to the whole desktop in a click. Ask the agent in its corner for a new theme or palette and it makes it right there.
-
-![Dye showing the warden theme](.github/assets/screenshots/dye.png)
-
-### Painting
-
-Where agents show you pages: mockups, charts, tables too wide for words. Every painting keeps its versions, so going back is one click, and designs are grouped so each one is a single card. It has an agent in its corner too.
+It follows the system's light or dark preference.
 
 ## Install
 
-Overworld installs on **Arch Linux**. On a fresh machine:
+On Arch Linux:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/dayvsonspacca/overworld/main/scripts/install.sh | bash
+git clone https://github.com/dayvsonspacca/overworld.git
+overworld/scripts/install.sh
 ```
 
-Then log out and pick Hyprland at the login screen.
+Then log out and pick Hyprland at the login screen. The config is linked into the clone, so keep it.
 
-## Learn more
+The Chat also needs [Uniji](https://github.com/non-identifie/uniji), which serves agents on your machine over [ACP](https://agentclientprotocol.com). With `uniji` in `~/.local/bin` or the `PATH`:
 
-The [wiki](https://github.com/dayvsonspacca/overworld/wiki) goes deeper into each part of Overworld.
+```sh
+uniji agent add claude-acp
+```
+
+## Use
+
+| Keys | |
+| --- | --- |
+| Super | Search: open an app, or ask Claude what you typed |
+| Super+C | Chat |
+| Super+A | Controls, calendar and notices |
+| Super+L | Lock |
+| Print, Shift+Print | Picture of a part of the screen, or all of it |
+| Super+T, Super+E | Terminal, files |
+| Super+W, Super+F | Close the window, float it |
+| Super+1 to 0 | Workspaces; with Shift, takes the window there |
+
+Anything can hand the Chat a question:
+
+```sh
+qs -c overworld ipc call chat ask "What is using port 8080?"
+```
+
+## Your own settings
+
+| File | What it holds |
+| --- | --- |
+| `~/.config/overworld/hyprland.lua` | Hyprland settings for this machine, such as its keyboard layout and monitors; it runs last |
+| `~/.config/overworld/dock.json` | The apps kept in the Dock, which its menu also changes |
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Hanken Grotesk is under the [OFL](shell/theme/fonts/OFL.txt).

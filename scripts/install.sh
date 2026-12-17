@@ -1,29 +1,57 @@
 #!/usr/bin/env bash
-# Installs Overworld on an Arch machine: clones the repository and lets Seed do the rest.
-#   curl -fsSL https://raw.githubusercontent.com/dayvsonspacca/overworld/main/scripts/install.sh | bash
-# Set OVERWORLD_REPO to clone it somewhere else. Seed links the config into the clone, so keep it.
+# Installs Overworld: its packages, then links from your config into this clone, so keep the clone.
+#   scripts/install.sh [--links]
+# --links skips the packages. A file of yours is never overwritten: the script stops and says which one is in the way.
 set -euo pipefail
 
-main() {
-    local repo="${OVERWORLD_REPO:-$HOME/overworld}"
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
 
-    if ! command -v pacman >/dev/null; then
-        echo "Overworld installs on Arch Linux only." >&2
-        exit 1
-    fi
-
-    sudo pacman -S --needed --noconfirm dotnet-sdk just git
-
-    if [ -d "$repo/.git" ]; then
-        git -C "$repo" pull --ff-only
-    else
-        git clone https://github.com/dayvsonspacca/overworld.git "$repo"
-    fi
-
-    cd "$repo"
-    just seed
-
-    echo "Overworld is installed. Log out and pick Hyprland at the login screen."
+fail() {
+    echo "overworld: $1" >&2
+    exit 1
 }
 
-main "$@"
+link() {
+    local source="$repo/$1" target="$2"
+
+    if [ -L "$target" ] && [ "$(readlink -f "$target")" = "$(readlink -f "$source")" ]; then
+        return
+    fi
+    if [ -e "$target" ] || [ -L "$target" ]; then
+        fail "$target already exists; move it away and run this again."
+    fi
+
+    mkdir -p "$(dirname "$target")"
+    ln -s "$source" "$target"
+    echo "linked $target"
+}
+
+case "${1:-}" in
+    "")
+        command -v pacman >/dev/null || fail "packages are installed with pacman, on Arch Linux; elsewhere, install what scripts/packages.txt lists and run this with --links."
+        mapfile -t packages < "$repo/scripts/packages.txt"
+        sudo pacman -S --needed "${packages[@]}"
+        ;;
+    --links) ;;
+    *) fail "unknown option $1" ;;
+esac
+
+link shell "$config/quickshell/overworld"
+link hypr "$config/hypr"
+
+# The Chat's agent, for Uniji to find.
+agents="$config/uniji/config.toml"
+if ! grep -qs '^\[agents\.overworld-chat\]' "$agents"; then
+    mkdir -p "$(dirname "$agents")"
+    cat >> "$agents" <<END
+
+# Overworld's Chat: Claude that only reads files and the web.
+[agents.overworld-chat]
+name = "Claude, reading only"
+command = "$repo/agents/reader"
+END
+    echo "added the Chat's agent to $agents"
+fi
+
+echo "Overworld is installed. Log out and pick Hyprland at the login screen."

@@ -1,0 +1,32 @@
+#!/bin/sh
+# Claude for the Chat: it reads files and the web, and can't write, run commands or reach other sessions.
+#
+# ACP has no way to say which tools a session gets, and Uniji hands a setting of its own only to new sessions, not to resumed ones.
+# So this stands in for both programs: it starts Claude's ACP adapter, and the adapter starts it again in place of Claude,
+# which is where the tools are fixed, every time.
+set -eu
+
+adapter=$(printf '%s\n' "$HOME"/.uniji/adapters/claude-acp/*/claude-agent-acp | sort -V | tail -n 1)
+[ -x "$adapter" ] || { echo "reader: Uniji has no Claude adapter; run: uniji agent add claude-acp" >&2; exit 1; }
+
+if [ -z "${OVERWORLD_READER:-}" ]; then
+    self=$(readlink -f "$0")
+    OVERWORLD_READER=1 CLAUDE_CODE_EXECUTABLE="$self" exec "$adapter" "$@"
+fi
+
+conversation=false
+for argument; do
+    shift
+    case "$argument" in
+        --tools=* | --allow-dangerously-skip-permissions) continue ;;
+        --input-format | --input-format=*) conversation=true ;;
+        --tools) echo "reader: expected --tools=<list>" >&2; exit 1 ;;
+    esac
+    set -- "$@" "$argument"
+done
+
+if $conversation; then
+    set -- "$@" --tools=Read,Glob,Grep,WebSearch,WebFetch,AskUserQuestion --disallowed-tools=mcp__uniji --strict-mcp-config
+fi
+
+exec "$(dirname "$adapter")/claude" "$@"
