@@ -3,6 +3,7 @@ import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
+import qs.controls
 import qs.desk
 import qs.lock
 import qs.notices
@@ -96,6 +97,7 @@ Scope {
 
             property point from
             property rect hole
+            property bool begun: false
 
             screen: root.screen
             color: "transparent"
@@ -149,12 +151,34 @@ Scope {
                 border.color: Theme.accent
             }
 
+            // Over the Dock and its labels, which may be what the picture is of. A press goes through it.
+            Rectangle {
+                visible: !shade.begun && !root.taking
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 140
+                width: hint.width + 32
+                height: 36
+                radius: 18
+                color: Theme.background
+                border.width: 1
+                border.color: Theme.line
+
+                Label {
+                    id: hint
+
+                    anchors.centerIn: parent
+                    text: "Drag to pick a part, Esc to leave"
+                }
+            }
+
             MouseArea {
                 anchors.fill: parent
                 enabled: !root.taking
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 cursorShape: Qt.CrossCursor
                 onPressed: event => {
+                    shade.begun = true;
                     if (event.button === Qt.RightButton)
                         root.screen = null;
                     else
