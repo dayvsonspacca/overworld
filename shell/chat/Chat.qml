@@ -22,11 +22,14 @@ QtObject {
 
     function load(): void {
         loading = true;
+        problem = "";
         items.clear();
         questions = [];
         Acp.call("session/resume", {sessionId: session, cwd: Chats.folder, replayFrom: {type: "start"}}, (result, error) => {
             loading = false;
-            problem = error?.message ?? "";
+            // The replay may have brought a problem of its own.
+            if (error)
+                problem = error.message;
         });
     }
 
