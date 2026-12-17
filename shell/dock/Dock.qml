@@ -13,7 +13,6 @@ PanelWindow {
     id: root
 
     required property ShellScreen modelData
-    required property var chat
 
     readonly property HyprlandWorkspace workspace: Hyprland.monitorFor(modelData)?.activeWorkspace ?? null
     readonly property bool free: !workspace || workspace.toplevels.values.length === 0
@@ -25,7 +24,7 @@ PanelWindow {
     // Under the cursor the icons grow. Everything is worked out from where they lie at rest, which the growing doesn't change:
     // an icon that measured the cursor against its own moving place would grow, move, lose the cursor and start over.
     // The room each tile has beside its icon: an app that plays media has its buttons there.
-    readonly property var players: [null, ...apps.map(app => Players.of(app.id))]
+    readonly property var players: apps.map(app => Players.of(app.id))
     // Each tile at rest: where it starts, counted from the first, and the room beside its icon.
     readonly property var rest: {
         let start = 0;
@@ -46,7 +45,14 @@ PanelWindow {
     readonly property int reached: rest.filter(tile => tile.start <= reach).length - 1
     readonly property int hovered: pointed && over ? reached : -1
 
+    // Where a tile is while the Dock has no place for it, as when its app has just closed.
+    readonly property var nowhere: ({x: width / 2, growth: 1, beside: 0, width: 44})
     readonly property var slots: {
+        // None under the cursor: the Dock is empty, or its apps have just changed and this is worked out again right after.
+        const under = rest[reached];
+        if (!under)
+            return [];
+
         const growths = rest.map(tile => {
             const away = Math.abs(tile.start + 25 - reach) / 120;
             return 1 + (away < 1 ? 0.175 * swell * (1 + Math.cos(Math.PI * away)) : 0);
@@ -55,7 +61,7 @@ PanelWindow {
 
         // The point of the row under the cursor stays there, and the rest makes room around it.
         // Only the icon stretches: what is beside it keeps its size, and so its place under the cursor.
-        const along = reach - rest[reached].start;
+        const along = reach - under.start;
         const icon = 44 * growths[reached] + 3;
         let x = restLeft + reach - (along < 47 ? along / 47 * icon : icon + along - 47);
         for (let i = 0; i < reached; i++)
@@ -107,6 +113,7 @@ PanelWindow {
     }
 
     screen: modelData
+    visible: count > 0
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     implicitHeight: 150
@@ -172,9 +179,12 @@ PanelWindow {
             // 1 is up and 0 is out of sight.
             property real rise: root.shown ? 1 : 0
 
-            x: root.slots[0].x - 15
+            readonly property var first: root.slots[0] ?? root.nowhere
+            readonly property var last: root.slots[root.count - 1] ?? root.nowhere
+
+            x: first.x - 15
             y: parent.height + 4 - (height + 12) * rise
-            width: root.slots[root.count - 1].x + root.slots[root.count - 1].width + 15 - x
+            width: last.x + last.width + 15 - x
             height: 68
             radius: Theme.radiusPanel
             color: Theme.glass
@@ -191,28 +201,6 @@ PanelWindow {
                 y: 12
                 height: 44
 
-                DockTile {
-                    label: "Chat"
-                    running: root.chat.visible
-                    slot: root.slots[0]
-                    hovered: root.hovered === 0
-                    onPicked: root.chat.toggle()
-
-                    Rectangle {
-                        anchors.fill: parent
-                        anchors.margins: 2
-                        radius: 10
-                        color: Theme.accent
-
-                        Glyph {
-                            anchors.centerIn: parent
-                            size: 24
-                            path: Glyphs.chat
-                            color: Theme.accentText
-                        }
-                    }
-                }
-
                 Repeater {
                     id: tiles
 
@@ -227,13 +215,13 @@ PanelWindow {
                         required property var modelData
                         required property int index
 
-                        readonly property MprisPlayer player: root.players[index + 1] ?? null
+                        readonly property MprisPlayer player: root.players[index] ?? null
 
                         label: player?.trackTitle ? [player.trackTitle, player.trackArtist].filter(text => text).join(" · ") : modelData.entry?.name ?? modelData.id
                         icon: Apps.icon(modelData.entry?.icon ?? modelData.id)
                         running: modelData.windows.length > 0
-                        slot: root.slots[index + 1] ?? root.slots[0]
-                        hovered: root.hovered === index + 1
+                        slot: root.slots[index] ?? root.nowhere
+                        hovered: root.hovered === index
                         onPicked: {
                             const windows = modelData.windows;
                             if (!windows.length)

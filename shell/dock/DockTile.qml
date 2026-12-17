@@ -1,4 +1,3 @@
-import Quickshell.Widgets
 import QtQuick
 import qs.controls
 import qs.theme
@@ -9,11 +8,10 @@ Item {
     id: root
 
     required property string label
-    property string icon
+    required property string icon
     property bool running: false
     required property var slot
     property bool hovered: false
-    default property alias content: holder.data
     property alias beside: beside.data
 
     signal picked
@@ -46,11 +44,8 @@ Item {
         scale: root.slot.growth
         transformOrigin: Item.Bottom
 
-        IconImage {
-            visible: root.icon !== ""
-            anchors.fill: parent
+        AppIcon {
             source: root.icon
-            mipmap: true
         }
     }
 

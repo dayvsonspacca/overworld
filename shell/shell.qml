@@ -31,7 +31,6 @@ ShellRoot {
 
             Dock {
                 modelData: screen.modelData
-                chat: chatWindow
             }
         }
     }
