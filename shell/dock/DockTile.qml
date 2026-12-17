@@ -4,6 +4,7 @@ import qs.controls
 import qs.theme
 
 // An app of the Dock, which says where it goes, how much it grows and whether the cursor is on it.
+// Beside its icon it can hold more, in the room its slot has for it.
 Item {
     id: root
 
@@ -13,6 +14,7 @@ Item {
     required property var slot
     property bool hovered: false
     default property alias content: holder.data
+    property alias beside: beside.data
 
     signal picked
     // A new window, by a middle click.
@@ -20,17 +22,24 @@ Item {
     signal asked
 
     x: slot.x
-    width: 44 * slot.growth
+    width: slot.width
     height: 44
 
     Accessible.role: Accessible.Button
     Accessible.name: label
     Accessible.onPressAction: root.picked()
 
+    Rectangle {
+        visible: root.slot.beside > 0
+        anchors.fill: parent
+        radius: 12
+        color: Theme.card
+    }
+
     Item {
         id: holder
 
-        anchors.horizontalCenter: parent.horizontalCenter
+        x: 22 * (root.slot.growth - 1)
         anchors.bottom: parent.bottom
         width: 44
         height: 44
@@ -47,7 +56,7 @@ Item {
 
     Rectangle {
         visible: root.running
-        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.horizontalCenter: holder.horizontalCenter
         anchors.top: parent.bottom
         anchors.topMargin: 4
         width: 4
@@ -61,7 +70,7 @@ Item {
         anchors.bottom: parent.top
         anchors.bottomMargin: 30
         visible: root.hovered
-        width: name.implicitWidth + 20
+        width: name.width + 20
         height: 26
         radius: Theme.radius
         color: Theme.background
@@ -72,6 +81,7 @@ Item {
             id: name
 
             anchors.centerIn: parent
+            width: Math.min(implicitWidth, 320)
             text: root.label
         }
     }
@@ -84,5 +94,14 @@ Item {
         anchors.rightMargin: -3
         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
         onClicked: event => event.button === Qt.RightButton ? root.asked() : event.button === Qt.MiddleButton ? root.another() : root.picked()
+    }
+
+    Item {
+        id: beside
+
+        visible: root.slot.beside > 0
+        x: 44 * root.slot.growth
+        width: root.slot.beside
+        height: parent.height
     }
 }

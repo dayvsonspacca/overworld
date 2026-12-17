@@ -53,32 +53,9 @@ Card {
             }
         }
 
-        Row {
+        MediaButtons {
             anchors.verticalCenter: parent.verticalCenter
-
-            IconButton {
-                grid: 16
-                size: 15
-                label: "Previous"
-                path: Glyphs.previous
-                onClicked: root.player.previous()
-            }
-
-            IconButton {
-                grid: 16
-                size: 15
-                label: root.player?.isPlaying ? "Pause" : "Play"
-                path: root.player?.isPlaying ? Glyphs.pause : Glyphs.play
-                onClicked: root.player.togglePlaying()
-            }
-
-            IconButton {
-                grid: 16
-                size: 15
-                label: "Next"
-                path: Glyphs.next
-                onClicked: root.player.next()
-            }
+            player: root.player
         }
     }
 }

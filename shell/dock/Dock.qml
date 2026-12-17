@@ -1,9 +1,11 @@
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Services.Mpris
 import Quickshell.Wayland
 import QtQuick
 import qs.controls
 import qs.desk
+import qs.system
 import qs.theme
 
 // Kept and open apps. It steps aside while the workspace has windows, and comes back for a cursor on the bottom edge.
@@ -19,33 +21,45 @@ PanelWindow {
 
     // Under the cursor the icons grow. Everything is worked out from where they lie at rest, which the growing doesn't change:
     // an icon that measured the cursor against its own moving place would grow, move, lose the cursor and start over.
-    readonly property int count: apps.length + 1
-    readonly property real pitch: 50
-    readonly property real restWidth: count * pitch
+    // The room each tile has beside its icon: an app that plays media has its buttons there.
+    readonly property var players: [null, ...apps.map(app => Players.of(app.id))]
+    // Each tile at rest: where it starts, counted from the first, and the room beside its icon.
+    readonly property var rest: {
+        let start = 0;
+        return players.map(player => {
+            const tile = {start, beside: player ? 92 : 0};
+            start += 50 + tile.beside;
+            return tile;
+        });
+    }
+    readonly property int count: rest.length
+    readonly property real restWidth: rest.reduce((width, tile) => width + 50 + tile.beside, 0)
     readonly property real restLeft: (width - restWidth) / 2
     // Where the cursor is or was last, and how far the growing has come, from 0 to 1.
     property real cursor: width / 2
     property real swell: over ? 1 : 0
     readonly property bool over: menu.visible || (hover.hovered && Math.abs(hover.point.position.x - width / 2) <= restWidth / 2 + 12)
-    readonly property int hovered: hover.hovered && over ? Math.min(count - 1, Math.floor(reach / pitch)) : -1
     readonly property real reach: Math.max(0, Math.min(restWidth, cursor - restLeft))
+    readonly property int reached: rest.filter(tile => tile.start <= reach).length - 1
+    readonly property int hovered: hover.hovered && over ? reached : -1
 
     readonly property var slots: {
-        const growths = [];
-        for (let i = 0; i < count; i++) {
-            const away = Math.abs((i + 0.5) * pitch - reach) / 120;
-            growths.push(1 + (away < 1 ? 0.175 * swell * (1 + Math.cos(Math.PI * away)) : 0));
-        }
-        const wide = i => 44 * growths[i] + 6;
+        const growths = rest.map(tile => {
+            const away = Math.abs(tile.start + 25 - reach) / 120;
+            return 1 + (away < 1 ? 0.175 * swell * (1 + Math.cos(Math.PI * away)) : 0);
+        });
+        const wide = i => 44 * growths[i] + rest[i].beside + 6;
 
         // The point of the row under the cursor stays there, and the rest makes room around it.
-        const at = Math.min(count - 1, Math.floor(reach / pitch));
-        let x = restLeft + reach - (reach / pitch - at) * wide(at);
-        for (let i = 0; i < at; i++)
+        // Only the icon stretches: what is beside it keeps its size, and so its place under the cursor.
+        const along = reach - rest[reached].start;
+        const icon = 44 * growths[reached] + 3;
+        let x = restLeft + reach - (along < 47 ? along / 47 * icon : icon + along - 47);
+        for (let i = 0; i < reached; i++)
             x -= wide(i);
 
         return growths.map((growth, i) => {
-            const slot = {x: x + 3, growth};
+            const slot = {x: x + 3, growth, beside: rest[i].beside, width: wide(i) - 6};
             x += wide(i);
             return slot;
         });
@@ -142,7 +156,7 @@ PanelWindow {
 
             x: root.slots[0].x - 15
             y: parent.height + 4 - (height + 12) * rise
-            width: root.slots[root.count - 1].x + 44 * root.slots[root.count - 1].growth + 15 - x
+            width: root.slots[root.count - 1].x + root.slots[root.count - 1].width + 15 - x
             height: 68
             radius: Theme.radiusPanel
             color: Theme.glass
@@ -195,7 +209,9 @@ PanelWindow {
                         required property var modelData
                         required property int index
 
-                        label: modelData.entry?.name ?? modelData.id
+                        readonly property MprisPlayer player: root.players[index + 1] ?? null
+
+                        label: player?.trackTitle ? [player.trackTitle, player.trackArtist].filter(text => text).join(" · ") : modelData.entry?.name ?? modelData.id
                         icon: Apps.icon(modelData.entry?.icon ?? modelData.id)
                         running: modelData.windows.length > 0
                         slot: root.slots[index + 1] ?? root.slots[0]
@@ -210,6 +226,17 @@ PanelWindow {
                         }
                         onAnother: Apps.launch(modelData.entry)
                         onAsked: menu.open(tile)
+
+                        beside: Loader {
+                            active: tile.player !== null
+                            x: 4
+                            y: 8
+
+                            sourceComponent: MediaButtons {
+                                side: 28
+                                player: tile.player
+                            }
+                        }
                     }
                 }
             }
