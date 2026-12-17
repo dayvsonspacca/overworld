@@ -1,5 +1,4 @@
 import Quickshell
-import Quickshell.Widgets
 import QtQuick
 import qs.controls
 import qs.desk
@@ -120,11 +119,11 @@ Overlay {
                     Accessible.role: Accessible.ListItem
                     Accessible.name: name.text
 
-                    IconImage {
+                    AppIcon {
                         visible: row.app !== null
                         anchors.verticalCenter: parent.verticalCenter
                         x: 12
-                        implicitSize: 28
+                        side: 28
                         source: row.app ? Apps.icon(row.app.icon) : ""
                     }
 

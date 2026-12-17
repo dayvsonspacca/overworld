@@ -1,5 +1,4 @@
 import Quickshell.Services.Notifications
-import Quickshell.Widgets
 import QtQuick
 import qs.controls
 import qs.theme
@@ -25,10 +24,10 @@ Rectangle {
         onClicked: Notices.activate(root.notice)
     }
 
-    IconImage {
+    AppIcon {
         x: 12
         y: 12
-        implicitSize: 32
+        side: 32
         source: root.notice ? Notices.icon(root.notice) : ""
     }
 
