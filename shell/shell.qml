@@ -1,3 +1,5 @@
+//@ pragma Env QT_QPA_PLATFORMTHEME=xdgdesktopportal
+// The theme follows the system between light and dark through the portal, which Qt only asks when told to.
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
