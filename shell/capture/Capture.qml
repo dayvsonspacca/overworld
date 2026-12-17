@@ -78,7 +78,7 @@ Scope {
 
         property var options: []
 
-        command: ["sh", "-c", 'folder="$(xdg-user-dir PICTURES)/Screenshots"; mkdir -p "$folder"; file="$folder/$(date +"%Y-%m-%d %H-%M-%S").png"; grim "$@" "$file" && printf %s "$file"', "sh", ...options]
+        command: ["sh", "-c", 'folder="$(xdg-user-dir PICTURES)/Screenshots"; mkdir -p "$folder"; file="$folder/$(date +"%Y-%m-%d %H-%M-%S-%3N").png"; timeout 5 grim "$@" "$file" && printf %s "$file"', "sh", ...options]
         stdout: StdioCollector {
             onStreamFinished: {
                 root.screen = null;
