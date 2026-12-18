@@ -49,6 +49,9 @@ hl.config({
         touchpad = { natural_scroll = true },
     },
 
+    -- X11 apps draw at the monitor's real resolution instead of being stretched (blurry) on a fractional scale.
+    xwayland = { force_zero_scaling = true },
+
     ecosystem = { enforce_permissions = true },
 })
 
