@@ -6,6 +6,7 @@
 mod messages;
 mod open;
 mod projects;
+mod skills;
 mod threads;
 
 use std::{
