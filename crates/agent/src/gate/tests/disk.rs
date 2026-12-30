@@ -100,7 +100,7 @@ fn knows_the_branch_of_the_worktree() {
     let bash = |command: &str| disk.decide("Bash", json!({ "command": command }));
     assert_eq!(answer(&bash("git merge y")), Allow);
     let push = reason(bash("git push"));
-    assert!(push.contains("a branch feat/x"), "{push}");
+    assert!(push.contains("the branch feat/x"), "{push}");
 
     // Left there by an earlier command.
     let head = disk.main.join(".git/worktrees/t1/HEAD");

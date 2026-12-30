@@ -124,7 +124,7 @@ fn unreadable(ground: &Ground<'_>, text: &str) -> Decision {
         Decision::NeedsWorktree
     } else if pushes || has(["pr", "create"]) || has(["pr", "merge"]) {
         Decision::Ask(format!(
-            "O agente vai publicar mudanças no remoto com `{}`.",
+            "The agent is about to publish changes to the remote with `{}`.",
             shorten(text)
         ))
     } else {

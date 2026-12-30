@@ -97,9 +97,7 @@ fn answer(message: &Value, open: impl Fn(Vec<String>) -> Option<String>) -> Opti
                 "protocolVersion": known.unwrap_or(VERSIONS[0]),
                 "capabilities": { "tools": {} },
                 "serverInfo": { "name": "overworld", "version": env!("CARGO_PKG_VERSION") },
-                "instructions": "A conversa acontece dentro de uma IDE. Quando o usuário pedir \
-                                 para abrir, ver ou mostrar arquivos, use `open_files`, que os \
-                                 mostra na tela dele. Read só mostra o arquivo a você.",
+                "instructions": "The conversation happens inside an IDE. When the user asks to open, see or show files, in any language, use `open_files`, which puts them on their screen. Read only shows the file to you.",
             })
         }
         "ping" => json!({}),
@@ -126,23 +124,18 @@ fn call(paths: Option<&Value>, open: impl Fn(Vec<String>) -> Option<String>) -> 
         Some(paths) if !paths.is_empty() => match open(paths) {
             Some(text) => (text, false),
             None => (
-                "A IDE não respondeu, e os arquivos não foram abertos.".into(),
+                "The IDE did not respond, and the files were not opened.".into(),
                 true,
             ),
         },
-        _ => (
-            "Diga em `paths` a lista de arquivos que quer abrir.".into(),
-            true,
-        ),
+        _ => ("Give in `paths` the list of files to open.".into(), true),
     }
 }
 
 fn open_files() -> Value {
     json!({
         "name": "open_files",
-        "description": "Mostra arquivos ao usuário no Explorer da IDE, ao lado do chat. Use quando \
-                        ele pedir para ver ou abrir arquivos. Não devolve o conteúdo: para ler um \
-                        arquivo, use Read.",
+        "description": "Shows files to the user in the Explorer of the IDE, beside the chat. Use it when they ask to see or open files. Does not return the content: to read a file, use Read.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -150,7 +143,7 @@ fn open_files() -> Value {
                     "type": "array",
                     "items": { "type": "string" },
                     "minItems": 1,
-                    "description": "Caminhos absolutos, ou relativos à pasta da conversa",
+                    "description": "Absolute paths, or relative to the folder of the conversation",
                 },
             },
             "required": ["paths"],

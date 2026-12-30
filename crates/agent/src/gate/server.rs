@@ -89,14 +89,14 @@ impl Drop for Ticket {
 impl Gate {
     /// Needs to be called inside a tokio runtime.
     pub fn start() -> Result<Self> {
-        let runtime = Handle::try_current().context("O portão precisa de um runtime do tokio")?;
+        let runtime = Handle::try_current().context("The gate needs a tokio runtime")?;
         let listen = || -> io::Result<(u16, TcpListener)> {
             let listener = StdListener::bind((Ipv4Addr::LOCALHOST, 0))?;
             listener.set_nonblocking(true)?;
             let port = listener.local_addr()?.port();
             Ok((port, TcpListener::from_std(listener)?))
         };
-        let (port, listener) = listen().context("Não foi possível abrir o portão da IDE")?;
+        let (port, listener) = listen().context("Could not open the gate of the IDE")?;
         let threads = Arc::new(Threads::default());
         let listening = runtime.spawn(accept(listener, threads.clone()));
         Ok(Self(Arc::new(Inner {
@@ -147,7 +147,9 @@ async fn serve(stream: TcpStream, threads: &Threads) -> Option<()> {
                     Reply::Decision(decision) => decision,
                     Reply::Text(_) => return None,
                 },
-                Err(_) => Decision::Deny("A IDE não entendeu esta ação e a bloqueou.".into()),
+                Err(_) => {
+                    Decision::Deny("The IDE did not understand this action and blocked it.".into())
+                }
             };
             decision_json(decision)
         }
@@ -209,8 +211,7 @@ fn decision_json(decision: Decision) -> Value {
         Decision::Ask(reason) => json!({ "decision": "ask", "reason": reason }),
         Decision::NeedsWorktree => json!({
             "decision": "deny",
-            "reason": "A IDE precisa preparar uma worktree antes desta mudança. Pare e avise o \
-                       usuário.",
+            "reason": "The IDE has to prepare a worktree before this change. Stop and tell the user.",
         }),
     }
 }

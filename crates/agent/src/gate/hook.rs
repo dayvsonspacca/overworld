@@ -37,7 +37,7 @@ pub fn hook_settings(exe: &Path, ticket: &Ticket) -> Value {
 pub fn run_hook(args: impl IntoIterator<Item = String>) -> ExitCode {
     let answer = match Address::parse(args) {
         Some(address) => consult(&address),
-        None => refuse("A IDE chamou o portão de um jeito errado, e a ação foi bloqueada."),
+        None => refuse("The IDE called the gate the wrong way, and the action was blocked."),
     };
     let output = json!({ "hookSpecificOutput": answer }).to_string();
     let mut stdout = stdout().lock();
@@ -55,7 +55,7 @@ fn consult(address: &Address) -> Value {
     let mut input = Vec::new();
     let limit = MAX_BODY as u64 + 1;
     if stdin().lock().take(limit).read_to_end(&mut input).is_err() {
-        return refuse("A IDE não recebeu a ação inteira, e a bloqueou.");
+        return refuse("The IDE did not receive the whole action, and blocked it.");
     }
     match address.ask(TOOL, &input) {
         Ok(answer) => translate(&answer),
@@ -76,23 +76,19 @@ fn translate(answer: &Value) -> Value {
 fn explain(failure: Failure) -> &'static str {
     match failure {
         Failure::Refused => {
-            "A IDE não está mais acompanhando esta conversa, e por segurança a ação foi \
-             bloqueada. Pare e avise o usuário."
+            "The IDE no longer follows this conversation, and the action was blocked for safety. Stop and tell the user."
         }
         Failure::Silent => {
-            "A IDE parou de responder, e por segurança a ação foi bloqueada. Pare e avise o \
-             usuário."
+            "The IDE stopped responding, and the action was blocked for safety. Stop and tell the user."
         }
         Failure::TooSlow => {
-            "A IDE demorou demais para decidir, e por segurança a ação foi bloqueada. Tente mais \
-             uma vez e, se falhar, avise o usuário."
+            "The IDE took too long to decide, and the action was blocked for safety. Try once more and, if it fails, tell the user."
         }
         Failure::Malformed => {
-            "A IDE deu uma resposta que não faz sentido, e por segurança a ação foi bloqueada. \
-             Pare e avise o usuário."
+            "The IDE gave an answer that makes no sense, and the action was blocked for safety. Stop and tell the user."
         }
         Failure::TooLarge => {
-            "Esta ação é grande demais para a IDE conferir. Divida-a em partes menores."
+            "This action is too large for the IDE to check. Split it into smaller parts."
         }
     }
 }

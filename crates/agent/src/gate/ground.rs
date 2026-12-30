@@ -89,20 +89,20 @@ impl<'a> Ground<'a> {
             };
         }
         let verb = match change {
-            Change::Write => "alterar",
-            Change::Move => "mover",
-            Change::Remove => "apagar",
+            Change::Write => "change",
+            Change::Move => "move",
+            Change::Remove => "delete",
         };
         match self.zone(place) {
             Zone::Worktree | Zone::Drafts => Decision::Allow,
             Zone::Main if self.worktree.is_none() => Decision::NeedsWorktree,
             Zone::Main => self.main_is_protected(place),
             Zone::GitInternals => Decision::Ask(format!(
-                "O agente vai {verb} {shown}, um arquivo interno do Git."
+                "The agent is about to {verb} {shown}, which belongs to Git itself."
             )),
-            Zone::Outside => {
-                Decision::Ask(format!("O agente vai {verb} {shown}, fora do projeto."))
-            }
+            Zone::Outside => Decision::Ask(format!(
+                "The agent is about to {verb} {shown}, outside the project."
+            )),
         }
     }
 
@@ -114,13 +114,12 @@ impl<'a> Ground<'a> {
             Zone::Main | Zone::GitInternals => match &self.worktree {
                 None => Decision::NeedsWorktree,
                 Some(worktree) => Decision::Deny(format!(
-                    "`{command}` pode alterar a pasta principal do projeto, que a IDE protege. \
-                     Rode na worktree desta conversa: {}",
+                    "`{command}` can change the project's main folder, which the IDE protects. Run it in the worktree of this conversation: {}",
                     self.machine.show(worktree)
                 )),
             },
             Zone::Outside => Decision::Ask(format!(
-                "O agente vai rodar `{command}` em {shown}, fora do projeto."
+                "The agent is about to run `{command}` in {shown}, outside the project."
             )),
         }
     }
@@ -135,29 +134,30 @@ impl<'a> Ground<'a> {
     }
 
     fn main_is_protected(&self, place: &Place) -> Decision {
-        const WHY: &str = "Esta é a pasta principal do projeto, que a IDE protege.";
+        const WHY: &str = "This is the project's main folder, which the IDE protects.";
         let equivalent = self
             .machine
             .inside(place, &self.main)
             .zip(self.worktree.as_ref())
             .map(|(rest, worktree)| self.machine.show(&worktree.join(&rest)));
         Decision::Deny(match equivalent {
-            Some(path) => format!("{WHY} Faça a mudança na worktree desta conversa: {path}"),
-            None => format!("{WHY} Trabalhe só na worktree desta conversa."),
+            Some(path) => {
+                format!("{WHY} Make the change in the worktree of this conversation: {path}")
+            }
+            None => format!("{WHY} Work only in the worktree of this conversation."),
         })
     }
 }
 
 pub(super) fn worktree_is_ours(ground: &Ground<'_>) -> Decision {
-    const WHY: &str = "A IDE cria e remove as worktrees sozinha, e o agente não faz isso.";
+    const WHY: &str = "The IDE creates and removes worktrees by itself, and the agent does not.";
     Decision::Deny(match &ground.worktree {
         Some(worktree) => format!(
-            "{WHY} Esta conversa já tem a dela: trabalhe em {}",
+            "{WHY} This conversation already has one: work in {}",
             ground.machine.show(worktree)
         ),
         None => format!(
-            "{WHY} Altere os arquivos do projeto normalmente: na primeira mudança, a IDE prepara \
-             uma worktree para esta conversa."
+            "{WHY} Change the project's files as usual: on the first change, the IDE prepares a worktree for this conversation."
         ),
     })
 }

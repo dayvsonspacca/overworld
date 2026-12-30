@@ -97,7 +97,7 @@ fn handler(scope: Scope, session: Arc<OnceLock<Session>>) -> Handler {
                 }
                 Request::OpenFiles(paths) => {
                     println!("\n# open {paths:?}");
-                    Reply::Text(format!("{} arquivos abertos no Explorer.", paths.len()))
+                    Reply::Text(format!("{} files opened in the Explorer.", paths.len()))
                 }
             }
         })

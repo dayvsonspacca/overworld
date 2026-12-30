@@ -38,13 +38,15 @@ pub(super) fn decide_on(machine: &Machine, hook_input: &Value, scope: &Scope) ->
         "Bash" => run(Dialect::Posix),
         "PowerShell" => run(Dialect::PowerShell),
         "Monitor" if input("command").is_some() => run(Dialect::Posix),
-        "Monitor" => Decision::Ask("O agente vai acompanhar um endereço da internet.".into()),
+        "Monitor" => {
+            Decision::Ask("The agent is about to follow an address on the internet.".into())
+        }
         "EnterWorktree" | "ExitWorktree" => worktree_is_ours(&ground),
         "Agent" | "Task" => match input("isolation") {
             Some("worktree") => worktree_is_ours(&ground),
-            Some("remote") => {
-                Decision::Ask("O agente vai iniciar um subagente fora deste computador.".into())
-            }
+            Some("remote") => Decision::Ask(
+                "The agent is about to start a subagent outside this computer.".into(),
+            ),
             _ => Decision::Allow,
         },
         "Read"
@@ -73,22 +75,21 @@ pub(super) fn decide_on(machine: &Machine, hook_input: &Value, scope: &Scope) ->
         | "WaitForMcpServers"
         | "CronList" => Decision::Allow,
         tool if tool.starts_with("Task") || tool.starts_with("mcp__overworld__") => Decision::Allow,
-        "CronCreate" => ask("agendar uma tarefa para depois"),
-        "ScheduleWakeup" => ask("agendar a própria continuação"),
-        "RemoteTrigger" => ask("mexer em tarefas agendadas na sua conta do Claude"),
-        "PushNotification" => ask("enviar uma notificação para você"),
-        tool => ask(&format!("usar a ferramenta {tool}")),
+        "CronCreate" => ask("schedule a task for later"),
+        "ScheduleWakeup" => ask("schedule its own continuation"),
+        "RemoteTrigger" => ask("use the scheduled tasks of your Claude account"),
+        "PushNotification" => ask("send you a notification"),
+        tool => ask(&format!("use the tool {tool}")),
     }
 }
 
 fn ask(what: &str) -> Decision {
-    Decision::Ask(format!("O agente vai {what}."))
+    Decision::Ask(format!("The agent is about to {what}."))
 }
 
 fn unreadable() -> Decision {
     Decision::Deny(
-        "A IDE não entendeu esta ação e a bloqueou. Tente de outra forma ou explique ao usuário o \
-         que precisa fazer."
+        "The IDE did not understand this action and blocked it. Try another way, or tell the user what you need to do."
             .into(),
     )
 }

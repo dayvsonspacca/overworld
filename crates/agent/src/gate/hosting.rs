@@ -14,22 +14,22 @@ pub(super) fn effect(program: &str, args: &[Arg], state: &State) -> Effect {
     let word = |at: usize| free.get(at).map_or("", |arg| arg.text.as_str());
     let (group, action) = (word(0), word(1));
     let site = if program == "gh" { "GitHub" } else { "GitLab" };
-    let ask = |what: String| Effect::Known(Decision::Ask(format!("O agente vai {what}.")));
+    let ask = |what: String| Effect::Known(Decision::Ask(format!("The agent is about to {what}.")));
 
     match (group, action) {
         _ if args.has(&["--help", "-h", "--version"]) => Effect::Reads,
         ("" | "search" | "status" | "help" | "version" | "browse" | "completion", _) => {
             Effect::Reads
         }
-        ("pr" | "mr", "create" | "new") => ask(format!("abrir um PR no {site}")),
-        ("pr" | "mr", "merge" | "accept") => ask(format!("fazer o merge de um PR no {site}")),
+        ("pr" | "mr", "create" | "new") => ask(format!("open a PR on {site}")),
+        ("pr" | "mr", "merge" | "accept") => ask(format!("merge a PR on {site}")),
         ("api", _) if !api_changes(&args) => Effect::Reads,
         ("pr" | "mr", "checkout" | "co") | ("repo", "clone") | (_, "download") => {
             Effect::RunsIn(state.folder.clone())
         }
         (_, action) if READS.contains(&action) => Effect::Reads,
         _ => ask(format!(
-            "mudar algo no {site} com `{}`",
+            "change something on {site} with `{}`",
             format!("{program} {group} {action}").trim_end()
         )),
     }

@@ -195,25 +195,25 @@ fn questions_say_what_will_happen() {
     for (command, expected) in [
         (
             "git push -u origin feat/x",
-            "enviar a branch feat/x para origin",
+            "push the branch feat/x to origin",
         ),
         (
             "git push origin HEAD:main",
-            "enviar commits para a branch main de origin",
+            "push commits to the branch main of origin",
         ),
-        ("git push -f", "sobrescrevendo"),
+        ("git push -f", "overwriting"),
         (
             "git push origin --delete velha",
-            "apagar a branch velha de origin",
+            "delete the branch velha from origin",
         ),
-        ("gh pr create", "abrir um PR"),
-        ("gh pr merge 1", "merge de um PR"),
-        ("git checkout main && git merge x", "branch main"),
-        ("rm ~/outra/x", "apagar /home/ana/outra/x"),
+        ("gh pr create", "open a PR"),
+        ("gh pr merge 1", "merge a PR"),
+        ("git checkout main && git merge x", "the branch main"),
+        ("rm ~/outra/x", "delete /home/ana/outra/x"),
     ] {
         let text = ask(command);
         assert!(text.contains(expected), "{command}: {text}");
     }
     let both = ask("git push && gh pr create");
-    assert!(both.contains("enviar") && both.contains("PR"), "{both}");
+    assert!(both.contains("push") && both.contains("PR"), "{both}");
 }

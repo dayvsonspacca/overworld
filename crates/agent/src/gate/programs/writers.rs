@@ -64,7 +64,7 @@ pub(super) fn effect(name: &str, args: &Args<'_>) -> Option<Effect> {
                 && let Some(remote) = target.as_ref().filter(|target| is_remote(&target.text))
             {
                 return Some(Effect::Known(Decision::Ask(format!(
-                    "O agente vai enviar arquivos para {}.",
+                    "The agent is about to send files to {}.",
                     remote.text
                 ))));
             }

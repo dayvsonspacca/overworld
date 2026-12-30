@@ -185,7 +185,7 @@ async fn a_large_file_goes_through() {
     .unwrap();
     assert_eq!(fits.0, "allow");
     assert_eq!(too_large.0, "deny");
-    assert!(too_large.1.contains("grande demais"));
+    assert!(too_large.1.contains("too large"));
 }
 
 #[test]
@@ -227,7 +227,7 @@ fn a_frozen_ide_blocks_after_three_seconds() {
     let (decision, reason) = hook(&frozen, &wanting("allow"));
     let elapsed = start.elapsed();
     assert_eq!(decision, "deny");
-    assert!(reason.contains("parou de responder"));
+    assert!(reason.contains("stopped responding"));
     assert!(elapsed >= Duration::from_secs(3) && elapsed < Duration::from_secs(5));
 }
 

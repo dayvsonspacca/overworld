@@ -32,7 +32,7 @@ fn answer(decision: &Decision) -> Answer {
             Deny
         }
         Decision::Ask(reason) => {
-            assert!(reason.starts_with("O agente vai "), "{reason}");
+            assert!(reason.starts_with("The agent is about to "), "{reason}");
             Ask
         }
         Decision::NeedsWorktree => Move,

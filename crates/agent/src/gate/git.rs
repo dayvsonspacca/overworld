@@ -70,8 +70,7 @@ impl Git<'_> {
             "push" => return Effect::Known(Decision::Ask(self.push(state))),
             "add" | "stage" | "commit" | "update-index" if self.adds_dotenv(command) => {
                 return Effect::Known(Decision::Deny(
-                    "O arquivo `.env` nunca é enviado, porque cada computador tem o seu. Adicione \
-                     só os outros arquivos."
+                    "The `.env` file is never sent, because each computer has its own. Add only the other files."
                         .into(),
                 ));
             }
@@ -88,7 +87,7 @@ impl Git<'_> {
         match command {
             "config" if self.args.has(&["--global", "--system"]) => {
                 return Effect::Known(Decision::Ask(
-                    "O agente vai mudar a configuração do Git deste computador.".into(),
+                    "The agent is about to change the Git settings of this computer.".into(),
                 ));
             }
             "clone" | "init" => {
@@ -105,7 +104,7 @@ impl Git<'_> {
             && let Some(branch) = self.changed_default(command, state)
         {
             return Effect::Known(Decision::Ask(format!(
-                "O agente vai alterar a branch {branch} com `git {}`.",
+                "The agent is about to change the branch {branch} with `git {}`.",
                 shorten(&format!("{command} {}", self.words(&[]).join(" "))).trim_end()
             )));
         }
@@ -312,7 +311,7 @@ impl Git<'_> {
         let words = self.words(&["-o", "--push-option", "--repo"]);
         let (remote, references) = match words.split_first() {
             Some((remote, references)) => (remote.as_str(), references),
-            None => ("o remoto", &[][..]),
+            None => ("the remote", &[][..]),
         };
         let current = || {
             let here = self.ground.zone(&self.folder) == Zone::Worktree;
@@ -324,7 +323,7 @@ impl Git<'_> {
             .has(&["-f", "--force", "--force-with-lease", "--mirror"])
             || references.iter().any(|name| name.starts_with('+'));
         let force = if forced {
-            ", sobrescrevendo o que está lá"
+            ", overwriting what is there"
         } else {
             ""
         };
@@ -343,30 +342,30 @@ impl Git<'_> {
             Some(short(name))
         });
         if let Some(name) = deleted {
-            return format!("O agente vai apagar a branch {name} de {remote}.");
+            return format!("The agent is about to delete the branch {name} from {remote}.");
         }
         let what = match references {
-            [] if self.args.has(&["--all", "--mirror"]) => "todas as branches".into(),
-            [] if self.args.has(&["--tags"]) => "as tags".into(),
+            [] if self.args.has(&["--all", "--mirror"]) => "all branches".into(),
+            [] if self.args.has(&["--tags"]) => "the tags".into(),
             [] => match current() {
-                Some(name) => format!("a branch {name}"),
+                Some(name) => format!("the branch {name}"),
                 None => "commits".into(),
             },
             [name] => match name.split_once(':') {
                 Some((_, target)) => {
                     let target = short(target);
                     return format!(
-                        "O agente vai enviar commits para a branch {target} de {remote}{force}."
+                        "The agent is about to push commits to the branch {target} of {remote}{force}."
                     );
                 }
                 None if name == "HEAD" => {
-                    current().map_or_else(|| "commits".into(), |name| format!("a branch {name}"))
+                    current().map_or_else(|| "commits".into(), |name| format!("the branch {name}"))
                 }
-                None => format!("a branch {}", short(name)),
+                None => format!("the branch {}", short(name)),
             },
             names => names.join(", "),
         };
-        format!("O agente vai enviar {what} para {remote}{force}.")
+        format!("The agent is about to push {what} to {remote}{force}.")
     }
 
     /// Whether a `.env` is named, or forced in together with everything else.
