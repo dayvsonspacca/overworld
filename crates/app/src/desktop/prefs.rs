@@ -4,6 +4,8 @@ use rune::WindowPlacement;
 
 use crate::state::Appearance;
 
+const APPEARANCE: &str = "appearance";
+/// Where versions without "System" said whether the theme was light.
 const LIGHT: &str = "light_theme";
 const PLACEMENT: &str = "window";
 const CLOSING_KNOWN: &str = "knows_closing_hides";
@@ -37,12 +39,22 @@ impl Prefs {
 
     #[must_use]
     pub fn appearance(&self) -> Appearance {
-        if self.store.get(LIGHT).unwrap_or(false) { Appearance::Light } else { Appearance::Dark }
+        match self.store.get::<String>(APPEARANCE).as_deref() {
+            Some("light") => Appearance::Light,
+            Some("system") => Appearance::System,
+            None if self.store.get(LIGHT).unwrap_or(false) => Appearance::Light,
+            _ => Appearance::Dark,
+        }
     }
 
     // Preferences are a convenience: a disk that refuses them must not interrupt the user.
     pub fn save_appearance(&mut self, appearance: Appearance) {
-        let _ = self.store.set(LIGHT, &(appearance == Appearance::Light));
+        let name = match appearance {
+            Appearance::Dark => "dark",
+            Appearance::Light => "light",
+            Appearance::System => "system",
+        };
+        let _ = self.store.set(APPEARANCE, name);
     }
 
     pub fn save_placement(&mut self) {
@@ -70,8 +82,10 @@ mod tests {
     fn preferences_come_back() {
         let mut prefs = Prefs::from(rune::prefs::Prefs::memory());
         assert_eq!(prefs.appearance(), Appearance::Dark);
-        prefs.save_appearance(Appearance::Light);
-        assert_eq!(prefs.appearance(), Appearance::Light);
+        for appearance in [Appearance::Light, Appearance::System, Appearance::Dark] {
+            prefs.save_appearance(appearance);
+            assert_eq!(prefs.appearance(), appearance);
+        }
         assert!(!prefs.learn_that_closing_hides());
         assert!(prefs.learn_that_closing_hides());
 
@@ -79,5 +93,19 @@ mod tests {
         prefs.save_placement();
         let again = Prefs::from(prefs.store);
         assert_eq!(again.placement.map(|p| (p.position, p.maximized)), Some(((10, -20), true)));
+    }
+
+    #[test]
+    fn the_theme_of_an_earlier_version_is_kept_until_another_is_chosen() {
+        let mut store = rune::prefs::Prefs::memory();
+        assert!(store.set(LIGHT, &true).is_ok());
+        let mut prefs = Prefs::from(store);
+        assert_eq!(prefs.appearance(), Appearance::Light);
+        prefs.save_appearance(Appearance::Dark);
+        assert_eq!(prefs.appearance(), Appearance::Dark);
+
+        let mut store = rune::prefs::Prefs::memory();
+        assert!(store.set(LIGHT, &false).is_ok());
+        assert_eq!(Prefs::from(store).appearance(), Appearance::Dark);
     }
 }
