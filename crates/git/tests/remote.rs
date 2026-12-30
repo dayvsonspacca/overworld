@@ -1,8 +1,8 @@
 mod common;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use common::{Sandbox, commit, git, read, write};
+use common::{Sandbox, commit, git, read, try_git, write};
 use overworld_git::{
     PullOutcome, PullRequest, PushOutcome, compose_url, open_pull_request, pull, push,
 };
@@ -49,6 +49,88 @@ fn push_never_overwrites_a_remote_that_moved() {
     git(&main, &["fetch", "-q"]);
     assert_eq!(push(&main, "tarefa").unwrap(), PushOutcome::Diverged);
     assert_eq!(git(&sandbox.origin(), &["rev-parse", "tarefa"]), theirs);
+}
+
+/// Commits a `.env` even when it is ignored.
+fn commit_env(dir: &Path, path: &str, content: &str) {
+    write(dir, path, content);
+    git(dir, &["add", "-f", path]);
+    git(dir, &["commit", "-qm", "env"]);
+}
+
+#[test]
+fn push_never_sends_an_env() {
+    let sandbox = Sandbox::with_origin();
+    let main = sandbox.main();
+    // Files of the first commit and paths outside the folder must not be hidden by the settings.
+    git(&main, &["config", "log.showRoot", "false"]);
+    git(&main, &["config", "diff.relative", "true"]);
+    let refused = |dir: &Path, branch: &str, file: &str| {
+        let outcome = push(dir, branch).unwrap();
+        let PushOutcome::Rejected(reason) = outcome else {
+            panic!("{outcome:?}");
+        };
+        assert!(reason.contains(&format!("have one: {file}.")), "{reason}");
+        let sent = try_git(&sandbox.origin(), &["rev-parse", "--verify", branch]);
+        assert!(!sent.status.success(), "{branch} was sent");
+    };
+
+    git(&main, &["switch", "-qc", "adds"]);
+    commit(&main, "src/.env.example", "KEY=");
+    commit_env(&main, "app/ação/.env", "KEY=1");
+    refused(&main, "adds", "app/ação/.env");
+    refused(&main.join("src"), "adds", "app/ação/.env");
+    // The content would still go inside the older commit.
+    git(&main, &["rm", "-qf", "app/ação/.env"]);
+    git(&main, &["commit", "-qm", "remove"]);
+    refused(&main, "adds", "app/ação/.env");
+
+    git(&main, &["switch", "-qc", "renames", "main"]);
+    commit(&main, "sample", "KEY=1");
+    git(&main, &["push", "-q", "origin", "renames:sample"]);
+    git(&main, &["mv", "sample", ".env"]);
+    git(&main, &["commit", "-qm", "rename"]);
+    refused(&main, "renames", ".env");
+
+    git(&main, &["switch", "-qc", "merges", "main"]);
+    commit(&main, "b", "b");
+    git(&main, &["merge", "-q", "--no-commit", "origin/sample"]);
+    commit_env(&main, ".env", "KEY=2");
+    refused(&main, "merges", ".env");
+
+    git(&main, &["switch", "-q", "--orphan", "root"]);
+    commit_env(&main, ".env", "KEY=3");
+    refused(&main, "root", ".env");
+}
+
+#[test]
+fn push_accepts_an_env_that_the_remote_already_has() {
+    let sandbox = Sandbox::with_origin();
+    let main = sandbox.main();
+    git(&main, &["switch", "-qc", "tarefa"]);
+    commit(&main, "a", "a");
+
+    let other = sandbox.clone("casa");
+    commit_env(&other, ".env", "KEY=1");
+    commit_env(&other, "app/.env", "KEY=2");
+    git(&other, &["push", "-q", "origin", "main"]);
+
+    git(&main, &["fetch", "-q"]);
+    git(&main, &["merge", "-q", "--no-edit", "origin/main"]);
+    assert_eq!(push(&main, "tarefa").unwrap(), PushOutcome::Pushed);
+    commit(&main, "a", "b");
+    assert_eq!(push(&main, "tarefa").unwrap(), PushOutcome::Pushed);
+    // Removing it sends nothing, not even as part of a merge.
+    git(&main, &["rm", "-q", ".env"]);
+    git(&main, &["commit", "-qm", "remove"]);
+    assert_eq!(push(&main, "tarefa").unwrap(), PushOutcome::Pushed);
+    commit(&other, "b", "b");
+    git(&other, &["push", "-q", "origin", "main"]);
+    git(&main, &["fetch", "-q"]);
+    git(&main, &["merge", "-q", "--no-commit", "origin/main"]);
+    git(&main, &["rm", "-q", "app/.env"]);
+    git(&main, &["commit", "-qm", "merge"]);
+    assert_eq!(push(&main, "tarefa").unwrap(), PushOutcome::Pushed);
 }
 
 #[test]

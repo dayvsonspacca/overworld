@@ -8,7 +8,7 @@ use anyhow::{Context, Result, bail};
 
 use crate::command::{git, git_network, is_ancestor, records, resolve, to_path};
 use crate::deliver::unmerged;
-use crate::files::uncommitted;
+use crate::files::{is_env, uncommitted};
 use crate::repo::{Repo, current_branch, origin_url};
 use crate::worktree::fetch_branch;
 
@@ -32,7 +32,7 @@ pub enum PullOutcome {
     },
 }
 
-/// Sends a branch to `origin`, never replacing what is there.
+/// Sends a branch to `origin`, never replacing what is there nor sending a `.env`.
 pub fn push(dir: &Path, branch: &str) -> Result<PushOutcome> {
     let name = format!("refs/heads/{branch}");
     if resolve(dir, &name)?.is_none() {
@@ -42,6 +42,13 @@ pub fn push(dir: &Path, branch: &str) -> Result<PushOutcome> {
         return Ok(PushOutcome::Rejected(
             "The project has no remote called origin.".into(),
         ));
+    }
+    let env = unpushed_env(dir, &name)?;
+    if !env.is_empty() {
+        return Ok(PushOutcome::Rejected(format!(
+            "The `.env` file is never sent, because each computer has its own, and the commits to push have one: {}. Remove it from every commit that has it, because deleting it in a new commit is not enough, and push again.",
+            env.into_iter().collect::<Vec<_>>().join(", ")
+        )));
     }
     let pushed = git_network(dir)?
         .args(["push", "--porcelain", "--no-force", "--set-upstream"])
@@ -55,6 +62,23 @@ pub fn push(dir: &Path, branch: &str) -> Result<PushOutcome> {
         Some(outcome) if pushed.ok() || outcome == PushOutcome::Diverged => outcome,
         _ => PushOutcome::Rejected(pushed.explain()),
     })
+}
+
+/// Every `.env` that a commit no remote has yet adds or changes, even if a later one removes it.
+fn unpushed_env(dir: &Path, name: &str) -> Result<BTreeSet<String>> {
+    // `-c` lists, of a merge, only what differs from all its parents: what it brings from the
+    // remote is left out, and what was slipped into the merge itself is not. The user's settings
+    // can hide the files of the first commit, hence `--root`.
+    let changed = git(dir)
+        .args(["log", "--format=", "--name-only", "-z", "-c", "--root"])
+        .args(["--diff-filter=d", "--no-renames", "--no-ext-diff"])
+        .args(["--no-relative", "--no-show-signature"])
+        .args([name, "--not", "--remotes", "--"])
+        .output()?;
+    Ok(records(&changed)
+        .filter(|path| is_env(path))
+        .map(|path| String::from_utf8_lossy(path).into_owned())
+        .collect())
 }
 
 /// Reads the line `<flag>\t<from>:<to>\t<summary> (<reason>)` of the branch.
