@@ -42,6 +42,7 @@ fn a_message_sent_during_a_turn_waits_for_it() {
     let thread = ide.new_thread("say One\npause first\nsay Two");
     ide.wait_text(thread, "agent: One");
     ide.say(thread, "say Three");
+    ide.run_nothing();
     assert_eq!(world.claude.prompts().len(), 1);
     world.claude.release("first");
     ide.finish(thread);

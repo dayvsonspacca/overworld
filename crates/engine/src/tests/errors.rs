@@ -82,6 +82,7 @@ fn a_failure_with_a_message_in_line_is_not_lost() {
     let thread = ide.new_thread("say One\npause first\nfail Limit reached");
     ide.wait_text(thread, "agent: One");
     ide.say(thread, "say Two");
+    ide.run_nothing();
     world.claude.release("first");
     ide.finish(thread);
     assert!(ide.shows(thread, "agent: Two"));
