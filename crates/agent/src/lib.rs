@@ -4,6 +4,7 @@ pub mod adapter;
 pub mod auth;
 mod client;
 mod form;
+pub mod gate;
 mod live;
 pub mod process;
 mod prompt;

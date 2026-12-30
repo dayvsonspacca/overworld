@@ -1,0 +1,65 @@
+//! Decides what the agent may do without asking, and carries the decision to Claude Code.
+//!
+//! Claude Code calls a hook before every tool. The hook is this same executable, which asks the
+//! running IDE through a local socket ([`Gate`]). The rules are in [`decide`], and what they
+//! prevent are mistakes: a script can always do what its command line does not show.
+
+mod args;
+mod command;
+mod decide;
+mod git;
+mod ground;
+mod hook;
+mod hosting;
+mod place;
+mod powershell;
+mod programs;
+mod server;
+mod syntax;
+#[cfg(test)]
+mod tests;
+pub(crate) mod wire;
+
+use std::path::PathBuf;
+
+pub use decide::decide;
+pub use hook::{hook_settings, run_hook};
+pub use server::{Gate, Handler, Reply, Request, Ticket};
+
+/// Where a thread works.
+#[derive(Clone, Debug)]
+pub struct Scope {
+    /// The project's own checkout, which no thread changes.
+    pub main_dir: PathBuf,
+    pub worktree: Option<PathBuf>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Decision {
+    Allow,
+    /// Why, and what to do instead, for the agent.
+    Deny(String),
+    /// What is about to happen, for the user.
+    Ask(String),
+    /// The first change of a thread that has no worktree yet.
+    NeedsWorktree,
+}
+
+impl Decision {
+    /// Of two parts of the same action, the stricter decides. Questions are joined.
+    fn and(self, other: Self) -> Self {
+        let strictness = |decision: &Self| match decision {
+            Self::Allow => 0,
+            Self::Ask(_) => 1,
+            Self::NeedsWorktree => 2,
+            Self::Deny(_) => 3,
+        };
+        match (self, other) {
+            (Self::Ask(one), Self::Ask(other)) if !one.contains(&other) => {
+                Self::Ask(format!("{one}\n{other}"))
+            }
+            (one, other) if strictness(&other) > strictness(&one) => other,
+            (one, _) => one,
+        }
+    }
+}
