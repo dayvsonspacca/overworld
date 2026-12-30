@@ -3,10 +3,10 @@
 
 use overworld_core::engine::{AgentStatus, Command, Event};
 use overworld_core::model::{Provider, ThreadState};
-use rune::{El, TextStyle, Tx, col, el, row, text};
+use rune::{El, TextStyle, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Progress};
 
-use crate::components::{state_mark, to_do};
+use crate::components::{ruled, state_mark, to_do};
 use crate::state::State;
 use crate::theme::Look;
 
@@ -87,14 +87,7 @@ fn connect(s: &mut State, provider: Provider) {
 
 /// Every agent there is to connect to, one per line.
 pub fn list(s: &State, t: Look) -> El {
-    let mut list = col().key("connections").w_full().radius(t.radius.lg).border(1.0, t.c.border_muted);
-    for (i, provider) in Provider::ALL.iter().enumerate() {
-        if i > 0 {
-            list = list.child(el().w_full().h(1.0).fill(t.c.border_muted));
-        }
-        list = list.child(line(s, t, *provider));
-    }
-    list
+    ruled(t, Provider::ALL.iter().map(|provider| line(s, t, *provider))).key("connections")
 }
 
 fn line(s: &State, t: Look, provider: Provider) -> El {

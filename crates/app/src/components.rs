@@ -7,5 +7,5 @@ mod marks;
 
 pub use buttons::{icon_button, icon_toggle, turn_button};
 pub use code::syntax;
-pub use layout::{page, problem};
+pub use layout::{page, problem, ruled};
 pub use marks::{diff_stat, project_mark, state_label, state_mark, to_do};

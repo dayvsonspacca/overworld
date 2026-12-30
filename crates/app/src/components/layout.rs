@@ -1,6 +1,6 @@
 //! The page shared by the screens that hold one column of content.
 
-use rune::{Cx, El, ScrollSpec, col, icon, row, text};
+use rune::{Cx, El, ScrollSpec, col, el, icon, row, text};
 
 use super::icon_button;
 use crate::icons;
@@ -20,6 +20,18 @@ pub fn page(cx: &Cx<State>, key: &'static str, content: El) -> El {
             .pb(32.0)
             .child(content.w_full().max_w(PROSE)),
     )
+}
+
+/// Lines of one kind in a frame, with a rule between them.
+pub fn ruled(t: &Theme, lines: impl Iterator<Item = El>) -> El {
+    let mut list = col().w_full().radius(t.radius.lg).border(1.0, t.c.border_muted);
+    for (i, line) in lines.enumerate() {
+        if i > 0 {
+            list = list.child(el().w_full().h(1.0).fill(t.c.border_muted));
+        }
+        list = list.child(line);
+    }
+    list
 }
 
 /// Something that went wrong, next to where it happened, and how to dismiss it.
