@@ -1,4 +1,4 @@
-//! Talks to the real Claude: `console [options] FOLDER MESSAGE [MESSAGE]...`
+//! Talks to the real agent: `console [options] FOLDER MESSAGE [MESSAGE]...`
 //!
 //!   --model M           one of the models printed when the session opens
 //!   --resume ID         continues a session, also from another folder
@@ -7,7 +7,7 @@
 //!   --cancel-after S    interrupts the first message after S seconds
 //!   --wait S            keeps the session open for S seconds at the end
 //!   --quit              ends without closing the session, as when the user leaves the IDE
-//!   --options JSON      options for Claude Code
+//!   --options JSON      options for the agent
 
 use std::io::{BufRead, Write, stdout};
 use std::path::PathBuf;
@@ -75,7 +75,7 @@ async fn main() -> Result<()> {
     let options = |cwd: PathBuf| SessionOptions {
         cwd,
         model: args.model.clone(),
-        claude_options: args.options.clone(),
+        provider_options: args.options.clone(),
         mcp_servers: Vec::new(),
     };
     let start = Instant::now();

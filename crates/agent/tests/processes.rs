@@ -55,7 +55,7 @@ async fn a_dead_agent_explains_itself_and_leaves_nothing_behind() {
     let options = SessionOptions {
         cwd: "/".into(),
         model: None,
-        claude_options: serde_json::Value::Null,
+        provider_options: serde_json::Value::Null,
         mcp_servers: Vec::new(),
     };
     let session = agent.open(options).await.unwrap().session;

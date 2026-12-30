@@ -1,4 +1,4 @@
-//! The connection to Claude: one adapter for every thread, started when first needed.
+//! The connection to the agent: one adapter for every thread, started when first needed.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -8,12 +8,16 @@ use anyhow::Result;
 use futures::future::BoxFuture;
 use overworld_agent::{Adapter, Agent, PromptError, adapter, auth};
 use overworld_core::engine::{AgentStatus, Command, Event};
+use overworld_core::model::Provider;
 
 use crate::core::{Core, blocking, lock, words};
 
+/// The only one there is an adapter for.
+const PROVIDER: Provider = Provider::Claude;
+
 pub(crate) type Progress = Arc<dyn Fn(u8) + Send + Sync>;
 
-/// What the engine needs from the installed Claude. Tests put a fake one here.
+/// What the engine needs from the installed agent. Tests put a fake one here.
 pub(crate) trait Backend: Send + Sync {
     /// Installs what is missing.
     fn install(&self, progress: Progress) -> BoxFuture<'static, Result<()>>;
@@ -22,18 +26,18 @@ pub(crate) trait Backend: Send + Sync {
     fn start(&self) -> BoxFuture<'static, Result<Agent>>;
 }
 
-pub(crate) struct Claude {
+pub(crate) struct Connector {
     backend: Box<dyn Backend>,
     agent: tokio::sync::Mutex<Option<Agent>>,
     /// How many adapters were retired. Sessions of an earlier one are opened again.
     retired: AtomicUsize,
-    /// Claude refused a login that is still stored here, so only a new one helps.
+    /// The provider refused a login that is still stored here, so only a new one helps.
     pub refused: AtomicBool,
     status: Mutex<Option<AgentStatus>>,
     signing_in: Mutex<Option<tokio::task::AbortHandle>>,
 }
 
-impl Claude {
+impl Connector {
     pub fn new(backend: Box<dyn Backend>) -> Self {
         Self {
             backend,
@@ -48,22 +52,22 @@ impl Claude {
 
 impl Core {
     pub fn set_agent_status(&self, status: AgentStatus) {
-        let mut last = lock(&self.claude.status);
+        let mut last = lock(&self.connector.status);
         if last.as_ref() != Some(&status) {
             *last = Some(status.clone());
-            self.emit(Event::Agent(status));
+            self.emit(Event::Agent { provider: PROVIDER, status });
         }
     }
 
-    /// Says again what is known about Claude, to who just arrived or asked.
+    /// Says again what is known about the agent, to who just arrived or asked.
     pub fn repeat_agent_status(&self) {
-        let last = lock(&self.claude.status);
+        let last = lock(&self.connector.status);
         if let Some(status) = last.clone() {
-            self.emit(Event::Agent(status));
+            self.emit(Event::Agent { provider: PROVIDER, status });
         }
     }
 
-    /// Installs Claude if needed and tells the interface whether it can be used.
+    /// Installs the agent if needed and tells the interface whether it can be used.
     pub async fn prepare_agent(self: &Arc<Self>) -> Result<(), PromptError> {
         let core = Arc::downgrade(self);
         let progress: Progress = Arc::new(move |percent| {
@@ -72,8 +76,8 @@ impl Core {
             }
         });
         let ready = async {
-            self.claude.backend.install(progress).await?;
-            self.claude.backend.signed_in().await
+            self.connector.backend.install(progress).await?;
+            self.connector.backend.signed_in().await
         };
         match ready.await {
             Ok(true) => {
@@ -94,7 +98,7 @@ impl Core {
 
     /// The running adapter, started again if it ended.
     pub async fn agent(self: &Arc<Self>) -> Result<Agent, PromptError> {
-        let mut agent = self.claude.agent.lock().await;
+        let mut agent = self.connector.agent.lock().await;
         if let Some(agent) = agent.as_ref().filter(|agent| agent.is_alive()) {
             return Ok(agent.clone());
         }
@@ -103,7 +107,7 @@ impl Core {
         if self.is_quitting() {
             return Err(PromptError::Failed("Overworld is closing.".into()));
         }
-        let started = self.claude.backend.start().await;
+        let started = self.connector.backend.start().await;
         let started = started.map_err(|error| {
             let error = words(&error);
             self.set_agent_status(AgentStatus::Unavailable(error.clone()));
@@ -115,40 +119,40 @@ impl Core {
     /// An adapter may remember that nobody was signed in, so the next message starts another. It
     /// ends with the last turn that uses it.
     pub async fn retire_agent(&self) {
-        *self.claude.agent.lock().await = None;
-        self.claude.retired.fetch_add(1, Ordering::SeqCst);
+        *self.connector.agent.lock().await = None;
+        self.connector.retired.fetch_add(1, Ordering::SeqCst);
     }
 
     /// Changes when the sessions have to be opened again.
     pub fn agent_age(&self) -> usize {
-        self.claude.retired.load(Ordering::SeqCst)
+        self.connector.retired.load(Ordering::SeqCst)
     }
 
     /// A second attempt gives up the first, whose page the user may have closed.
     pub fn sign_in(self: &Arc<Self>) {
         let core = self.clone();
         let task = tokio::spawn(async move {
-            if core.claude.refused.load(Ordering::SeqCst)
+            if core.connector.refused.load(Ordering::SeqCst)
                 || core.prepare_agent().await == Err(PromptError::SignedOut)
             {
-                if let Err(error) = core.claude.backend.sign_in().await {
-                    core.failed(Command::SignIn, &error);
+                if let Err(error) = core.connector.backend.sign_in().await {
+                    core.failed(Command::SignIn(PROVIDER), &error);
                     return;
                 }
-                core.claude.refused.store(false, Ordering::SeqCst);
+                core.connector.refused.store(false, Ordering::SeqCst);
                 core.retire_agent().await;
                 let _ = core.prepare_agent().await;
             }
             // An answer, even when nothing changed.
             core.repeat_agent_status();
         });
-        if let Some(last) = lock(&self.claude.signing_in).replace(task.abort_handle()) {
+        if let Some(last) = lock(&self.connector.signing_in).replace(task.abort_handle()) {
             last.abort();
         }
     }
 }
 
-/// Claude Code through the pinned adapter.
+/// The agent through the pinned adapter.
 pub(crate) struct Real {
     data_dir: PathBuf,
     installed: Arc<Mutex<Option<Adapter>>>,

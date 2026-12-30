@@ -1,6 +1,6 @@
 //! The tools of the IDE for the agent, as an MCP server over stdin and stdout.
 //!
-//! Claude Code starts it for each session, and it passes the calls on to the running IDE.
+//! The agent starts it for each session, and it passes the calls on to the running IDE.
 
 use std::io::{self, BufRead, Read, Write, stdin, stdout};
 use std::path::Path;
@@ -148,7 +148,7 @@ fn open_files() -> Value {
             },
             "required": ["paths"],
         },
-        // Otherwise Claude Code hides it behind a search, and the agent does not think of it.
+        // Otherwise the agent only finds it through a search, and does not think of it.
         "_meta": { "anthropic/alwaysLoad": true },
         "annotations": { "readOnlyHint": true, "openWorldHint": false },
     })

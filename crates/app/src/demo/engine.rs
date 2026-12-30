@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use overworld_core::engine::{AgentStatus, Command, Engine, Event};
 use overworld_core::model::{
-    Delivery, Message, MessageBody, MessageId, Project, ProjectId, Thread, ThreadId, ThreadState,
+    Delivery, Message, MessageBody, MessageId, Project, ProjectId, Provider, Thread, ThreadId, ThreadState,
 };
 
 use super::data::{Data, MODELS};
@@ -117,13 +117,13 @@ impl Demo {
         id
     }
 
-    fn sign_in(&self) {
-        self.later(|demo| {
+    fn sign_in(&self, provider: Provider) {
+        self.later(move |demo| {
             for percent in (0..=100).step_by(4) {
-                (demo.emit)(Event::Agent(AgentStatus::Downloading { percent }));
+                (demo.emit)(Event::Agent { provider, status: AgentStatus::Downloading { percent } });
                 demo.wait(60);
             }
-            (demo.emit)(Event::Agent(AgentStatus::Ready));
+            (demo.emit)(Event::Agent { provider, status: AgentStatus::Ready });
         });
     }
 
@@ -132,7 +132,7 @@ impl Demo {
             let d = self.data();
             (d.projects.clone(), d.threads.clone(), d.agent.clone())
         };
-        (self.emit)(Event::Agent(agent));
+        (self.emit)(Event::Agent { provider: Provider::Claude, status: agent });
         (self.emit)(Event::Threads(threads));
         (self.emit)(Event::Projects(projects));
     }
@@ -244,7 +244,7 @@ impl Engine for Demo {
                 self.put(id, MessageBody::Notice { text: format!("Continuing from `{branch}`.") });
                 self.turn(id);
             }
-            Command::SignIn | Command::CheckAgent => self.sign_in(),
+            Command::SignIn(provider) | Command::CheckAgent(provider) => self.sign_in(provider),
             Command::Quit => {}
         }
     }

@@ -64,11 +64,11 @@ fn a_denied_permission_does_nothing() {
 #[test]
 fn a_withdrawn_question_closes_by_itself() {
     let world = World::new();
-    world.claude.hold("withdraw");
+    world.agent.hold("withdraw");
     let mut ide = world.ide();
     let thread = ide.new_thread("withdraw\nsay Never mind");
     ide.question(thread);
-    world.claude.release("withdraw");
+    world.agent.release("withdraw");
     ide.finish(thread);
     assert!(ide.shows(thread, "notice: Closed without an answer: "));
     ide.open_thread(thread);

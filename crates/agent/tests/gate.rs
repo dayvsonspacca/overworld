@@ -1,4 +1,4 @@
-//! The gate with real sockets, and with the hook as the process that Claude Code starts.
+//! The gate with real sockets, and with the hook as the process that the agent starts.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -47,7 +47,7 @@ fn handler() -> Handler {
     })
 }
 
-/// Runs the hook as Claude Code does, from the settings.
+/// Runs the hook as the agent does, from the settings.
 fn hook(settings: &Value, input: &str) -> (String, String) {
     let hook = &settings["hooks"]["PreToolUse"][0]["hooks"][0];
     let args = hook["args"].as_array().unwrap().iter();
@@ -91,7 +91,7 @@ fn broken(serve: impl FnOnce(TcpStream) + Send + 'static) -> Value {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_decision_reaches_claude() {
+async fn the_decision_reaches_the_agent() {
     let gate = Gate::start().unwrap();
     let ticket = gate.register(handler());
     assert_eq!(ask(&ticket, "allow").await.0, "allow");

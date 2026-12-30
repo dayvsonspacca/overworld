@@ -31,9 +31,9 @@ pub struct SessionOptions {
     pub cwd: PathBuf,
     /// One of `Update::Models::available`.
     pub model: Option<String>,
-    /// Options of the Claude Agent SDK, merged over ours. `settings` must be an object, because a
+    /// Options of the provider's SDK, merged over ours. `settings` must be an object, because a
     /// path to a file would replace ours.
-    pub claude_options: Value,
+    pub provider_options: Value,
     pub mcp_servers: Vec<McpServer>,
 }
 
@@ -59,7 +59,7 @@ pub enum StopReason {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PromptError {
     SignedOut,
-    /// Claude no longer has the conversation to resume, because it deletes old ones by itself.
+    /// The agent no longer has the conversation to resume, because it deletes old ones by itself.
     Forgotten,
     /// In words for the user.
     Failed(String),
@@ -68,8 +68,8 @@ pub enum PromptError {
 impl fmt::Display for PromptError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::SignedOut => f.write_str("Sign in to your Claude account to continue."),
-            Self::Forgotten => f.write_str("Claude no longer has this conversation."),
+            Self::SignedOut => f.write_str("Connect the agent again to continue."),
+            Self::Forgotten => f.write_str("The agent no longer has this conversation."),
             Self::Failed(reason) => f.write_str(reason),
         }
     }
@@ -88,7 +88,7 @@ impl Agent {
     pub async fn open(&self, options: SessionOptions) -> Result<Opened, PromptError> {
         let request = NewSessionRequest::new(&options.cwd)
             .mcp_servers(mcp_servers(&options.mcp_servers))
-            .meta(claude_meta(&options.claude_options));
+            .meta(provider_meta(&options.provider_options));
         self.set_up(None, request, options.model).await
     }
 
@@ -96,7 +96,7 @@ impl Agent {
     pub async fn resume(&self, id: &str, options: SessionOptions) -> Result<Opened, PromptError> {
         let request = ResumeSessionRequest::new(id.to_owned(), &options.cwd)
             .mcp_servers(mcp_servers(&options.mcp_servers))
-            .meta(claude_meta(&options.claude_options));
+            .meta(provider_meta(&options.provider_options));
         self.set_up(Some(id.to_owned()), request, options.model)
             .await
     }
@@ -193,7 +193,7 @@ impl Session {
                 acp::StopReason::MaxTurnRequests => {
                     StopReason::Other("The agent reached the limit of steps for this turn.".into())
                 }
-                acp::StopReason::Refusal => StopReason::Other("Claude refused to continue.".into()),
+                acp::StopReason::Refusal => StopReason::Other("The agent refused to continue.".into()),
                 other => StopReason::Other(format!("The turn ended for another reason: {other:?}")),
             }),
             Err(error) => Err(self.agent.prompt_error(&error).await),
@@ -305,8 +305,8 @@ fn mcp_servers(servers: &[McpServer]) -> Vec<acp::McpServer> {
     servers.collect()
 }
 
-/// Our options for Claude Code, with those of the caller on top. Lists are replaced, not joined.
-fn claude_meta(options: &Value) -> Meta {
+/// Our options for the agent, with those of the caller on top. Lists are replaced, not joined.
+fn provider_meta(options: &Value) -> Meta {
     let mut merged = json!({
         // Only the instructions of the project, and nothing installed on the machine.
         "settingSources": ["project"],
@@ -314,7 +314,7 @@ fn claude_meta(options: &Value) -> Meta {
         "allowDangerouslySkipPermissions": false,
         "settings": {
             "autoMemoryEnabled": false,
-            // The other Claude Code sessions of the user: neither seen nor heard. `SendMessage`
+            // The other sessions of the user: neither seen nor heard. `SendMessage`
             // stays, because subagents need it too.
             "permissions": { "deny": ["ListAgents"] },
             "crossSessionInbound": "refuse",
@@ -345,14 +345,14 @@ mod tests {
     #[test]
     fn keeps_our_options_under_those_of_the_caller() {
         let meta =
-            claude_meta(&json!({ "settingSources": [], "settings": { "hooks": { "a": 1 } } }));
+            provider_meta(&json!({ "settingSources": [], "settings": { "hooks": { "a": 1 } } }));
         let options = &meta["claudeCode"]["options"];
         assert_eq!(options["settingSources"], json!([]));
         assert_eq!(options["settings"]["hooks"], json!({ "a": 1 }));
         assert_eq!(options["settings"]["autoMemoryEnabled"], json!(false));
         assert_eq!(options["allowDangerouslySkipPermissions"], json!(false));
         assert_eq!(
-            claude_meta(&Value::Null)["claudeCode"]["options"]["settingSources"],
+            provider_meta(&Value::Null)["claudeCode"]["options"]["settingSources"],
             json!(["project"])
         );
     }

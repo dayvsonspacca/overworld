@@ -12,7 +12,7 @@ use overworld_core::engine::{Command, Event};
 use overworld_core::model::{Project, ProjectId, Thread, ThreadId, Timestamp};
 use overworld_store::Store;
 
-use crate::claude::Claude;
+use crate::connector::Connector;
 use crate::slot::Slot;
 
 pub(crate) type Emit = Box<dyn Fn(Event) + Send + Sync>;
@@ -20,7 +20,7 @@ pub(crate) type Emit = Box<dyn Fn(Event) + Send + Sync>;
 pub(crate) struct Core {
     pub data_dir: PathBuf,
     pub store: Store,
-    pub claude: Claude,
+    pub connector: Connector,
     pub gate: Gate,
     /// This program, which the agent starts as its hook.
     pub exe: PathBuf,
@@ -36,7 +36,7 @@ pub(crate) struct Core {
 }
 
 impl Core {
-    pub fn new(data_dir: PathBuf, store: Store, claude: Claude, gate: Gate, emit: Emit) -> Result<Self> {
+    pub fn new(data_dir: PathBuf, store: Store, connector: Connector, gate: Gate, emit: Emit) -> Result<Self> {
         let models = std::fs::read(data_dir.join(MODELS_FILE))
             .ok()
             .and_then(|content| serde_json::from_slice(&content).ok())
@@ -45,7 +45,7 @@ impl Core {
             exe: std::env::current_exe().context("Could not find the program's own file")?,
             data_dir,
             store,
-            claude,
+            connector,
             gate,
             slots: Mutex::default(),
             projects: Mutex::default(),

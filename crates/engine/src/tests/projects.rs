@@ -1,4 +1,5 @@
 use overworld_core::engine::{AgentStatus, Command, Event};
+use overworld_core::model::Provider;
 
 use super::world::{World, commit};
 
@@ -65,19 +66,19 @@ fn a_thread_needs_a_project() {
 }
 
 #[test]
-fn claude_is_checked_again_when_asked() {
+fn the_agent_is_checked_again_when_asked() {
     let world = World::new();
-    world.claude.break_install(Some("No space left"));
+    world.agent.break_install(Some("No space left"));
     let mut ide = world.open();
     let status = |ide: &mut super::ide::Ide, command, wanted: AgentStatus| {
         ide.send(command);
-        ide.expect("the status", |event| (*event == Event::Agent(wanted.clone())).then_some(()));
+        ide.expect("the status", |event| (*event == Event::Agent { provider: Provider::Claude, status: wanted.clone() }).then_some(()));
     };
-    status(&mut ide, Command::CheckAgent, AgentStatus::Unavailable("No space left".into()));
-    world.claude.break_install(None);
-    world.claude.sign(false);
-    status(&mut ide, Command::CheckAgent, AgentStatus::SignedOut);
-    status(&mut ide, Command::CheckAgent, AgentStatus::SignedOut);
-    status(&mut ide, Command::SignIn, AgentStatus::Ready);
-    status(&mut ide, Command::SignIn, AgentStatus::Ready);
+    status(&mut ide, Command::CheckAgent(Provider::Claude), AgentStatus::Unavailable("No space left".into()));
+    world.agent.break_install(None);
+    world.agent.sign(false);
+    status(&mut ide, Command::CheckAgent(Provider::Claude), AgentStatus::SignedOut);
+    status(&mut ide, Command::CheckAgent(Provider::Claude), AgentStatus::SignedOut);
+    status(&mut ide, Command::SignIn(Provider::Claude), AgentStatus::Ready);
+    status(&mut ide, Command::SignIn(Provider::Claude), AgentStatus::Ready);
 }

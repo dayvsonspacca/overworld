@@ -12,7 +12,7 @@ use overworld_store::Store;
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc;
 
-use crate::claude::{Backend, Claude};
+use crate::connector::{Backend, Connector};
 use crate::core::{Core, Emit, blocking, lock};
 use crate::delivery::{Step, remote_branches};
 use crate::slot::Slot;
@@ -43,7 +43,7 @@ pub(crate) fn start(
         let _inside = runtime.enter();
         Gate::start()?
     };
-    let core = Arc::new(Core::new(data_dir, store, Claude::new(backend), gate, emit)?);
+    let core = Arc::new(Core::new(data_dir, store, Connector::new(backend), gate, emit)?);
     for thread in threads {
         core.add_slot(thread).recover(&core);
     }
@@ -169,8 +169,8 @@ impl Core {
                 });
             }
 
-            Command::SignIn => self.sign_in(),
-            Command::CheckAgent => {
+            Command::SignIn(_) => self.sign_in(),
+            Command::CheckAgent(_) => {
                 let core = self.clone();
                 tokio::spawn(async move {
                     let _ = core.prepare_agent().await;

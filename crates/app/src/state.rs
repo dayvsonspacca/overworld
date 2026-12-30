@@ -8,11 +8,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use overworld_core::engine::{AgentStatus, Command, Engine, Event};
 use overworld_core::model::{
-    Message, MessageBody, Project, ProjectId, Thread, ThreadId, ThreadState, Timestamp, Tool,
+    Message, MessageBody, Project, ProjectId, Provider, Thread, ThreadId, ThreadState, Timestamp, Tool,
 };
 
 use crate::desktop;
-use crate::screens::{chat, explorer, first_use, home, new_thread, review, shell, worktree};
+use crate::screens::{chat, connections, explorer, home, new_thread, review, shell, worktree};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Route {
@@ -60,8 +60,8 @@ pub struct State {
     /// Conversations opened so far.
     pub messages: HashMap<ThreadId, Vec<Message>>,
     pub models: HashMap<ThreadId, Vec<String>>,
-    /// `None` until the engine says something about Claude.
-    pub agent: Option<AgentStatus>,
+    /// Only those the engine has already said something about.
+    pub agents: HashMap<Provider, AgentStatus>,
     pub error: Option<String>,
     /// Why the engine did not start. Nothing else works then.
     pub fatal: Option<String>,
@@ -74,7 +74,7 @@ pub struct State {
     pub explorer: explorer::Ui,
     pub worktree: worktree::Ui,
     pub review: review::Ui,
-    pub first_use: first_use::Ui,
+    pub connections: connections::Ui,
     pub desktop: desktop::Ui,
 }
 
@@ -93,7 +93,7 @@ impl State {
             threads: Vec::new(),
             messages: HashMap::new(),
             models: HashMap::new(),
-            agent: None,
+            agents: HashMap::new(),
             error: None,
             fatal: None,
             route: Route::Home,
@@ -104,7 +104,7 @@ impl State {
             explorer: explorer::Ui::default(),
             worktree: worktree::Ui::default(),
             review: review::Ui::default(),
-            first_use: first_use::Ui::default(),
+            connections: connections::Ui::default(),
             desktop: desktop::Ui::default(),
         }
     }
@@ -137,7 +137,7 @@ impl State {
         explorer::on_event(self, &event);
         worktree::on_event(self, &event);
         review::on_event(self, &event);
-        first_use::on_event(self, &event);
+        connections::on_event(self, &event);
         desktop::on_event(self, &event);
         match event {
             Event::Projects(projects) => {
@@ -170,7 +170,9 @@ impl State {
             Event::Models { thread, available } => {
                 self.models.insert(thread, available);
             }
-            Event::Agent(status) => self.agent = Some(status),
+            Event::Agent { provider, status } => {
+                self.agents.insert(provider, status);
+            }
             // Said in the place that waits for it, which the user may not have open.
             Event::Error {
                 command: Some(Command::ListFiles { .. } | Command::ListWorktrees | Command::ListRemoteBranches { .. }),

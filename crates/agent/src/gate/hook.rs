@@ -1,4 +1,4 @@
-//! The process that Claude Code starts before each tool.
+//! The process that the agent starts before each tool.
 
 use std::io::{Read, Write, stdin, stdout};
 use std::path::Path;
@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use super::server::Ticket;
 use super::wire::{ANSWERED_WITHIN, Address, Failure, MAX_BODY, TOOL};
 
-/// Settings of Claude Code, for `claude_options.settings`, that make every tool of the main agent
+/// Settings of the agent, for `provider_options.settings`, that make every tool of the main agent
 /// and of its subagents go through the gate. `exe` is called as `exe hook --port N --token T`.
 pub fn hook_settings(exe: &Path, ticket: &Ticket) -> Value {
     json!({

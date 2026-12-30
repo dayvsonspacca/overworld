@@ -1,7 +1,7 @@
 //! The strip over the diff: how much changed, a way to each file, and handing the work over.
 
 use overworld_core::model::{Thread, ThreadId};
-use rune::{Cursor, El, TextEdit, Tx, col, icon, row, text};
+use rune::{El, TextEdit, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Placement, Popover, SegmentedControl, TextInput, popover};
 
 use super::handoff::{self, Action};
@@ -143,7 +143,6 @@ fn jump(s: &State, t: Look, thread: ThreadId, layer: &mut Vec<El>) -> El {
             .radius(t.radius.md)
             .fill(if i == current { t.c.layer_02 } else { t.c.layer_02.alpha(0.0) })
             .hover(t.c.hover)
-            .cursor(Cursor::Pointer)
             .focusable(true)
             .focus_ring(2.0, -2.0, t.c.border_focus)
             .on_press(move |s: &mut State, tx: &mut Tx| go(s, thread, i, tx))

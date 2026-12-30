@@ -1,5 +1,5 @@
 //! A made-up engine with realistic data, for `--demo`, scenes and tests. Nothing here touches
-//! the disk, git or Claude.
+//! the disk, git or an agent.
 
 mod chat;
 mod data;
@@ -31,7 +31,7 @@ pub fn state() -> State {
     s
 }
 
-/// The app as it opens for the first time: no projects, Claude not downloaded.
+/// The app as it opens for the first time: no projects and no agent.
 #[must_use]
 pub fn first_use_state() -> State {
     let mut s = empty_state(data::Data::default());

@@ -11,7 +11,7 @@ use overworld_core::model::{
 
 use super::chat;
 
-pub const MODELS: [&str; 4] = ["Claude Opus 5.6", "Claude Sonnet 5.6", "Claude Haiku 5.5", "Claude Fable 5"];
+pub const MODELS: [&str; 4] = ["Opus 5.6", "Sonnet 5.6", "Haiku 5.5", "Fable 5"];
 
 const MINUTE: i64 = 60_000;
 const HOUR: i64 = 60 * MINUTE;
@@ -52,11 +52,11 @@ fn seeds() -> Vec<Seed> {
         seed(0, "Login screen", WaitingForUser, 2 * MINUTE, Some("login-screen")),
         seed(0, "Cart loses items on reload", Working, 20_000, Some("cart-loses-items")),
         seed(1, "Gate refuses worktrees made by the agent", Finished, 14 * MINUTE, Some("gate-worktree")),
-        seed(2, "Pix webhook arrives twice", ThreadState::Failed("the connection to Claude dropped".into()), 48 * MINUTE, Some("pix-duplicate")),
+        seed(2, "Pix webhook arrives twice", ThreadState::Failed("the connection to the agent dropped".into()), 48 * MINUTE, Some("pix-duplicate")),
         seed(0, "Replace Webpack with Vite", Idle, 3 * HOUR, Some("vite")),
         seed(1, "How does Rune draw text?", Idle, 5 * HOUR, None),
         seed(2, "Monthly report as CSV", WaitingForUser, 7 * HOUR, Some("monthly-csv")),
-        seed(3, "Hyprland shortcuts for the laptop", Idle, DAY + 2 * HOUR, None),
+        seed(3, "Shell shortcuts for the laptop", Idle, DAY + 2 * HOUR, None),
         seed(1, "Measure memory with 20 open threads", Idle, 2 * DAY, Some("measure-memory")),
         seed(0, "Slow product page on phones", Idle, 4 * DAY, Some("slow-product")),
         seed(2, "Upgrade to Axum 0.9", Idle, 16 * DAY, Some("axum-0-9")),

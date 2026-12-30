@@ -1,7 +1,7 @@
 //! What the agent did between two paragraphs: one line that sums it up, and the calls behind it.
 
 use overworld_core::model::{Message, MessageBody, ThreadId, ToolCall, ToolKind, ToolState};
-use rune::{Cursor, El, Icon, ScrollSpec, col, icon, row, text};
+use rune::{El, Icon, ScrollSpec, col, icon, row, text};
 use rune_kit::ScrollBar;
 
 use super::turns;
@@ -53,7 +53,6 @@ fn pressable(t: Look, line: El, id: &str, open: bool) -> El {
     let (id, shown) = (id.to_owned(), format!("{id}/line"));
     line.role("button")
         .expanded(open)
-        .cursor(Cursor::Pointer)
         .focusable(true)
         .focus_ring(2.0, 2.0, t.c.border_focus)
         .on_press(move |s: &mut State, tx: &mut rune::Tx| {

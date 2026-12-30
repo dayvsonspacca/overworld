@@ -7,7 +7,7 @@ use super::place::Machine;
 use super::syntax::Dialect;
 use super::{Decision, Scope, command};
 
-/// Decides on the JSON that Claude Code gives to a `PreToolUse` hook. Changes nothing, but looks
+/// Decides on the JSON that the agent gives to a `PreToolUse` hook. Changes nothing, but looks
 /// at the disk to follow links and to know the current branch.
 pub fn decide(hook_input: &Value, scope: &Scope) -> Decision {
     decide_on(&Machine::current(), hook_input, scope)
@@ -77,7 +77,7 @@ pub(super) fn decide_on(machine: &Machine, hook_input: &Value, scope: &Scope) ->
         tool if tool.starts_with("Task") || tool.starts_with("mcp__overworld__") => Decision::Allow,
         "CronCreate" => ask("schedule a task for later"),
         "ScheduleWakeup" => ask("schedule its own continuation"),
-        "RemoteTrigger" => ask("use the scheduled tasks of your Claude account"),
+        "RemoteTrigger" => ask("use the scheduled tasks of your account"),
         "PushNotification" => ask("send you a notification"),
         tool => ask(&format!("use the tool {tool}")),
     }

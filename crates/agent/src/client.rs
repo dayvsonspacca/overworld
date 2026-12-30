@@ -45,7 +45,7 @@ impl Agent {
     pub async fn start(adapter: &Adapter) -> Result<Self> {
         let mut command = Command::new(&adapter.acp);
         clean_environment(&mut command);
-        command.env("CLAUDE_CODE_EXECUTABLE", &adapter.claude);
+        command.env("CLAUDE_CODE_EXECUTABLE", &adapter.cli);
         // Not the folder of any project: the sessions say theirs.
         if let Some(folder) = adapter.acp.parent() {
             command.current_dir(folder);

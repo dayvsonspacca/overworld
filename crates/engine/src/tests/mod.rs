@@ -1,5 +1,5 @@
 //! The engine as the interface sees it: commands in, events out. The repositories are real and
-//! only Claude is fake.
+//! only the agent is fake.
 
 mod fake;
 mod ide;

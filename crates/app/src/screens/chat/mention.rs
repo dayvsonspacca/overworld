@@ -2,7 +2,7 @@
 
 use overworld_core::engine::Command;
 use overworld_core::model::ThreadId;
-use rune::{Cursor, El, Key, KeyEvent, TextEdit, col, icon, row, text};
+use rune::{El, Key, KeyEvent, TextEdit, col, icon, row, text};
 use rune_kit::{Placement, popover};
 
 use crate::icons;
@@ -128,7 +128,6 @@ pub fn popup(s: &State, t: Look, thread: ThreadId, layer: &mut Vec<El>) {
             .radius(t.radius.md)
             .fill(if i == current { t.c.layer_02 } else { t.c.layer_02.alpha(0.0) })
             .hover(t.c.hover)
-            .cursor(Cursor::Pointer)
             .on_press(move |s: &mut State| {
                 if let Some(draft) = s.chat.drafts.get_mut(&thread) {
                     insert(&mut draft.edit, &picked);

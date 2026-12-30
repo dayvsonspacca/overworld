@@ -2,7 +2,7 @@
 
 use overworld_core::engine::{HandoffError, HandoffErrorKind};
 use overworld_core::model::{Delivery, ThreadId, ThreadState};
-use rune::{Color, Cursor, El, Key, KeyEvent, Transition, Tx, col, el, icon, row, text};
+use rune::{Color, El, Key, KeyEvent, Transition, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, CopyButton, TextArea, popover};
 
 use super::diff;
@@ -165,7 +165,6 @@ fn option(t: Look, thread: ThreadId, this: Delivery, chosen: Delivery, enabled: 
         return line.opacity(0.55);
     }
     line.hover(t.c.hover)
-        .cursor(Cursor::Pointer)
         .focusable(true)
         .focus_ring(2.0, -2.0, t.c.border_focus)
         .on_press(move |s: &mut State, _: &mut Tx| handoff::choose(s, thread, this))

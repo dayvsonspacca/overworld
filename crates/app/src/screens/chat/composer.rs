@@ -14,6 +14,7 @@ use rune_kit::{
 use super::{Fit, mention, question, transcript};
 use crate::components::icon_button;
 use crate::icons;
+use crate::screens::connections::model_name;
 use crate::state::State;
 use crate::theme::Look;
 
@@ -293,9 +294,7 @@ fn model(s: &State, t: Look, thread: &Thread, layer: &mut Vec<El>) -> Option<El>
     let id = thread.id;
     let models = s.models.get(&id).filter(|m| !m.is_empty())?;
     let current = thread.model.clone().unwrap_or_else(|| "Model".into());
-    // The maker's name is the same for all of them.
-    let short = current.strip_prefix("Claude ").unwrap_or(&current).to_owned();
-    let trigger = Button::new(short)
+    let trigger = Button::new(model_name(&current).to_owned())
         .variant(ButtonVariant::GhostMuted)
         .control_size(ControlSize::Small)
         .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, 12.0).color(ink))
@@ -311,7 +310,7 @@ fn model(s: &State, t: Look, thread: &Thread, layer: &mut Vec<El>) -> Option<El>
     for name in models {
         let picked = name.clone();
         menu = menu.item(
-            MenuItem::new(name.clone())
+            MenuItem::new(model_name(name).to_owned())
                 .radio(Some(name) == thread.model.as_ref())
                 .on_select(move |s: &mut State| {
                     s.send(Command::SetModel { thread: id, model: picked.clone() });

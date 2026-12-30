@@ -1,12 +1,12 @@
-//! Talks to the real Claude behind the gate: `gated [options] FOLDER MESSAGE`
+//! Talks to the real agent behind the gate: `gated [options] FOLDER MESSAGE`
 //!
 //!   --worktree FOLDER   where the thread works. Without it, a change ends in `NeedsWorktree`
 //!   --model M           `haiku` by default
 //!   --allow             gives every permission. Without it, refuses
 //!   --mute              the gate stops confirming what it receives
 //!
-//! With `hook` or `mcp` as the first argument, it does what the IDE's executable does for Claude
-//! Code.
+//! With `hook` or `mcp` as the first argument, it does what the IDE's executable does for the
+//! agent.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -126,7 +126,7 @@ async fn talk() -> Result<()> {
     let options = SessionOptions {
         cwd: args.scope.worktree.unwrap_or(args.scope.main_dir),
         model: Some(args.model),
-        claude_options: json!({ "settings": settings }),
+        provider_options: json!({ "settings": settings }),
         mcp_servers: vec![mcp::mcp_server(&std::env::current_exe()?, &ticket)],
     };
     let opened = agent.open(options).await?;

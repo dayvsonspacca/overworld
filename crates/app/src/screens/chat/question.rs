@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use overworld_core::engine::Command;
 use overworld_core::model::{Message, MessageBody, Question, QuestionId, ThreadId, ThreadState};
-use rune::{Cursor, El, Key, KeyEvent, TextEdit, Tx, col, icon, row, text};
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, icon, row, text};
 use rune_kit::TextArea;
 
 use crate::components::{state_mark, turn_button};
@@ -223,7 +223,6 @@ fn option(t: Look, thread: ThreadId, i: usize, chosen: bool, label: &str, detail
         .role("radio")
         .a11y_selected(chosen)
         .label(label.to_owned())
-        .cursor(Cursor::Pointer)
         .focusable(true)
         .on_key_preview(move |s: &mut State, event, tx| on_key(s, thread, event, tx))
         .focus_ring(2.0, 0.0, t.c.border_focus)

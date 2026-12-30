@@ -105,10 +105,9 @@ fn focus(s: &mut State, focused: bool, tx: &mut Tx) {
 /// Closing keeps the agents working, so the user must know how to come back.
 fn closing(s: &mut State, _: &mut Tx) -> CloseResponse {
     save_placement(s);
-    let in_tray = s.desktop.tray.as_ref().and_then(Tray::host_shown) == Some(true);
     let known = s.desktop.prefs.as_mut().is_none_or(Prefs::learn_that_closing_hides);
-    if !(in_tray && known) {
-        notify::still_running(in_tray);
+    if !known {
+        notify::still_running();
     }
     CloseResponse::Close
 }

@@ -2,11 +2,11 @@
 
 use overworld_core::engine::Command;
 use overworld_core::model::{ProjectId, Thread};
-use rune::{Cursor, El, ScrollSpec, TextEdit, Tx, col, row, text};
+use rune::{El, ScrollSpec, TextEdit, Tx, col, row, text};
 use rune_kit::{Button, ControlSize, Skeleton, TextInput};
 
 use super::{chosen, is_free, wait_for_thread};
-use crate::screens::first_use;
+use crate::screens::connections;
 use crate::state::State;
 use crate::theme::Look;
 
@@ -91,7 +91,7 @@ fn thread_on<'a>(s: &'a State, project: ProjectId, branch: &str) -> Option<&'a T
 fn pick(s: &mut State, project: ProjectId, branch: String) {
     if let Some(id) = thread_on(s, project, &branch).map(|x| x.id) {
         s.open_thread(id);
-    } else if is_free(s) && first_use::claude_ready(s) {
+    } else if is_free(s) && connections::usable(s) {
         wait_for_thread(s, project, None);
         s.send(Command::ContinueBranch { project, branch });
     }
@@ -183,7 +183,6 @@ fn branch_row(s: &State, t: Look, project: ProjectId, branch: &str) -> El {
         .center_y()
         .radius(t.radius.md)
         .hover(t.c.hover)
-        .cursor(Cursor::Pointer)
         .focusable(true)
         .focus_ring(2.0, -2.0, t.c.border_focus)
         .on_press(move |s: &mut State| pick(s, project, name.clone()))

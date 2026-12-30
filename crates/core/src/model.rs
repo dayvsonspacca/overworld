@@ -24,6 +24,23 @@ macro_rules! id {
     };
 }
 
+/// A coding agent that Overworld can connect to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Provider {
+    Claude,
+}
+
+impl Provider {
+    pub const ALL: &[Self] = &[Self::Claude];
+
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Claude => "Claude",
+        }
+    }
+}
+
 id!(ProjectId);
 id!(ThreadId);
 id!(MessageId);

@@ -79,7 +79,7 @@ impl Slot {
         let options = || SessionOptions {
             cwd: folder.clone(),
             model: model.clone(),
-            claude_options: json!({ "settings": hook_settings(&core.exe, &ticket) }),
+            provider_options: json!({ "settings": hook_settings(&core.exe, &ticket) }),
             mcp_servers: vec![mcp::mcp_server(&core.exe, &ticket)],
         };
         let known = core.store.session(self.id);
@@ -89,7 +89,7 @@ impl Slot {
                 Err(PromptError::Forgotten) => {
                     self.notice(
                         core,
-                        "Claude no longer has this conversation and starts over without its context.",
+                        "The agent no longer has this conversation and starts over without its context.",
                     );
                     agent.open(options()).await
                 }

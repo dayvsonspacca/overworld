@@ -21,7 +21,7 @@ fn a_turn_arrives_in_order_and_is_stored_as_shown() {
 
     ide.open_thread(thread);
     ide.until("the thread to be seen", |ide| ide.state(thread) == ThreadState::Idle);
-    assert_eq!(world.claude.prompts().len(), 1);
+    assert_eq!(world.agent.prompts().len(), 1);
 }
 
 #[test]
@@ -36,15 +36,15 @@ fn a_long_title_is_cut_between_words() {
 #[test]
 fn a_message_sent_during_a_turn_waits_for_it() {
     let world = World::new();
-    world.claude.hold("first");
+    world.agent.hold("first");
     let mut ide = world.ide();
     let from = ide.log.len();
     let thread = ide.new_thread("say One\npause first\nsay Two");
     ide.wait_text(thread, "agent: One");
     ide.say(thread, "say Three");
     ide.run_nothing();
-    assert_eq!(world.claude.prompts().len(), 1);
-    world.claude.release("first");
+    assert_eq!(world.agent.prompts().len(), 1);
+    world.agent.release("first");
     ide.finish(thread);
     assert_eq!(ide.states(thread, from), [ThreadState::Working, ThreadState::Finished]);
     assert_eq!(
@@ -58,7 +58,7 @@ fn a_message_sent_during_a_turn_waits_for_it() {
         ]
     );
     ide.open_thread(thread);
-    assert_eq!(world.claude.count(|did| matches!(did, Did::New { .. })), 1);
+    assert_eq!(world.agent.count(|did| matches!(did, Did::New { .. })), 1);
 }
 
 #[test]
@@ -72,7 +72,7 @@ fn messages_sent_together_run_in_order() {
     }
     ide.wait_text(thread, "agent: Number 59.");
     ide.finish(thread);
-    let prompts = world.claude.prompts();
+    let prompts = world.agent.prompts();
     for (number, (_, text)) in prompts[1..].iter().enumerate() {
         assert_eq!(*text, format!("say Number {number}."));
     }
@@ -101,17 +101,17 @@ fn a_message_sent_as_a_turn_ends_is_still_followed() {
 #[test]
 fn threads_work_at_the_same_time() {
     let world = World::new();
-    world.claude.hold("all");
+    world.agent.hold("all");
     let mut ide = world.ide();
     let threads: Vec<_> = (0..3).map(|_| ide.new_thread("say Here\npause all")).collect();
     for thread in &threads {
         ide.wait_text(*thread, "agent: Here");
     }
-    world.claude.release("all");
+    world.agent.release("all");
     for thread in threads {
         ide.finish(thread);
     }
-    assert_eq!(world.claude.count(|did| *did == Did::Start), 1);
+    assert_eq!(world.agent.count(|did| *did == Did::Start), 1);
 }
 
 #[test]
@@ -130,10 +130,10 @@ fn what_the_agent_does_is_shown() {
 #[test]
 fn a_call_that_ends_after_the_turn_stays_in_its_place() {
     let world = World::new();
-    world.claude.hold("linger");
+    world.agent.hold("linger");
     let mut ide = world.ide();
     let thread = ide.run_new("linger\nsay In background");
-    world.claude.release("linger");
+    world.agent.release("linger");
     ide.until("the end of the call", |ide| {
         ide.messages(thread).iter().any(|message| {
             matches!(&message.body, MessageBody::Tool(call) if call.detail.contains("Passed"))
@@ -156,7 +156,7 @@ fn the_model_changes_from_the_next_message_on() {
     ide.run(thread, "say Again");
     assert_eq!(ide.threads[&thread].model.as_deref(), Some("haiku"));
     let changed = |did: &Did| matches!(did, Did::Model { model, .. } if model == "haiku");
-    assert_eq!(world.claude.count(changed), 1);
+    assert_eq!(world.agent.count(changed), 1);
     ide.open_thread(thread);
     ide.expect("the models", |event| {
         matches!(event, Event::Models { available, .. } if available == &["opus", "haiku"])

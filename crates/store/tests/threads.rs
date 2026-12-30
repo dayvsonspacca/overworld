@@ -20,7 +20,7 @@ fn round_trips_every_state() {
         ThreadState::WaitingForUser,
         ThreadState::Finished,
         ThreadState::Idle,
-        ThreadState::Failed("O \"Claude\" caiu:\nsem conexão".into()),
+        ThreadState::Failed("The \"agent\" fell:\nsem conexão".into()),
     ];
     let mut expected = Vec::new();
     for (state, updated_at) in states.into_iter().zip((1..=5).rev()) {

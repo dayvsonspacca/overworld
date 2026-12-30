@@ -27,7 +27,7 @@ pub type Handler = Arc<dyn Fn(Request) -> BoxFuture<'static, Reply> + Send + Syn
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Request {
-    /// What Claude Code gives to a `PreToolUse` hook. For [`super::decide`].
+    /// What the agent gives to a `PreToolUse` hook. For [`super::decide`].
     Tool(Value),
     /// The agent wants to show files. Relative paths start at the folder of the session.
     OpenFiles(Vec<String>),
@@ -43,7 +43,7 @@ pub enum Reply {
 
 type Threads = Mutex<HashMap<String, Handler>>;
 
-/// Listens to the hooks and tools that Claude Code starts. Clones share it, and it ends with the
+/// Listens to the hooks and tools that the agent starts. Clones share it, and it ends with the
 /// last one.
 #[derive(Clone)]
 pub struct Gate(Arc<Inner>);

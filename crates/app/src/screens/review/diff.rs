@@ -1,7 +1,7 @@
 //! Drawing the diff: files one under the other, in the colours of the app.
 
 use overworld_core::model::{FileDiff, ThreadId};
-use rune::{Cursor, El, Tx, col, icon, row, text};
+use rune::{El, Tx, col, icon, row, text};
 use rune_kit::diff::{DiffLook, DiffNumbers, DiffView, FoldRow, LineRange};
 
 use super::changes::omitted;
@@ -74,7 +74,6 @@ fn header(s: &State, t: Look, thread: ThreadId, index: usize, folded: bool) -> E
         .fill(t.c.layer_01)
         .border_sides([0.0, 0.0, 1.0, 0.0], t.c.border_muted)
         .hover(t.c.hover)
-        .cursor(Cursor::Pointer)
         .focusable(true)
         .focus_ring(2.0, -2.0, t.c.border_focus)
         .on_press(move |s: &mut State, tx: &mut Tx| toggle(s, thread, index, tx))

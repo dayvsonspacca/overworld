@@ -6,8 +6,8 @@
 use std::path::PathBuf;
 
 use crate::model::{
-    Delivery, FileDiff, FileEntry, Message, MessageId, Project, ProjectId, QuestionId, Thread,
-    ThreadId, Tool, WorktreeInfo,
+    Delivery, FileDiff, FileEntry, Message, MessageId, Project, ProjectId, Provider, QuestionId,
+    Thread, ThreadId, Tool, WorktreeInfo,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -43,11 +43,11 @@ pub enum Command {
     ListRemoteBranches { project: ProjectId },
     ContinueBranch { project: ProjectId, branch: String },
 
-    /// Official Anthropic sign-in, in the browser.
-    SignIn,
-    /// Installs Claude if needed and looks again whether it can be used. Never opens the browser.
+    /// The official sign-in of the provider, in the browser.
+    SignIn(Provider),
+    /// Installs the agent if needed and looks again whether it can be used. Never opens the browser.
     /// Both answer with `Agent`, even when nothing changed.
-    CheckAgent,
+    CheckAgent(Provider),
     /// Stops every process the IDE started. The exception to "never block": it
     /// returns once they are gone, so the app can exit right after.
     Quit,
@@ -77,7 +77,7 @@ pub enum Event {
     Pushed { thread: ThreadId, result: Result<String, HandoffError> },
     RemoteBranches { project: ProjectId, branches: Vec<String> },
 
-    Agent(AgentStatus),
+    Agent { provider: Provider, status: AgentStatus },
     /// A failure that no other event carries, with the command it answers. `None` when it comes
     /// from something the user did not ask for, such as saving.
     Error { command: Option<Command>, message: String },

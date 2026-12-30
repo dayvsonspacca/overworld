@@ -1,4 +1,4 @@
-//! What Claude Code does with the hook and the tools of the IDE, without starting a process.
+//! What the agent does with the hook and the tools of the IDE, without starting a process.
 
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};

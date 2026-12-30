@@ -1,4 +1,4 @@
-//! A Claude that does what the messages say, line by line. See `script.rs` for what they can say.
+//! An agent that does what the messages say, line by line. See `script.rs` for what they can say.
 
 mod gate;
 mod script;
@@ -18,10 +18,10 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use self::script::Step;
-use crate::claude::{Backend, Progress};
+use crate::connector::{Backend, Progress};
 use crate::core::lock;
 
-/// What the engine asked of Claude, in order.
+/// What the engine asked of the agent, in order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Did {
     Start,
@@ -32,14 +32,14 @@ pub enum Did {
     Prompt { session: String, folder: PathBuf, text: String },
 }
 
-/// Outlives the engine, as what Claude Code keeps on disk does.
+/// Outlives the engine, as what the agent keeps on disk does.
 pub struct Fake {
     did: Mutex<Vec<Did>>,
     /// Conversations that can be resumed, with what was left to do in each.
     left: Mutex<HashMap<String, Vec<Step>>>,
-    /// Points where Claude waits until the test lets it go on.
+    /// Points where the agent waits until the test lets it go on.
     held: watch::Sender<HashSet<String>>,
-    /// What Claude says about the login, which may no longer be accepted.
+    /// What the agent says about the login, which may no longer be accepted.
     signed_in: AtomicBool,
     accepted: AtomicBool,
     /// Of the agent that started last.
@@ -67,7 +67,7 @@ impl Fake {
         Box::new(Installed(self.clone()))
     }
 
-    /// Makes Claude wait at `point`: `start`, `open`, `resume`, or the name of a `pause` line.
+    /// Makes the agent wait at `point`: `start`, `open`, `resume`, or the name of a `pause` line.
     pub fn hold(&self, point: &str) {
         self.held.send_modify(|held| {
             held.insert(point.into());
@@ -103,7 +103,7 @@ impl Fake {
         lock(&self.kill).cancel();
     }
 
-    /// Claude Code deletes old conversations by itself.
+    /// The agent deletes old conversations by itself.
     pub fn forget_conversations(&self) {
         lock(&self.left).clear();
     }
@@ -116,7 +116,7 @@ impl Fake {
         lock(&self.did).push(did);
     }
 
-    /// Folder and text of each message Claude received.
+    /// Folder and text of each message the agent received.
     pub fn prompts(&self) -> Vec<(PathBuf, String)> {
         let prompts = self.did().into_iter().filter_map(|did| match did {
             Did::Prompt { folder, text, .. } => Some((folder, text)),

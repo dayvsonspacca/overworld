@@ -1,4 +1,4 @@
-//! What travels between the IDE and the processes that Claude Code starts for it.
+//! What travels between the IDE and the processes that the agent starts for it.
 //!
 //! The client sends the line `overworld-1 KIND TOKEN LENGTH` and a body of that length. The IDE
 //! sends the line [`RECEIVED`] at once, which proves it is alive, and the answer in a line of

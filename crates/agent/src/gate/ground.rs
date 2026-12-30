@@ -33,7 +33,7 @@ impl<'a> Ground<'a> {
         let place = |path: &str| machine.place(path, &machine.root());
         let mut drafts: Vec<_> = machine.temp.iter().map(|path| place(path)).collect();
         drafts.extend(scratchpad.map(place));
-        // Where Claude Code itself tells the agent to write its plans.
+        // Where the agent is told to write its plans.
         drafts.push(place("~/.claude/plans"));
         Self {
             machine,

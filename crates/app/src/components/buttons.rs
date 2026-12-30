@@ -1,6 +1,6 @@
 //! Buttons with the app's own meaning. Everything else uses rune-kit's `Button` directly.
 
-use rune::{Cursor, El, Icon, Tx, icon, row, text};
+use rune::{El, Icon, Tx, icon, row, text};
 use rune_kit::{ControlSize, IconButton, IconButtonVariant};
 
 use crate::state::State;
@@ -25,7 +25,6 @@ pub fn turn_button(
     if enabled {
         button
             .focusable(true)
-            .cursor(Cursor::Pointer)
             .hover(t.turn_ink.alpha(0.10))
             .focus_ring(2.0, 2.0, t.c.border_focus)
             .on_press(f)
@@ -78,7 +77,6 @@ pub fn icon_toggle(
         .radius(t.radius.md)
         .fill(if on { t.c.layer_02 } else { t.c.layer_02.alpha(0.0) })
         .hover(t.c.hover)
-        .cursor(Cursor::Pointer)
         .focusable(true)
         .focus_ring(2.0, 0.0, t.c.border_focus)
         .on_press(f)

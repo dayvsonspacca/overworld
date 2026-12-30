@@ -29,7 +29,7 @@ impl Turn {
             "content": { "type": "text", "text": text } }))
     }
 
-    /// Runs a tool as Claude Code does: shows it, asks the hook, and obeys.
+    /// Runs a tool as the agent does: shows it, asks the hook, and obeys.
     pub async fn call(&self, step: &Step, hasty: bool) -> Result<Outcome, Error> {
         let id = fresh("call");
         let folder = &self.session.folder;

@@ -1,6 +1,6 @@
-//! Decides what the agent may do without asking, and carries the decision to Claude Code.
+//! Decides what the agent may do without asking, and carries the decision to the agent.
 //!
-//! Claude Code calls a hook before every tool. The hook is this same executable, which asks the
+//! The agent calls a hook before every tool. The hook is this same executable, which asks the
 //! running IDE through a local socket ([`Gate`]). The rules are in [`decide`], and what they
 //! prevent are mistakes: a script can always do what its command line does not show.
 

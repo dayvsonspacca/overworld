@@ -1,4 +1,4 @@
-//! Agent sessions over ACP, the Claude adapter and the gate.
+//! Agent sessions over ACP, the adapter that speaks it and the gate.
 
 pub mod adapter;
 pub mod auth;

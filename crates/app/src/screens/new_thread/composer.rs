@@ -6,7 +6,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, Menu, MenuItem};
 use super::{PROMPT, add_project, adding, can_create, chosen, create, dismiss, pick_project, pin_project};
 use crate::components::problem;
 use crate::icons;
-use crate::screens::first_use;
+use crate::screens::connections;
 use crate::state::State;
 use crate::theme::Look;
 
@@ -63,7 +63,7 @@ pub fn composer(s: &State, t: Look, layer: &mut Vec<El>, lines: usize) -> El {
         .w_full()
         .gap(8.0)
         .child(field_box)
-        .children(first_use::obstacle(s, t))
+        .children(connections::obstacle(s, t))
         .children(s.new_thread.error.as_ref().map(|e| problem(t, e, dismiss)))
 }
 
@@ -92,7 +92,6 @@ fn project_menu(s: &State, t: Look, layer: &mut Vec<El>) -> El {
         .shrink()
         .radius(t.radius.md)
         .hover(t.c.hover)
-        .cursor(Cursor::Pointer)
         .focusable(true)
         .focus_ring(2.0, 0.0, t.c.border_focus)
         .on_press(|s: &mut State| s.new_thread.projects_open = !s.new_thread.projects_open)

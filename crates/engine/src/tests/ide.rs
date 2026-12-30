@@ -35,13 +35,13 @@ pub struct Ide {
 }
 
 impl Ide {
-    pub fn start(data_dir: &Path, claude: &Arc<Fake>) -> Self {
+    pub fn start(data_dir: &Path, agent: &Arc<Fake>) -> Self {
         let (sender, events) = channel();
         let sender = Mutex::new(sender);
         let emit = Box::new(move |event| {
             let _ = lock(&sender).send(event);
         });
-        let engine = commands::start(data_dir.into(), emit, claude.backend()).unwrap();
+        let engine = commands::start(data_dir.into(), emit, agent.backend()).unwrap();
         let mut ide = Self {
             engine: Some(engine),
             events,
@@ -173,7 +173,7 @@ impl Ide {
         self.projects[0].id
     }
 
-    /// Starts a thread in the first project. Its first message is a script for the fake Claude.
+    /// Starts a thread in the first project. Its first message is a script for the fake agent.
     pub fn new_thread(&mut self, prompt: &str) -> ThreadId {
         let project = self.project();
         self.send(Command::NewThread { project, prompt: prompt.into() });

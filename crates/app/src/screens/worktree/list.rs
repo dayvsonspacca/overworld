@@ -1,7 +1,7 @@
 //! The worktrees, by project.
 
 use overworld_core::model::{CleanupReason, Project, WorktreeInfo};
-use rune::{Cursor, El, PointerPress, ScrollSpec, Tx, col, icon, row, text};
+use rune::{El, PointerPress, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{Checkbox, MenuItem, ScrollBar, Skeleton, context_menu};
 
 use super::cleaning::{Loss, ask, busy, reason, rows, toggle};
@@ -145,7 +145,6 @@ fn owner(s: &State, t: Look, w: &WorktreeInfo, here: bool) -> El {
             .min_w(0.0)
             .shrink()
             .radius(t.radius.xs)
-            .cursor(Cursor::Pointer)
             .focusable(true)
             .focus_ring(2.0, 2.0, t.c.border_focus)
             .hover_group()

@@ -28,12 +28,8 @@ pub fn withdraw(thread: ThreadId) {
     rune_notify::remove(&[&id(thread)]);
 }
 
-pub fn still_running(in_tray: bool) {
-    let body = if in_tray {
-        "Agents keep working. Come back from the tray icon, which also has Quit."
-    } else {
-        "Agents keep working. To come back, open Overworld again or click here. Quit is in the sidebar menu."
-    };
+pub fn still_running() {
+    let body = "Agents keep working. Open Overworld again to come back, or quit from its menu.";
     rune_notify::post(&Notification::new("closed", "Overworld is still running").body(body));
 }
 

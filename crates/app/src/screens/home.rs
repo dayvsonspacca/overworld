@@ -2,7 +2,7 @@
 
 use overworld_core::engine::Event;
 use overworld_core::model::{MessageBody, Thread, ThreadState};
-use rune::{Color, Cursor, Cx, El, col, icon, row, text};
+use rune::{Color, Cx, El, col, icon, row, text};
 use rune_kit::Skeleton;
 
 use super::new_thread;
@@ -76,7 +76,7 @@ fn first_thread(t: Look) -> El {
         .child(heading(t, "Start your first thread"))
         .child(
             text(
-                "Write what you need. Claude reads the project, works on a separate copy of the \
+                "Write what you need. The agent reads the project, works on a separate copy of the \
                  code and leaves the changes ready for you to review.",
             )
             .font(t.ty.body)
@@ -152,7 +152,6 @@ fn thread_row(s: &State, t: Look, x: &Thread, lit: bool) -> El {
         .radius(t.radius.lg)
         .fill(if lit { t.turn_soft } else { t.turn_soft.alpha(0.0) })
         .hover(t.c.hover)
-        .cursor(Cursor::Pointer)
         .focusable(true)
         .focus_ring(2.0, 0.0, t.c.border_focus)
         .on_press(move |s: &mut State| s.open_thread(id))
@@ -179,7 +178,6 @@ fn others_row(s: &State, t: Look, others: &[&Thread]) -> El {
         .center_y()
         .radius(t.radius.lg)
         .hover(t.c.hover)
-        .cursor(Cursor::Pointer)
         .focusable(true)
         .focus_ring(2.0, 0.0, t.c.border_focus)
         .on_press(move |s: &mut State| match only {

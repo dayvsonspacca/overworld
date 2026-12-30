@@ -15,7 +15,7 @@ fn options(cwd: &str) -> SessionOptions {
     SessionOptions {
         cwd: cwd.into(),
         model: None,
-        claude_options: serde_json::Value::Null,
+        provider_options: serde_json::Value::Null,
         mcp_servers: Vec::new(),
     }
 }

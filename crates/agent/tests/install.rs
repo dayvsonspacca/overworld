@@ -86,10 +86,10 @@ fn installs_once_and_tells_the_progress() {
     };
 
     let adapter = ensure().unwrap();
-    assert!(adapter.acp.is_file() && adapter.claude.is_file());
+    assert!(adapter.acp.is_file() && adapter.cli.is_file());
     use std::os::unix::fs::PermissionsExt;
     assert_eq!(
-        adapter.claude.metadata().unwrap().permissions().mode() & 0o777,
+        adapter.cli.metadata().unwrap().permissions().mode() & 0o777,
         0o755
     );
     let seen = progress.take();
@@ -136,12 +136,12 @@ fn recovers_from_an_interrupted_install() {
         std::fs::write(adapter.join(folder).join("claude"), "metade").unwrap();
     }
     let installed = ensure_from(data.path(), &complete(&BOTH).release, |_| ()).unwrap();
-    assert_eq!(installed.claude.metadata().unwrap().len(), 600_000);
+    assert_eq!(installed.cli.metadata().unwrap().len(), 600_000);
     assert_eq!(std::fs::read_dir(&adapter).unwrap().count(), 1);
 }
 
 #[test]
-fn refuses_an_archive_without_claude() {
+fn refuses_an_archive_without_the_cli() {
     let data = tempfile::tempdir().unwrap();
     let server = complete(&["claude-agent-acp"]);
     let error = ensure_from(data.path(), &server.release, |_| ()).unwrap_err();

@@ -1,4 +1,4 @@
-//! An ACP agent that does what the message says, without Claude.
+//! An ACP agent that does what the message says, without a provider.
 
 use std::sync::Arc;
 

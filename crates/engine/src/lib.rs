@@ -1,8 +1,8 @@
 //! Implements [`Engine`] by composing the agent, git and store crates.
 
-mod claude;
 mod commands;
 mod connection;
+mod connector;
 mod core;
 mod delivery;
 mod explorer;
@@ -29,7 +29,7 @@ pub fn start(
     data_dir: PathBuf,
     on_event: impl Fn(Event) + Send + Sync + 'static,
 ) -> anyhow::Result<Arc<dyn Engine>> {
-    let backend = claude::Real::new(data_dir.clone());
+    let backend = connector::Real::new(data_dir.clone());
     commands::start(data_dir, Box::new(on_event), Box::new(backend))
 }
 

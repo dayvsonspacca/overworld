@@ -17,21 +17,21 @@ fn everything_is_there_the_next_time() {
 
     let mut ide = world.open();
     assert_eq!(ide.threads, threads);
-    assert_eq!(world.claude.count(|did| *did == Did::Start), 1, "only when there is work");
+    assert_eq!(world.agent.count(|did| *did == Did::Start), 1, "only when there is work");
     ide.open_thread(work);
     assert_eq!(ide.shown(work), shown);
     ide.run(work, "write b.txt 2");
     assert_eq!(read(&ide.folder(work), "b.txt"), "2");
     ide.run(talk, "say Two");
     // Both go on with their conversations.
-    assert_eq!(world.claude.count(|did| matches!(did, Did::New { .. })), 2);
+    assert_eq!(world.agent.count(|did| matches!(did, Did::New { .. })), 2);
     assert!(!ide.shows(talk, "starts over"));
 }
 
 #[test]
 fn a_turn_that_was_running_failed() {
     let world = World::new();
-    world.claude.hold("linger");
+    world.agent.hold("linger");
     let mut ide = world.ide();
     let thread = ide.new_thread("say One\nlinger\nask\nsay Two");
     ide.question(thread);
@@ -60,7 +60,7 @@ fn a_turn_that_was_running_failed() {
 #[test]
 fn quitting_during_a_turn_is_fast_and_keeps_the_text() {
     let world = World::new();
-    world.claude.hold("never");
+    world.agent.hold("never");
     let mut ide = world.ide();
     let thread = ide.new_thread("say Hello|, world\npause never");
     ide.wait_text(thread, "agent: Hello, world");
@@ -88,18 +88,18 @@ fn quitting_while_much_happens_silences_it() {
 #[test]
 fn nothing_starts_after_quitting() {
     let world = World::new();
-    world.claude.hold("never");
+    world.agent.hold("never");
     let mut ide = world.ide();
     let thread = ide.new_thread("say One\npause never");
     ide.wait_text(thread, "agent: One");
     ide.say(thread, "say Two");
     ide.send(Command::Quit);
     // As the real one, that `Quit` kills.
-    world.claude.kill();
+    world.agent.kill();
     ide.send(Command::SendPrompt { thread, text: "say Three".into(), images: Vec::new() });
     let before = Instant::now();
     while before.elapsed() < Duration::from_millis(300) {
-        assert_eq!(world.claude.count(|did| *did == Did::Start), 1);
+        assert_eq!(world.agent.count(|did| *did == Did::Start), 1);
         std::thread::sleep(Duration::from_millis(10));
     }
     ide.quit();

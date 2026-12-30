@@ -1,4 +1,4 @@
-//! Downloads, checks and finds the Claude adapter, which brings Claude Code with it.
+//! Downloads, checks and finds the adapter, which brings the agent's CLI with it.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
@@ -15,7 +15,7 @@ const ACP: &str = if cfg!(windows) {
 } else {
     "claude-agent-acp"
 };
-const CLAUDE: &str = if cfg!(windows) {
+const CLI: &str = if cfg!(windows) {
     "claude.exe"
 } else {
     "claude"
@@ -25,7 +25,7 @@ const CLAUDE: &str = if cfg!(windows) {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Adapter {
     pub acp: PathBuf,
-    pub claude: PathBuf,
+    pub cli: PathBuf,
 }
 
 /// Where an archive comes from and what it must hash to.
@@ -49,7 +49,7 @@ impl Release {
                 "feb1396b8a1d9db2b535350752d8f5529fd6f2da94f3d5b719b9f4b9e2522f6f",
             )
         } else {
-            bail!("The Claude agent is only available for 64-bit Linux and Windows (x86-64).");
+            bail!("The agent is only available for 64-bit Linux and Windows (x86-64).");
         };
         Ok(Self {
             url: format!(
@@ -99,21 +99,21 @@ pub fn ensure_from(
     downloaded?;
 
     on_progress(100);
-    installed(data_dir).context("The Claude agent was not completely installed. Try again.")
+    installed(data_dir).context("The agent was not completely installed. Try again.")
 }
 
 fn installed(data_dir: &Path) -> Option<Adapter> {
     let dir = data_dir.join("adapter").join(VERSION);
     let adapter = Adapter {
         acp: dir.join(ACP),
-        claude: dir.join(CLAUDE),
+        cli: dir.join(CLI),
     };
-    (adapter.acp.is_file() && adapter.claude.is_file()).then_some(adapter)
+    (adapter.acp.is_file() && adapter.cli.is_file()).then_some(adapter)
 }
 
 /// Writes the archive to `to`, hashing on the way. The file only survives if the hash matches.
 fn download(release: &Release, to: &Path, on_progress: &impl Fn(u8)) -> Result<()> {
-    const FAILED: &str = "Could not download the Claude agent";
+    const FAILED: &str = "Could not download the agent";
 
     // No limit on the whole download, which is large: only on silence.
     let http: ureq::Agent = ureq::Agent::config_builder()
@@ -161,7 +161,7 @@ fn download(release: &Release, to: &Path, on_progress: &impl Fn(u8)) -> Result<(
         .collect();
     if !actual.eq_ignore_ascii_case(&release.sha256) {
         bail!(
-            "The download of the Claude agent was damaged and discarded. Try again (expected {}, received {actual}).",
+            "The download of the agent was damaged and discarded. Try again (expected {}, received {actual}).",
             release.sha256
         );
     }
@@ -172,12 +172,12 @@ fn download(release: &Release, to: &Path, on_progress: &impl Fn(u8)) -> Result<(
 fn install(archive: &Path, destination: &Path, staging: &Path) -> Result<()> {
     remove_dir(staging)?;
     let extracted = extract(archive, staging)
-        .context("Could not extract the Claude agent")
+        .context("Could not extract the agent")
         .and_then(|()| {
-            for name in [ACP, CLAUDE] {
+            for name in [ACP, CLI] {
                 let path = staging.join(name);
                 if !path.is_file() {
-                    bail!("The package of the Claude agent came without `{name}`.");
+                    bail!("The package of the agent came without `{name}`.");
                 }
                 // On disk before the rename, or a power cut could leave empty executables behind.
                 // Windows only syncs what is open for writing.
@@ -190,7 +190,7 @@ fn install(archive: &Path, destination: &Path, staging: &Path) -> Result<()> {
             }
             // Only an incomplete install can be there: a complete one was returned earlier.
             remove_dir(destination)?;
-            fs::rename(staging, destination).context("Could not finish installing the Claude agent")
+            fs::rename(staging, destination).context("Could not finish installing the agent")
         });
     if extracted.is_err() {
         let _ = fs::remove_dir_all(staging);

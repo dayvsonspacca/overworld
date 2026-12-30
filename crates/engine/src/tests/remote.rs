@@ -110,7 +110,7 @@ fn the_work_goes_on_in_another_computer() {
     let branch = push(&mut ide, thread).unwrap();
 
     let clone = world.clone("laptop");
-    let mut laptop = Ide::start(&world.path("laptop-data"), &world.claude);
+    let mut laptop = Ide::start(&world.path("laptop-data"), &world.agent);
     let project = laptop.add_project(&clone);
     laptop.send(Command::ListRemoteBranches { project });
     let branches = laptop.expect("the branches", |event| match event {
@@ -127,7 +127,7 @@ fn the_work_goes_on_in_another_computer() {
     assert_eq!(read(&laptop.folder(there), "a.txt"), "1");
     let shown = [format!("notice: Continuing from {branch}."), "agent: I read the branch".into()];
     assert_eq!(laptop.shown(there), shown);
-    let prompts = world.claude.prompts();
+    let prompts = world.agent.prompts();
     let (folder, text) = prompts.last().unwrap();
     assert_eq!(*folder, laptop.folder(there));
     assert!(text.contains("Last request:\nwrite a.txt 1"), "{text}");

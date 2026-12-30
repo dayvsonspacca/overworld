@@ -37,19 +37,19 @@ pub(crate) fn translate(call: &acp::ToolCall, refusal: Option<Refusal>) -> ToolC
     }
 }
 
-/// Name of the tool in Claude Code, which the adapter also puts in the metadata.
+/// Name of the tool as the agent calls it, which the adapter also puts in the metadata.
 pub(crate) fn name(meta: Option<&Meta>) -> Option<&str> {
     meta?.get("claudeCode")?.get("toolName")?.as_str()
 }
 
 /// What the metadata says about a call that was refused instead of running.
 pub(crate) fn refusal(meta: Option<&Meta>) -> Option<Refusal> {
-    let claude = meta?.get("claudeCode")?;
-    match claude.get("nonExecutionKind").and_then(Value::as_str) {
+    let details = meta?.get("claudeCode")?;
+    match details.get("nonExecutionKind").and_then(Value::as_str) {
         Some("user-rejected") => Some(Refusal::User),
         Some("interrupted" | "cancelled") => None,
         Some(_) => Some(Refusal::Rule),
-        None => claude
+        None => details
             .pointer("/toolResponse/decisionReasonType")
             .is_some_and(Value::is_string)
             .then_some(Refusal::Rule),
@@ -125,7 +125,7 @@ fn detail(call: &acp::ToolCall, kind: ToolKind, refusal: Option<Refusal>) -> Str
     cut(&text, MAX_DETAIL)
 }
 
-/// What a hook said, without what Claude Code puts before it.
+/// What a hook said, without what the agent puts before it.
 fn reason(text: &str) -> &str {
     text.strip_prefix("PreToolUse:")
         .and_then(|rest| Some(rest.split_once(" hook error: ")?.1))
@@ -325,8 +325,8 @@ mod tests {
 
     #[test]
     fn reads_the_refusal_from_the_metadata() {
-        let read = |claude: Value| {
-            let meta = json!({ "claudeCode": claude });
+        let read = |details: Value| {
+            let meta = json!({ "claudeCode": details });
             refusal(Some(&serde_json::from_value(meta).unwrap()))
         };
         assert_eq!(

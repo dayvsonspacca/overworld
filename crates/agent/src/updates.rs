@@ -180,7 +180,7 @@ impl Translator {
         if tool.call.name.as_deref() == Some("AskUserQuestion") {
             return;
         }
-        // Claude Code reports as refused by the user a command that the interruption killed.
+        // The agent reports as refused by the user a command that the interruption killed.
         let refusal = match tool.refusal {
             Some(Refusal::Rule) => Some(Refusal::Rule),
             _ if stopping => Some(Refusal::Stopped),

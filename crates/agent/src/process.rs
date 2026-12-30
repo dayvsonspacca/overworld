@@ -84,10 +84,10 @@ pub fn kill_all() {
     marked::kill(&format!("{MARKER}={}", INSTANCE.as_str()));
 }
 
-/// Leaves out what belongs to a Claude Code session the IDE itself may have been started from.
+/// Leaves out what belongs to an agent session the IDE itself may have been started from.
 /// Without this, the agent would believe it is a child of that session.
 pub(crate) fn clean_environment(command: &mut Command) {
-    // How the user chose to reach Claude, not session state.
+    // How the user chose to reach the provider, not session state.
     const KEEP: [&str; 6] = [
         "CLAUDE_CODE_OAUTH_TOKEN",
         "CLAUDE_CODE_USE_BEDROCK",

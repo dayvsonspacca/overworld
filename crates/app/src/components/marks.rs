@@ -32,6 +32,12 @@ pub fn state_mark(t: &Theme, state: &ThreadState) -> El {
     row().size(16.0, 16.0).center().label(state_label(state)).child(mark)
 }
 
+/// The sign of what waits for the user to do it.
+#[must_use]
+pub fn to_do(t: &Theme) -> El {
+    row().size(16.0, 16.0).center().label("Needs you").child(el().size(14.0, 14.0).radius(7.0).border(2.0, t.turn))
+}
+
 #[must_use]
 pub fn state_label(state: &ThreadState) -> &'static str {
     match state {

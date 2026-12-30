@@ -7,12 +7,12 @@ use std::path::{Path, PathBuf};
 
 use overworld_core::engine::{Command, Event};
 use overworld_core::model::{Project, ProjectId, Thread};
-use rune::{Cursor, Cx, El, FileDialogOptions, Icon, TextEdit, Tx, col, icon, row, text};
+use rune::{Cx, El, FileDialogOptions, Icon, TextEdit, Tx, col, icon, row, text};
 
 pub use branches::load as show_branches;
 pub use composer::composer;
 
-use super::first_use;
+use super::connections;
 use crate::components::{page, problem};
 use crate::icons;
 use crate::state::{Route, State};
@@ -142,7 +142,7 @@ fn is_free(s: &State) -> bool {
 }
 
 fn can_create(s: &State) -> bool {
-    !s.new_thread.draft.text.trim().is_empty() && is_free(s) && chosen(s).is_some() && first_use::claude_ready(s)
+    !s.new_thread.draft.text.trim().is_empty() && is_free(s) && chosen(s).is_some() && connections::usable(s)
 }
 
 fn create(s: &mut State, _: &mut Tx) {
@@ -259,7 +259,6 @@ fn option(
         .center_y()
         .radius(t.radius.lg)
         .hover(t.c.hover)
-        .cursor(Cursor::Pointer)
         .focusable(true)
         .focus_ring(2.0, 0.0, t.c.border_focus)
         .on_press(f)

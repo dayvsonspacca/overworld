@@ -1,7 +1,7 @@
 //! Projects and threads, open (`full`) or reduced to a strip of signs (`rail`).
 
 use overworld_core::model::{Project, ProjectId, Thread, ThreadState};
-use rune::{Cursor, Cx, El, Icon, ScrollSpec, Tx, col, icon, row, text};
+use rune::{Cx, El, Icon, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{Menu, MenuItem};
 
 use super::{go, toggle_sidebar};
@@ -89,7 +89,6 @@ fn clickable(t: Look, on: bool) -> El {
         .fill(if on { t.c.layer_02 } else { t.c.layer_02.alpha(0.0) })
         .hover(t.c.hover)
         .hover_group()
-        .cursor(Cursor::Pointer)
         .focusable(true)
         .focus_ring(2.0, -2.0, t.c.border_focus)
 }
@@ -105,7 +104,6 @@ fn project(s: &State, t: Look, p: &Project) -> El {
         .h_full()
         .gap(4.0)
         .center_y()
-        .cursor(Cursor::Pointer)
         .focusable(true)
         .focus_ring(2.0, 0.0, t.c.border_focus)
         .on_press(move |s: &mut State| {
@@ -203,8 +201,7 @@ fn footer(s: &State, t: Look, layer: &mut Vec<El>) -> El {
         .pl(16.0)
         .pr(10.0)
         .center_y()
-        .justify_between()
-        .child(super::first_use::agent_line(s, t))
+        .child(row().grow(1.0).min_w(0.0).children(crate::screens::connections::footer(s, t)))
         .child(more)
 }
 
@@ -231,7 +228,6 @@ pub fn rail(s: &State, t: Look) -> El {
                     .center()
                     .fill(if on { t.c.layer_02 } else { t.c.layer_02.alpha(0.0) })
                     .hover(t.c.hover)
-                    .cursor(Cursor::Pointer)
                     .focusable(true)
                     .focus_ring(2.0, 0.0, t.c.border_focus)
                     .help(format!("{} · {}", x.title, state_label(&x.state)))

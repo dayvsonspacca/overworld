@@ -12,7 +12,7 @@ use super::ide::Ide;
 
 pub struct World {
     dir: TempDir,
-    pub claude: Arc<Fake>,
+    pub agent: Arc<Fake>,
 }
 
 pub fn git(dir: &Path, args: &[&str]) -> String {
@@ -61,7 +61,7 @@ impl World {
     pub fn new() -> Self {
         let world = Self {
             dir: tempfile::tempdir().unwrap(),
-            claude: Fake::new(),
+            agent: Fake::new(),
         };
         git(world.dir.path(), &["init", "-q", "--bare", "origin.git"]);
         let main = world.repository("shop");
@@ -101,7 +101,7 @@ impl World {
 
     /// Opens the IDE of this computer, with what it knew the last time.
     pub fn open(&self) -> Ide {
-        Ide::start(&self.path("data"), &self.claude)
+        Ide::start(&self.path("data"), &self.agent)
     }
 
     /// Opens the IDE and adds `shop` to it.

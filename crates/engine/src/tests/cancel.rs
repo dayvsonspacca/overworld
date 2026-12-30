@@ -15,24 +15,24 @@ fn stop(ide: &mut Ide, thread: ThreadId) {
 #[test]
 fn while_the_agent_starts() {
     let world = World::new();
-    world.claude.hold("start");
+    world.agent.hold("start");
     let mut ide = world.ide();
     let thread = ide.new_thread("say One");
     stop(&mut ide, thread);
-    world.claude.release("start");
+    world.agent.release("start");
     ide.run(thread, "say Two");
-    let texts: Vec<_> = world.claude.prompts().into_iter().map(|(_, text)| text).collect();
+    let texts: Vec<_> = world.agent.prompts().into_iter().map(|(_, text)| text).collect();
     assert_eq!(texts, ["say Two"]);
 }
 
 #[test]
 fn while_the_session_opens() {
     let world = World::new();
-    world.claude.hold("open");
+    world.agent.hold("open");
     let mut ide = world.ide();
     let thread = ide.new_thread("say One");
     stop(&mut ide, thread);
-    world.claude.release("open");
+    world.agent.release("open");
     ide.run(thread, "say Two");
     ide.open_thread(thread);
 }
@@ -44,31 +44,31 @@ fn while_the_session_is_resumed() {
     let thread = ide.run_new("say One");
     ide.quit();
     let mut ide = world.open();
-    world.claude.hold("resume");
+    world.agent.hold("resume");
     ide.say(thread, "say Two");
     stop(&mut ide, thread);
     ide.say(thread, "say Three");
-    world.claude.release("resume");
+    world.agent.release("resume");
     ide.finish(thread);
     assert!(!ide.shows(thread, "starts over"));
-    assert_eq!(world.claude.count(|did| matches!(did, Did::New { .. })), 1);
+    assert_eq!(world.agent.count(|did| matches!(did, Did::New { .. })), 1);
 }
 
 #[test]
 fn during_the_turn() {
     let world = World::new();
-    world.claude.hold("never");
+    world.agent.hold("never");
     let mut ide = world.ide();
     let thread = ide.new_thread("linger\nsay Thinking\npause never\nsay No");
     ide.wait_text(thread, "agent: Thinking");
-    world.claude.hold("linger");
+    world.agent.hold("linger");
     stop(&mut ide, thread);
     assert!(!ide.shows(thread, "Running:"));
     ide.run(thread, "say Two");
     assert!(!ide.shows(thread, "agent: No"));
     // The session goes on.
-    assert_eq!(world.claude.count(|did| matches!(did, Did::New { .. })), 1);
-    assert_eq!(world.claude.count(|did| matches!(did, Did::Close { .. })), 0);
+    assert_eq!(world.agent.count(|did| matches!(did, Did::New { .. })), 1);
+    assert_eq!(world.agent.count(|did| matches!(did, Did::Close { .. })), 0);
 }
 
 #[test]
@@ -122,35 +122,35 @@ fn with_a_question_open() {
 #[test]
 fn with_a_message_in_line() {
     let world = World::new();
-    world.claude.hold("never");
+    world.agent.hold("never");
     let mut ide = world.ide();
     let thread = ide.new_thread("say Thinking\npause never");
     ide.wait_text(thread, "agent: Thinking");
     ide.say(thread, "say Second");
     stop(&mut ide, thread);
-    assert_eq!(world.claude.prompts().len(), 1);
+    assert_eq!(world.agent.prompts().len(), 1);
 
     // What was asked last, and not what was running.
     ide.retry(thread);
     ide.finish(thread);
-    assert_eq!(world.claude.prompts()[1].1, "say Second");
+    assert_eq!(world.agent.prompts()[1].1, "say Second");
     ide.run(thread, "say Third");
 }
 
 #[test]
 fn during_the_move() {
     let world = World::new();
-    world.claude.hold("resume");
+    world.agent.hold("resume");
     let mut ide = world.ide();
     let thread = ide.new_thread("write a.txt 1");
     ide.until("the worktree", |ide| ide.worktree(thread).is_some());
     stop(&mut ide, thread);
-    world.claude.release("resume");
+    world.agent.release("resume");
     ide.run(thread, "write b.txt 2");
     let folder = ide.folder(thread);
     assert_eq!(read(&folder, "b.txt"), "2");
     assert!(!folder.join("a.txt").exists());
-    assert_eq!(world.claude.prompts().last().unwrap().0, folder);
+    assert_eq!(world.agent.prompts().last().unwrap().0, folder);
 }
 
 #[test]

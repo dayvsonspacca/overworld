@@ -85,7 +85,7 @@ fn removing_never_loses_work_without_saying() {
 
     // The conversation goes on in the main folder, until the next change.
     ide.run(thread, "say Still here");
-    assert_eq!(world.claude.prompts().last().unwrap().0, world.main());
+    assert_eq!(world.agent.prompts().last().unwrap().0, world.main());
     assert!(!ide.shows(thread, "starts over"));
     ide.run(thread, "write b.txt 2");
     assert_ne!(ide.folder(thread), folder);
@@ -107,7 +107,7 @@ fn one_failure_does_not_stop_the_others() {
 #[test]
 fn a_worktree_in_use_is_not_removed() {
     let world = World::new();
-    world.claude.hold("more");
+    world.agent.hold("more");
     let mut ide = world.ide();
     let thread = ide.run_new("write a.txt 1");
     let folder = ide.folder(thread);
@@ -115,7 +115,7 @@ fn a_worktree_in_use_is_not_removed() {
     let error = ide.refused(remove(std::slice::from_ref(&folder), true));
     assert!(error.contains("is working"), "{error}");
     assert_eq!(rows(&mut ide).0.len(), 1);
-    world.claude.release("more");
+    world.agent.release("more");
     ide.finish(thread);
     assert_eq!(read(&folder, "b.txt"), "2");
     // Free at once.
@@ -130,10 +130,10 @@ fn a_message_asked_before_the_removal_comes_first() {
     let thread = ide.run_new("write a.txt 1");
     let folder = ide.folder(thread);
     for _ in 0..10 {
-        world.claude.hold("turn");
+        world.agent.hold("turn");
         ide.send(Command::SendPrompt { thread, text: "pause turn".into(), images: Vec::new() });
         ide.refused(remove(std::slice::from_ref(&folder), true));
-        world.claude.release("turn");
+        world.agent.release("turn");
         assert_eq!(ide.rest(thread), ThreadState::Finished);
     }
 }

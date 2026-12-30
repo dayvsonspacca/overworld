@@ -32,7 +32,7 @@ fn the_first_change_moves_the_thread_to_a_worktree() {
     );
     ide.open_thread(thread);
 
-    let did = world.claude.did();
+    let did = world.agent.did();
     let Did::New { session, folder } = &did[1] else {
         panic!("{did:?}");
     };
@@ -40,13 +40,13 @@ fn the_first_change_moves_the_thread_to_a_worktree() {
     let (session, folder) = (session.clone(), worktree.path.clone());
     assert_eq!(did[3], Did::Close { session: session.clone() });
     assert_eq!(did[4], Did::Resume { session, folder });
-    assert_eq!(world.claude.prompts()[1].0, worktree.path);
+    assert_eq!(world.agent.prompts()[1].0, worktree.path);
 
     // It happens only once.
     ide.run(thread, "write src/new.txt hello");
     assert_eq!(read(&worktree.path, "src/new.txt"), "hello");
     assert_eq!(ide.worktree(thread), Some(worktree));
-    assert_eq!(world.claude.prompts().len(), 3);
+    assert_eq!(world.agent.prompts().len(), 3);
 }
 
 #[test]

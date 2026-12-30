@@ -192,10 +192,10 @@ pub(crate) fn text(text: &str) -> Prompt {
 async fn failure(core: &Core, error: PromptError) -> End {
     match error {
         PromptError::SignedOut => {
-            core.claude.refused.store(true, Ordering::SeqCst);
+            core.connector.refused.store(true, Ordering::SeqCst);
             core.retire_agent().await;
             core.set_agent_status(AgentStatus::SignedOut);
-            End::Failed("Sign in to Claude to go on.".into())
+            End::Failed("Connect the agent again to go on.".into())
         }
         error => End::Failed(error.to_string()),
     }

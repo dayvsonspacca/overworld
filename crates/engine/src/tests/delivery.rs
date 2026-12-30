@@ -144,14 +144,14 @@ fn work_on_another_branch_is_not_left_out_in_silence() {
 #[test]
 fn it_waits_for_the_agent() {
     let world = World::new();
-    world.claude.hold("more");
+    world.agent.hold("more");
     let mut ide = world.ide();
     let thread = ide.run_new("write a.txt 1");
     ide.say(thread, "say Still\npause more");
     let error = deliver(&mut ide, thread, "Early").unwrap_err();
     assert!(error.message.contains("still working"), "{}", error.message);
     assert_eq!(git(&world.main(), &["rev-list", "--count", "HEAD"]), "1");
-    world.claude.release("more");
+    world.agent.release("more");
     ide.finish(thread);
     deliver(&mut ide, thread, "Now").unwrap();
 }
@@ -162,11 +162,11 @@ fn a_message_asked_before_the_delivery_comes_first() {
     let mut ide = world.ide();
     let thread = ide.run_new("write a.txt 1");
     for _ in 0..10 {
-        world.claude.hold("turn");
+        world.agent.hold("turn");
         ide.send(Command::SendPrompt { thread, text: "pause turn".into(), images: Vec::new() });
         let error = deliver(&mut ide, thread, "Early").unwrap_err();
         assert!(error.message.contains("still working"), "{}", error.message);
-        world.claude.release("turn");
+        world.agent.release("turn");
         ide.finish(thread);
     }
     // And as soon as it ends, the thread is free.

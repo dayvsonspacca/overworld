@@ -288,7 +288,7 @@ pub(crate) fn elicitation_session(request: &CreateElicitationRequest) -> Option<
     }
 }
 
-/// Without the persistent ones: rules are up to the gate, and not to Claude Code.
+/// Without the persistent ones: rules are up to the gate, and not to the agent.
 fn permission_options(options: &[PermissionOption]) -> Vec<QuestionOption> {
     let label = |kind| match kind {
         PermissionOptionKind::AllowOnce => Some("Allow"),

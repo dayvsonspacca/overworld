@@ -1,7 +1,7 @@
 //! Named states for snapshots: `overworld --scene NAME --snap out.png`.
 
 use overworld_core::engine::{AgentStatus, Command, Event};
-use overworld_core::model::{Thread, ThreadId, ThreadState, Tool};
+use overworld_core::model::{Provider, Thread, ThreadId, ThreadState, Tool};
 use rune::Tx;
 
 use crate::{demo, desktop};
@@ -22,7 +22,7 @@ pub const ALL: &[Scene] = &[
     }),
     ("home-error", |s| s.apply(Event::Error { command: None, message: "Could not read the database: the disk is full.".into() })),
     ("home-others", |s| {
-        wait_for_user(s, &["Hyprland", "Measure", "Upgrade"]);
+        wait_for_user(s, &["Shell shortcuts", "Measure", "Upgrade"]);
         s.home.others_open = true;
     }),
     ("home-many", |s| {
@@ -48,7 +48,7 @@ pub const ALL: &[Scene] = &[
     ("first-use-unavailable", |s| {
         first_use(s, AgentStatus::Unavailable("could not download: no internet connection.".into()));
     }),
-    ("signed-out", |s| s.apply(Event::Agent(AgentStatus::SignedOut))),
+    ("signed-out", |s| s.apply(Event::Agent { provider: Provider::Claude, status: AgentStatus::SignedOut })),
     ("new-thread", |s| new_thread::start(s, None)),
     ("new-thread-branches", |s| branches(s, "web-shop")),
     ("new-thread-refused", |s| {
@@ -128,9 +128,9 @@ fn quit(s: &mut State) {
     s.pump();
 }
 
-fn first_use(s: &mut State, claude: AgentStatus) {
+fn first_use(s: &mut State, status: AgentStatus) {
     *s = demo::first_use_state();
-    s.apply(Event::Agent(claude));
+    s.apply(Event::Agent { provider: Provider::Claude, status });
 }
 
 fn branches(s: &mut State, project: &str) {
