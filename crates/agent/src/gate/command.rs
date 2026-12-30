@@ -8,6 +8,7 @@ use super::syntax::{self, Command, Dialect, Part, Script, Step, Word};
 use super::{Decision, git, hosting, powershell, programs};
 use shells::{inner_script, joined};
 
+mod find;
 mod shells;
 
 /// Scripts inside scripts, as in `bash -c "bash -c ..."`.
@@ -23,6 +24,15 @@ pub(super) struct Arg {
 }
 
 impl Arg {
+    /// Something inside this folder, when it is not known what.
+    fn below(&self) -> Self {
+        let mut below = self.clone();
+        if !self.cut {
+            below.text.push_str("/*");
+        }
+        below
+    }
+
     /// Empty when too little is known.
     pub(super) fn path(&self) -> Option<&str> {
         let nothing = self.text.is_empty() || (self.cut && self.text == "/");
@@ -47,7 +57,9 @@ pub(super) struct State {
     previous: Option<Place>,
     /// `None` when only known by running it.
     variables: HashMap<String, Option<String>>,
-    /// The branch, when an earlier command switched to it.
+    /// Folders and files named earlier in the same pipe, for `xargs`.
+    piped: Vec<Arg>,
+    /// The branch of the worktree, when an earlier command switched to it.
     pub(super) switched: Option<String>,
 }
 
@@ -56,6 +68,7 @@ pub(super) fn judge(ground: &Ground<'_>, text: &str, dialect: Dialect, folder: &
         folder: folder.clone(),
         previous: None,
         variables: HashMap::new(),
+        piped: Vec::new(),
         switched: None,
     };
     judge_text(ground, text, dialect, &mut state, 0)
@@ -85,8 +98,23 @@ fn judge_text(
 
 /// Without understanding it, only what is clearly there is refused.
 fn unreadable(ground: &Ground<'_>, text: &str) -> Decision {
-    let words: Vec<_> = text.split_whitespace().collect();
+    let words: Vec<_> = text
+        .split(|next: char| next.is_whitespace() || ";|&()<>{}`\"'".contains(next))
+        .filter(|word| !word.is_empty())
+        .collect();
     let has = |pair: [&str; 2]| words.windows(2).any(|words| words == pair);
+    let pushes = words.iter().enumerate().any(|(at, word)| {
+        // Past the options that come before the command.
+        let mut rest = words[at + 1..].iter();
+        let mut next = rest.next();
+        while let Some(option) = next.filter(|word| word.starts_with('-')) {
+            if matches!(*option, "-C" | "-c") {
+                rest.next();
+            }
+            next = rest.next();
+        }
+        *word == "git" && next == Some(&"push")
+    });
     if ["add", "move", "remove", "prune"]
         .iter()
         .any(|action| has(["worktree", action]))
@@ -94,7 +122,7 @@ fn unreadable(ground: &Ground<'_>, text: &str) -> Decision {
         worktree_is_ours(ground)
     } else if !ground.has_worktree() {
         Decision::NeedsWorktree
-    } else if has(["git", "push"]) || has(["pr", "create"]) || has(["pr", "merge"]) {
+    } else if pushes || has(["pr", "create"]) || has(["pr", "merge"]) {
         Decision::Ask(format!(
             "O agente vai publicar mudanças no remoto com `{}`.",
             shorten(text)
@@ -115,13 +143,17 @@ impl Judge<'_> {
     fn script(&self, script: &Script, state: &mut State) -> Decision {
         let mut decision = Decision::Allow;
         for item in script {
+            if !item.piped {
+                state.piped.clear();
+            }
             let before = item.isolated.then(|| state.clone());
             decision = decision.and(match &item.step {
                 Step::Command(command) => self.command(command, state),
                 Step::Group(script) => self.script(script, state),
             });
             if let Some(before) = before {
-                *state = before;
+                let piped = std::mem::replace(state, before).piped;
+                state.piped = piped;
             }
         }
         decision
@@ -163,13 +195,29 @@ impl Judge<'_> {
                 state.variables.insert(name, value);
                 words = &words[1..];
             }
+            if let Some("export" | "declare" | "local" | "typeset" | "readonly") =
+                words.first().and_then(Word::plain)
+            {
+                for (name, value) in words[1..].iter().filter_map(assignment) {
+                    let value = self.expand(&value, state);
+                    let value = (!value.cut).then_some(value.text);
+                    state.variables.insert(name, value);
+                }
+            }
         }
         let args: Vec<_> = words.iter().map(|word| self.expand(word, state)).collect();
         if args.is_empty() {
             return decision;
         }
         let input = command.input.and_then(|input| self.inputs.get(input));
-        decision.and(self.invoke(&args, input.map(String::as_str), state))
+        decision = decision.and(self.invoke(&args, input.map(String::as_str), state));
+
+        let separators = self.ground.machine.separators();
+        let paths = args[1..].iter().filter(|arg| {
+            !arg.text.starts_with('-') && (arg.text.contains(separators) || arg.text == "~")
+        });
+        state.piped.extend(paths.map(Arg::below));
+        decision
     }
 
     fn expand(&self, word: &Word, state: &State) -> Arg {
@@ -231,6 +279,11 @@ impl Judge<'_> {
             name = powershell::canonical(&name);
         }
         if let Some(inner) = programs::wrapped(&name, rest) {
+            if name == "xargs" && !inner.is_empty() {
+                let options = &rest[..rest.len() - inner.len()];
+                let inner = programs::given(inner, options, &state.piped);
+                return self.invoke(&inner, None, state);
+            }
             return self.invoke(inner, input, state);
         }
         let effect = match name.as_str() {
@@ -273,14 +326,23 @@ impl Judge<'_> {
         match effect {
             Effect::Reads => Decision::Allow,
             Effect::Known(decision) => decision,
+            Effect::Changes(changes)
+                if !changes.is_empty() && changes.iter().all(|(arg, _)| discards(arg)) =>
+            {
+                Decision::Allow
+            }
             Effect::Changes(_) | Effect::RunsIn(_) if !self.ground.has_worktree() => {
                 Decision::NeedsWorktree
             }
             Effect::Changes(changes) => {
                 let mut decision = Decision::Allow;
                 for (arg, change) in changes {
-                    if let Some(path) = arg.path() {
-                        let place = self.ground.machine.place(path, &state.folder);
+                    if let Some(path) = arg.path().filter(|_| !discards(&arg)) {
+                        let machine = self.ground.machine;
+                        let place = match change {
+                            Change::Write => machine.place(path, &state.folder),
+                            Change::Move | Change::Remove => machine.entry(path, &state.folder),
+                        };
                         decision = decision.and(self.ground.change(&place, change));
                     }
                 }
@@ -303,59 +365,7 @@ impl Judge<'_> {
         };
         if let Some(folder) = folder {
             state.previous = Some(std::mem::replace(&mut state.folder, folder));
-            state.switched = None;
         }
-    }
-
-    fn find(&self, args: &[Arg], shown: &str, state: &mut State) -> Decision {
-        let expression = args
-            .iter()
-            .position(|arg| arg.text.starts_with(['-', '(', '!']))
-            .unwrap_or(args.len());
-        let (roots, expression) = args.split_at(expression);
-        let here = [Arg {
-            text: ".".into(),
-            cut: false,
-        }];
-        let roots = if roots.is_empty() { &here } else { roots };
-
-        let mut decision = Decision::Allow;
-        let mut rest = expression;
-        while let Some((option, after)) = rest.split_first() {
-            rest = after;
-            match option.text.as_str() {
-                "-delete" => {
-                    let removed = roots.iter().map(|root| (root.clone(), Change::Write));
-                    let effect = Effect::Changes(removed.collect());
-                    decision = decision.and(self.apply(effect, shown, state));
-                }
-                "-exec" | "-execdir" | "-ok" | "-okdir" => {
-                    let end = after
-                        .iter()
-                        .position(|arg| arg.text == ";" || arg.text == "+")
-                        .unwrap_or(after.len());
-                    for root in roots {
-                        let inner = after[..end].iter().map(|arg| {
-                            if arg.text == "{}" {
-                                root.clone()
-                            } else {
-                                arg.clone()
-                            }
-                        });
-                        let inner: Vec<_> = inner.collect();
-                        decision = decision.and(self.invoke(&inner, None, &mut state.clone()));
-                    }
-                    rest = &after[end..];
-                }
-                "-fprint" | "-fprint0" | "-fprintf" | "-fls" => {
-                    let output = after.first().cloned().unwrap_or_default();
-                    let effect = Effect::Changes(vec![(output, Change::Write)]);
-                    decision = decision.and(self.apply(effect, shown, state));
-                }
-                _ => {}
-            }
-        }
-        decision
     }
 }
 

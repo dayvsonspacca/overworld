@@ -28,6 +28,13 @@ fn reading_needs_no_worktree() {
         ("bash -c 'ls | head'", Allow),
         ("curl -s https://example.com | jq .", Allow),
         ("npm ls", Allow),
+        (
+            "curl -s -o /dev/null -w '%{http_code}' localhost:3000",
+            Allow,
+        ),
+        ("wget -qO- https://example.com", Allow),
+        ("gzip -dc a.gz | head", Allow),
+        ("ls | tee /dev/stderr | wc -l", Allow),
         ("echo $((1 + 2))", Allow),
         ("", Allow),
     ]);
@@ -58,6 +65,9 @@ fn anything_else_needs_a_worktree() {
         ("$COMANDO", Move),
         ("curl -o a https://example.com", Move),
         ("pytest -v", Move),
+        ("curl -sSLo a.txt https://example.com", Move),
+        ("xz -d a.xz", Move),
+        ("rm $DESCONHECIDA", Move),
         ("echo 'aspas abertas", Move),
     ]);
 }
@@ -81,6 +91,14 @@ fn the_worktree_is_free() {
         ("cargo test 2>&1 | tee /tmp/saida.log | tail -5", Allow),
         ("export PATH=\"$PATH:/opt/x\" && cargo test", Allow),
         ("scp servidor:/tmp/a .", Allow),
+        ("find . -name __pycache__ -exec rm -rf {} +", Allow),
+        ("find . -name '*.pyc' | xargs rm", Allow),
+        ("find ./ -name '*.pyc' -print0 | xargs -0 rm -f", Allow),
+        (
+            "curl -s -o /dev/null -w '%{http_code}' localhost:3000",
+            Allow,
+        ),
+        ("ls ~/loja && ls | xargs rm", Allow),
         ("rustc -C opt-level=3 a.rs", Allow),
         ("echo ${X:-1} 'aspas abertas", Allow),
     ]);
@@ -131,6 +149,21 @@ fn the_main_folder_is_only_read() {
         ("ln -s \"$PWD/a\" /home/ana/loja/a", Deny),
         ("cd ~/loja && ln -s /tmp/a", Deny),
         ("chmod -x /home/ana/loja/a", Deny),
+        ("find ~/loja -name '*.tmp' | xargs rm -f", Deny),
+        ("ls ~/loja/src | grep a | xargs -I{} rm ~/loja/{}", Deny),
+        ("cat lista | xargs -I{} cp {} ~/loja", Deny),
+        ("find ~/loja -name '*.tmp' | xargs cat", Allow),
+        ("curl -sSLo /home/ana/loja/a https://x", Deny),
+        ("cd ~/loja && curl -fsSLO https://x/a", Deny),
+        ("wget -qO /home/ana/loja/a https://x", Deny),
+        ("cp -rt /home/ana/loja a", Deny),
+        ("unzip -qd /home/ana/loja a.zip", Deny),
+        ("export DIR=/home/ana/loja; rm -rf $DIR/src", Deny),
+        ("DIR=src; export DIR=/home/ana/loja; rm $DIR/a", Deny),
+        ("rsync -P a.tgz /home/ana/loja/", Deny),
+        ("gzip -d /home/ana/loja/a.gz", Deny),
+        ("xz -kr /home/ana/loja/a", Deny),
+        ("shred -n 3 /home/ana/loja/a", Deny),
         ("chmod 755 /home/ana/loja/a", Deny),
         ("rsync -at src /home/ana/loja", Deny),
         ("tar czf /home/ana/loja/a.tgz src", Deny),
@@ -150,6 +183,8 @@ fn changes_outside_the_project_are_asked() {
         ("cp ~/outra/a .", Allow),
         ("rm .git/index.lock", Ask),
         ("scp a servidor:/tmp", Ask),
+        ("scp -P 22 a servidor:/tmp", Ask),
+        ("rsync -P a.tgz servidor:/srv", Ask),
     ]);
 }
 

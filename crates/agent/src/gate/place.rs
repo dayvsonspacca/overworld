@@ -115,6 +115,18 @@ impl Machine {
         place
     }
 
+    /// The file or link itself, and not where a link leads. For what removes or renames.
+    pub(super) fn entry(&self, path: &str, base: &Place) -> Place {
+        let start = path.rfind(self.separators()).map_or(0, |at| at + 1);
+        let (folder, name) = path.split_at(start);
+        let named = !matches!(name, "" | "." | "..") && self.expand_home(path) != self.home;
+        if !named {
+            return self.place(path, base);
+        }
+        let folder = if folder.is_empty() { "." } else { folder };
+        self.place(folder, base).join(name)
+    }
+
     /// Undoes the short names of Windows, such as `C:\Users\DAYVSO~1`.
     fn long_name(&self, place: Place) -> Place {
         for known in (0..=place.parts.len()).rev() {

@@ -9,7 +9,7 @@ pub(super) fn effect(program: &str, args: &[Arg], state: &State) -> Effect {
         "view", "list", "ls", "status", "diff", "checks", "watch", "get", "show", "trace",
         "search", "verify", "logs",
     ];
-    let args = Args(args);
+    let args = Args::of(args);
     let free = args.free(&["-R", "--repo", "--hostname"]);
     let word = |at: usize| free.get(at).map_or("", |arg| arg.text.as_str());
     let (group, action) = (word(0), word(1));

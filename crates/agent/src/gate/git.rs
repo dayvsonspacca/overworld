@@ -46,7 +46,7 @@ pub(super) fn effect(ground: &Ground<'_>, args: &[Arg], state: &mut State) -> Ef
     Git {
         ground,
         folder,
-        args: Args(args),
+        args: Args::of(args),
     }
     .effect(command, state)
 }
@@ -176,7 +176,7 @@ impl Git<'_> {
                     "--points-at",
                     "--show-current",
                 ];
-                let options = self.args.0.iter().map(|arg| arg.text.as_str());
+                let options = self.args.all.iter().map(|arg| arg.text.as_str());
                 self.args.has(&lists)
                     || (words.is_empty()
                         && options.clone().all(|option| {
@@ -296,8 +296,9 @@ impl Git<'_> {
             "--force-create",
             "--orphan",
         ];
-        let files = self.args.0.iter().any(|arg| arg.text == "--");
-        if !matches!(command, "checkout" | "switch") || files {
+        let files = self.args.all.iter().any(|arg| arg.text == "--");
+        let here = self.ground.zone(&self.folder) == Zone::Worktree;
+        if !matches!(command, "checkout" | "switch") || files || !here {
             return;
         }
         if let Some(name) = self.args.option(&new) {
@@ -314,8 +315,8 @@ impl Git<'_> {
             None => ("o remoto", &[][..]),
         };
         let current = || {
-            let same = state.folder == self.folder;
-            let known = state.switched.clone().filter(|_| same);
+            let here = self.ground.zone(&self.folder) == Zone::Worktree;
+            let known = state.switched.clone().filter(|_| here);
             known.or_else(|| self.ground.machine.branch(&self.folder))
         };
         let forced = self
@@ -395,13 +396,13 @@ impl Git<'_> {
                 .iter()
                 .any(|path| matches!(path.as_str(), "." | "*" | ":/" | "./"));
         let forced = matches!(command, "add" | "stage")
-            && self.args.0.iter().any(|arg| {
+            && self.args.all.iter().any(|arg| {
                 arg.text == "--force"
                     || (arg.text.starts_with('-')
                         && !arg.text.starts_with("--")
                         && arg.text.contains('f'))
             });
-        let all_flag = self.args.0.iter().any(|arg| {
+        let all_flag = self.args.all.iter().any(|arg| {
             arg.text.starts_with('-') && !arg.text.starts_with("--") && arg.text.contains('A')
         });
         let removes = command == "update-index" && !self.args.has(&["--add"]);

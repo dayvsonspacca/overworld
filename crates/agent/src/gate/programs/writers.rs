@@ -7,15 +7,28 @@ use crate::gate::ground::Change;
 
 /// `None` for the programs that are not here.
 pub(super) fn effect(name: &str, args: &Args<'_>) -> Option<Effect> {
+    let args = &Args {
+        all: args.all,
+        switches: switches(name),
+    };
     let writes = |args: Vec<Arg>| changes(args, Change::Write);
     Some(match name {
-        "rm" | "rmdir" | "unlink" | "shred" => changes(args.free(&["-n", "-s"]), Change::Remove),
-        "mkdir" | "touch" | "tee" | "truncate" | "gzip" | "gunzip" | "bzip2" | "xz" => {
-            writes(args.free(&["-m", "-s", "-r", "-d", "-t"]))
+        "rm" | "rmdir" | "unlink" => changes(args.free(&[]), Change::Remove),
+        "shred" => changes(args.free(&["-n", "-s"]), Change::Remove),
+        "mkdir" | "tee" => writes(args.free(&["-m"])),
+        "touch" => writes(args.free(&["-d", "-r", "-t"])),
+        "truncate" => writes(args.free(&["-s", "-r"])),
+        "gzip" | "gunzip" | "bzip2" | "bunzip2" | "xz" | "unxz" | "zstd" => {
+            // To the output, or only looking.
+            if args.has(&["-c", "-l", "-t", "--stdout", "--list", "--test"]) {
+                Effect::Reads
+            } else {
+                writes(args.free(&["-S"]))
+            }
         }
         "chmod" | "chown" | "chgrp" => {
             // As in `chmod -x a`, where the mode looks like an option.
-            let mode_is_option = args.0.iter().any(|arg| {
+            let mode_is_option = args.all.iter().any(|arg| {
                 arg.text
                     .strip_prefix('-')
                     .is_some_and(|mode| mode.starts_with(['r', 'w', 'x', 'X', 's', 't']))
@@ -39,14 +52,15 @@ pub(super) fn effect(name: &str, args: &Args<'_>) -> Option<Effect> {
             None => Effect::Reads,
         },
         "cp" | "ln" | "install" | "rsync" | "scp" => {
-            let copies_far = matches!(name, "rsync" | "scp");
-            let target = if copies_far {
-                let free = args.free(&["-e", "-P", "-i", "-o", "-F", "-l", "--exclude"]);
-                free.into_iter().skip(1).last()
-            } else {
-                args.last(&["-t", "--target-directory"])
+            let target = match name {
+                "rsync" => args.free(&["-e", "-f", "-T"]).into_iter().skip(1).last(),
+                "scp" => {
+                    let valued = ["-P", "-i", "-o", "-F", "-l", "-c", "-J", "-S"];
+                    args.free(&valued).into_iter().skip(1).last()
+                }
+                _ => args.last(&["-t", "--target-directory"]),
             };
-            if copies_far
+            if matches!(name, "rsync" | "scp")
                 && let Some(remote) = target.as_ref().filter(|target| is_remote(&target.text))
             {
                 return Some(Effect::Known(Decision::Ask(format!(
@@ -58,7 +72,7 @@ pub(super) fn effect(name: &str, args: &Args<'_>) -> Option<Effect> {
             writes(target.into_iter().collect())
         }
         "dd" => {
-            let output = args.0.iter().find_map(|arg| {
+            let output = args.all.iter().find_map(|arg| {
                 let text = arg.text.strip_prefix("of=")?;
                 Some(Arg {
                     text: text.into(),
@@ -91,11 +105,10 @@ pub(super) fn effect(name: &str, args: &Args<'_>) -> Option<Effect> {
                 output => optional(output),
             }
         }
-        "wget" => writes(vec![
-            args.option(&["-O", "--output-document", "-P", "--directory-prefix"])
-                .filter(|output| output.text != "-")
-                .unwrap_or_else(here),
-        ]),
+        "wget" => match args.option(&["-O", "--output-document", "-P", "--directory-prefix"]) {
+            Some(output) if output.text == "-" => Effect::Reads,
+            output => writes(vec![output.unwrap_or_else(here)]),
+        },
         "sed" | "perl" if edits_in_place(name, args) => {
             let script = [
                 "-e",
@@ -107,7 +120,7 @@ pub(super) fn effect(name: &str, args: &Args<'_>) -> Option<Effect> {
                 "-ne",
                 "-i",
             ];
-            let has_script = args.0.iter().any(|arg| {
+            let has_script = args.all.iter().any(|arg| {
                 arg.text.starts_with("--expression")
                     || arg.text.starts_with("--file")
                     || (arg.text.starts_with('-') && arg.text.ends_with(['e', 'f']))
@@ -128,7 +141,7 @@ pub(super) fn effect(name: &str, args: &Args<'_>) -> Option<Effect> {
                 at == 0 || (text.starts_with('-') && !text.starts_with("--"))
             };
             let position = |letter: char| {
-                let mut args = args.0.iter().enumerate();
+                let mut args = args.all.iter().enumerate();
                 args.position(|(at, arg)| {
                     flags(at, &arg.text) && !arg.text.starts_with("--") && arg.text.contains(letter)
                 })
@@ -141,7 +154,7 @@ pub(super) fn effect(name: &str, args: &Args<'_>) -> Option<Effect> {
                     args.option(&["-C", "--directory"]).unwrap_or_else(here),
                 ])
             } else {
-                let archive = position('f').and_then(|at| args.0.get(at + 1).cloned());
+                let archive = position('f').and_then(|at| args.all.get(at + 1).cloned());
                 optional(archive.or_else(|| args.option(&["--file"])))
             }
         }
@@ -149,6 +162,19 @@ pub(super) fn effect(name: &str, args: &Args<'_>) -> Option<Effect> {
         "unzip" => writes(vec![args.option(&["-d"]).unwrap_or_else(here)]),
         _ => return None,
     })
+}
+
+/// The options without a value that may come in the same word as another, as in `curl -sSLo a`.
+fn switches(name: &str) -> &'static str {
+    match name {
+        "curl" => "sSfLkgivINOJR#0",
+        "wget" => "qcNvrkpS",
+        "cp" | "mv" | "ln" | "install" => "abdfilnprsuvxHLPRTDCZ",
+        "sort" => "bdfgiMhnRrVcCmsuz",
+        "unzip" => "oqjnuaCLX",
+        "gzip" | "gunzip" | "bzip2" | "bunzip2" | "xz" | "unxz" | "zstd" => "dfkqrvnNz0123456789",
+        _ => "",
+    }
 }
 
 fn changes(args: Vec<Arg>, change: Change) -> Effect {
@@ -173,7 +199,7 @@ fn is_remote(text: &str) -> bool {
 }
 
 fn edits_in_place(name: &str, args: &Args<'_>) -> bool {
-    args.0.iter().any(|arg| {
+    args.all.iter().any(|arg| {
         let Some(option) = arg.text.strip_prefix('-') else {
             return false;
         };
@@ -190,7 +216,7 @@ fn edits_in_place(name: &str, args: &Args<'_>) -> bool {
 
 /// `print > "file"`, but not `$1 > 5`.
 fn awk_writes(args: &Args<'_>) -> bool {
-    args.0.iter().any(|arg| {
+    args.all.iter().any(|arg| {
         let text = &arg.text;
         let to_file = text.split('>').skip(1).any(|after| {
             let after = after.trim_start();

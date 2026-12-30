@@ -15,6 +15,7 @@ fn worktrees_belong_to_the_ide() {
         ("GIT_DIR=x git worktree   add ../y", Deny),
         ("/usr/bin/git worktree add ../y", Deny),
         ("git worktree add ../y 'aspas abertas", Deny),
+        ("a=(b c); (git -C x worktree prune)", Deny),
         ("git worktree list", Allow),
         ("echo 'git worktree add'", Allow),
     ];
@@ -90,6 +91,9 @@ fn publishing_is_asked() {
     in_worktree([
         ("git commit -m x && git push", Ask),
         ("git push origin x 'aspas abertas", Ask),
+        ("a=(b c); git commit -m x; git push; echo ok", Ask),
+        ("a=(b c); (git -C x -c y=z push)", Ask),
+        ("a=(b c); git commit -m push", Allow),
     ]);
 }
 
@@ -123,6 +127,8 @@ fn the_default_branch_is_asked() {
     in_worktree([
         ("git checkout main && git merge x", Ask),
         ("git switch master; git cherry-pick abc", Ask),
+        ("git checkout main && cd src && git merge x", Ask),
+        ("git -C /tmp/x checkout main; git merge x", Allow),
         (
             "git checkout main && git checkout feat && git merge x",
             Allow,

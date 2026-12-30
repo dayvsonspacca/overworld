@@ -75,6 +75,14 @@ fn links_count_as_where_they_lead() {
     assert_eq!(disk.write("solto"), Deny);
     assert_eq!(disk.write("fora/../main/a.rs"), Deny);
     assert_eq!(disk.write(disk.outside.join("wt/a.rs")), Allow);
+
+    let remove = |command: &str| answer(&disk.decide("Bash", json!({ "command": command })));
+    // The link goes away, and not what it leads to.
+    assert_eq!(remove("rm principal"), Allow);
+    assert_eq!(remove("mv fora dentro/x"), Allow);
+    assert_eq!(remove("rm -r principal/"), Deny);
+    assert_eq!(remove("rm principal/a.rs"), Deny);
+
     // Only has to end.
     disk.write("volta/a.rs");
 }

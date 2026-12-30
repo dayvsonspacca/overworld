@@ -269,6 +269,24 @@ pub(super) fn wrapped<'a>(name: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
     Some(args.get(at..).unwrap_or_default())
 }
 
+/// The command that `xargs` runs with what comes from the pipe.
+pub(super) fn given(command: &[Arg], options: &[Arg], piped: &[Arg]) -> Vec<Arg> {
+    let Some(mark) = Args::of(options).option(&["-I", "--replace"]) else {
+        return command.iter().chain(piped).cloned().collect();
+    };
+    let given = command
+        .iter()
+        .flat_map(|arg| match arg.text.split_once(&mark.text) {
+            Some(("", "")) if !piped.is_empty() => piped.to_vec(),
+            Some((before, _)) => vec![Arg {
+                text: before.into(),
+                cut: true,
+            }],
+            None => vec![arg.clone()],
+        });
+    given.collect()
+}
+
 pub(super) fn only_asks_version(name: &str, args: &[Arg]) -> bool {
     const SHORT: [&str; 9] = [
         "node", "npm", "npx", "pnpm", "yarn", "bun", "php", "ruby", "deno",
@@ -294,7 +312,7 @@ pub(super) fn effect(ground: &Ground<'_>, name: &str, args: &[Arg], state: &Stat
     if READERS.contains(&name) || only_asks_version(name, args) || reads {
         return Effect::Reads;
     }
-    let args = Args(args);
+    let args = Args::of(args);
     writers::effect(name, &args).unwrap_or_else(|| {
         let folder = FOLDERS
             .iter()

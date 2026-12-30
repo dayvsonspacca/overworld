@@ -26,6 +26,8 @@ pub(super) struct Item {
     pub(super) step: Step,
     /// Runs in a process of its own, so a `cd` in it does not last.
     pub(super) isolated: bool,
+    /// Reads what the item before it writes.
+    pub(super) piped: bool,
 }
 
 #[derive(Debug)]
@@ -198,6 +200,7 @@ impl Parser {
                     script.push(Item {
                         step: Step::Group(self.script(Some(close))?),
                         isolated: next == '(' && !self.powershell(),
+                        piped,
                     });
                 }
                 ')' => return None,
@@ -205,6 +208,7 @@ impl Parser {
                 _ => script.push(Item {
                     step: Step::Command(self.command()?),
                     isolated: piped,
+                    piped,
                 }),
             }
             piped = false;
