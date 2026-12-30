@@ -17,9 +17,8 @@ const NO_CHOICE: &str = "Let the agent choose";
 fn choose(s: &mut State, model: Option<String>) {
     s.settings.models_open = false;
     s.settings.unsaved = None;
-    if model != s.settings.saved.default_model {
-        s.send(Command::ChangeSettings(Settings { default_model: model }));
-    }
+    // Even when it is what is saved: another choice may be on its way.
+    s.send(Command::ChangeSettings(Settings { default_model: model }));
 }
 
 /// The model saved, when it is not among those of the agent.
@@ -37,7 +36,7 @@ pub fn view(s: &State, t: Look, layer: &mut Vec<El>) -> El {
         ("The model new threads start with.", Some(models(s, t, layer)))
     };
     section(t, "Threads", Some(about), control)
-        .children(ui.unsaved.as_deref().map(|error| problem(t, error, |s| s.settings.unsaved = None)))
+        .children(ui.unsaved.as_ref().map(|(_, error)| problem(t, error, |s| s.settings.unsaved = None)))
 }
 
 fn models(s: &State, t: Look, layer: &mut Vec<El>) -> El {

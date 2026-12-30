@@ -122,7 +122,7 @@ fn the_folder_added_again_brings_the_threads_back() {
     show(&mut s);
     remove(&mut s, &gone);
     assert!(s.threads.len() < before);
-    new_thread::add_folder(&mut s, gone.path.clone());
+    new_thread::add_folder(&mut s, gone.path.clone(), false);
     s.pump();
     assert_eq!((s.threads.len(), s.projects.len()), (before, 4));
 }
@@ -142,7 +142,7 @@ fn without_projects_the_setup_takes_over_and_leads_to_home() {
     assert_eq!(s.route, Route::Home);
     show(&mut s);
     assert_eq!(s.route, Route::Home, "nothing opens behind the setup");
-    new_thread::add_folder(&mut s, "/home/ana/Projects/fresh".into());
+    new_thread::add_folder(&mut s, "/home/ana/Projects/fresh".into(), false);
     s.pump();
     assert_eq!((s.projects.len(), s.route), (1, Route::Home));
 }
@@ -166,10 +166,13 @@ fn a_failure_to_save_shows_until_the_next_answer() {
     let settings = Settings { default_model: Some("Haiku 5.5".into()) };
     let command = Some(Command::ChangeSettings(settings.clone()));
     s.apply(Event::Error { command, message: "The disk is full.".into() });
-    assert_eq!((s.settings.unsaved.as_deref(), s.error.as_deref()), (Some("The disk is full."), None));
+    assert!(s.settings.unsaved.is_some() && s.error.is_none());
+    let models = vec!["Another".to_owned()];
+    s.apply(Event::Settings { settings: Settings::default(), models });
+    assert!(s.settings.unsaved.is_some(), "only the models changed");
     s.send(Command::ChangeSettings(settings.clone()));
     s.pump();
-    assert_eq!((s.settings.unsaved.as_deref(), &s.settings.saved), (None, &settings));
+    assert_eq!((&s.settings.unsaved, &s.settings.saved), (&None, &settings));
 }
 
 #[test]
@@ -191,4 +194,33 @@ fn every_control_is_reached_by_tab_and_the_theme_changes_with_the_arrows() {
     let expected =
         ["Back", "Dark", "Model of new threads: Let the agent choose", "Add project", "Remove web-shop", "Remove overworld"];
     assert_eq!(reached.get(..expected.len()), Some(expected.map(String::from).as_slice()));
+}
+
+#[test]
+fn each_removal_has_its_own_answer() {
+    let mut s = demo::state();
+    show(&mut s);
+    let (first, second) = (project(&s, "web-shop"), project(&s, "payments-api"));
+    for p in [&first, &second] {
+        remove::ask(&mut s, p.id);
+        remove::confirm(&mut s);
+    }
+    assert!(s.settings.removal.waits(first.id) && s.settings.removal.waits(second.id));
+    close(&mut s);
+    show(&mut s);
+    assert!(s.settings.removal.waits(first.id), "still on its way");
+    s.pump();
+    assert!(s.settings.removal.problem(first.id).is_some());
+    remove::dismiss(&mut s, first.id);
+    assert!(s.settings.removal.problem(second.id).is_some());
+}
+
+#[test]
+fn a_failure_without_a_place_here_is_said_at_the_top() {
+    let mut s = demo::state();
+    show(&mut s);
+    let gone = Command::RemoveProject { project: overworld_core::model::ProjectId::new() };
+    s.apply(Event::Error { command: Some(gone), message: "It is not on the list.".into() });
+    let rt = window(s);
+    assert!(rt.elements().iter().any(|e| e.text.as_deref() == Some("It is not on the list.")));
 }

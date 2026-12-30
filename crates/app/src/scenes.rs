@@ -67,12 +67,12 @@ pub const ALL: &[Scene] = &[
     ("settings-refused", settings::refused),
     ("settings-add-refused", |s| {
         settings::opened(s);
-        new_thread::add_folder(s, "/home/ana/Downloads".into());
+        new_thread::add_folder(s, "/home/ana/Downloads".into(), true);
         s.pump();
     }),
     ("settings-adding", |s| {
         settings::opened(s);
-        new_thread::wait_for_project(s, "/home/ana/Projects/notes".into());
+        new_thread::wait_for_project(s, "/home/ana/Projects/notes".into(), true);
     }),
     ("settings-many", settings::many),
     ("settings-long", settings::long),
@@ -80,7 +80,7 @@ pub const ALL: &[Scene] = &[
     ("new-thread-branches", |s| branches(s, "web-shop")),
     ("new-thread-refused", |s| {
         new_thread::start(s, None);
-        new_thread::add_folder(s, "/home/ana/Downloads".into());
+        new_thread::add_folder(s, "/home/ana/Downloads".into(), true);
         s.pump();
     }),
     ("new-thread-no-remote", |s| branches(s, "dotfiles")),

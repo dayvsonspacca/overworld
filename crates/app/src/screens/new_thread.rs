@@ -44,7 +44,12 @@ struct Creating {
 enum AddProject {
     #[default]
     Idle,
-    Checking(PathBuf),
+    Checking {
+        path: PathBuf,
+        /// Whether the next thread goes to it. Not when it is added in the settings, where nobody
+        /// is looking at the message being written.
+        pick: bool,
+    },
     Failed(String),
 }
 
@@ -90,7 +95,7 @@ fn failed(s: &mut State, command: &Command, error: &str) {
             }
         }
         Command::AddProject { path } => {
-            if matches!(&ui.add, AddProject::Checking(p) if p == path) {
+            if matches!(&ui.add, AddProject::Checking { path: p, .. } if p == path) {
                 ui.add = AddProject::Failed(error.to_owned());
             }
         }
@@ -114,14 +119,14 @@ fn project_added(s: &mut State, projects: &[Project]) {
     if projects.len() < s.projects.len() {
         return;
     }
-    let AddProject::Checking(path) = &s.new_thread.add else { return };
+    let AddProject::Checking { path, pick } = &s.new_thread.add else { return };
+    let pick = *pick;
     let added = projects.iter().find(|p| s.project(p.id).is_none());
     // Adding a known project again just picks it.
     let known = projects.iter().filter(|p| path.starts_with(&p.path));
     let picked = added.or_else(|| known.max_by_key(|p| p.path.components().count())).map(|p| p.id);
     s.new_thread.add = AddProject::Idle;
-    // Added in the settings, it is not for the message being written.
-    if let Some(id) = picked.filter(|_| s.route != Route::Settings) {
+    if let Some(id) = picked.filter(|_| pick) {
         pick_project(s, id);
     }
 }
@@ -187,8 +192,10 @@ pub fn add_project(s: &mut State, tx: &mut Tx) {
         confirm_label: Some("Add".into()),
         ..FileDialogOptions::default()
     };
-    tx.open_folder(options, |s: &mut State, answer, _| match answer {
-        Ok(Some(path)) => add_folder(s, path),
+    // The user may be elsewhere when the answer comes.
+    let pick = s.route != Route::Settings;
+    tx.open_folder(options, move |s: &mut State, answer, _| match answer {
+        Ok(Some(path)) => add_folder(s, path, pick),
         Ok(None) => {}
         Err(error) => {
             s.new_thread.add = AddProject::Failed(format!("Could not open the folder picker: {error}"));
@@ -196,19 +203,19 @@ pub fn add_project(s: &mut State, tx: &mut Tx) {
     });
 }
 
-pub fn add_folder(s: &mut State, path: PathBuf) {
-    wait_for_project(s, path.clone());
+pub fn add_folder(s: &mut State, path: PathBuf, pick: bool) {
+    wait_for_project(s, path.clone(), pick);
     s.send(Command::AddProject { path });
 }
 
-pub fn wait_for_project(s: &mut State, path: PathBuf) {
+pub fn wait_for_project(s: &mut State, path: PathBuf, pick: bool) {
     dismiss(s);
-    s.new_thread.add = AddProject::Checking(path);
+    s.new_thread.add = AddProject::Checking { path, pick };
 }
 
 /// The folder being checked, while the engine has not answered.
 pub fn adding(s: &State) -> Option<&Path> {
-    if let AddProject::Checking(path) = &s.new_thread.add { Some(path) } else { None }
+    if let AddProject::Checking { path, .. } = &s.new_thread.add { Some(path) } else { None }
 }
 
 /// Why the last folder was refused.
@@ -218,8 +225,12 @@ pub fn add_problem(s: &State, t: Look) -> Option<El> {
 
 /// Whether one of the messages of this module already shows `error`.
 pub fn shows(s: &State, error: &str) -> bool {
-    s.new_thread.error.as_deref() == Some(error)
-        || matches!(&s.new_thread.add, AddProject::Failed(e) if e == error)
+    s.new_thread.error.as_deref() == Some(error) || shows_add_problem(s, error)
+}
+
+/// Whether [`add_problem`] already shows `error`.
+pub fn shows_add_problem(s: &State, error: &str) -> bool {
+    matches!(&s.new_thread.add, AddProject::Failed(e) if e == error)
 }
 
 fn dismiss(s: &mut State) {

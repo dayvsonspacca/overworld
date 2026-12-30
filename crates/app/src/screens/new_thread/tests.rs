@@ -99,7 +99,7 @@ fn a_known_folder_picks_the_innermost_project() {
     inner.id = ProjectId::new();
     inner.path = s.projects[0].path.join("site");
     s.projects.push(inner.clone());
-    s.new_thread.add = AddProject::Checking(inner.path.clone());
+    s.new_thread.add = AddProject::Checking { path: inner.path.clone(), pick: true };
     s.apply(Event::Projects(s.projects.clone()));
     assert_eq!(chosen(&s).unwrap().id, inner.id);
 }
@@ -107,7 +107,7 @@ fn a_known_folder_picks_the_innermost_project() {
 #[test]
 fn an_added_project_comes_chosen() {
     let mut s = demo::state();
-    add_folder(&mut s, "/home/ana/Projects/fresh".into());
+    add_folder(&mut s, "/home/ana/Projects/fresh".into(), true);
     s.pump();
     assert_eq!(chosen(&s).unwrap().name, "fresh");
     assert_eq!(adding(&s), None);
@@ -116,7 +116,7 @@ fn an_added_project_comes_chosen() {
 #[test]
 fn a_refused_folder_says_why() {
     let mut s = demo::state();
-    add_folder(&mut s, "/home/ana/Downloads".into());
+    add_folder(&mut s, "/home/ana/Downloads".into(), true);
     s.pump();
     assert!(matches!(&s.new_thread.add, AddProject::Failed(e) if e.starts_with("Downloads is not")));
     assert_eq!(s.projects.len(), 4);
@@ -140,7 +140,7 @@ fn a_project_removed_does_not_stay_chosen() {
     s.send(Command::RemoveProject { project: gone.id });
     s.pump();
     assert_eq!(s.new_thread.project, Some(s.threads[0].project), "the one used last");
-    add_folder(&mut s, "/home/ana/Downloads".into());
+    add_folder(&mut s, "/home/ana/Downloads".into(), true);
     s.pump();
     assert_ne!(chosen(&s).unwrap().id, gone.id);
     assert_eq!(s.new_thread.draft.text, "Hi");
@@ -150,7 +150,7 @@ fn a_project_removed_does_not_stay_chosen() {
 fn a_removal_does_not_answer_for_the_folder_being_added() {
     let mut s = demo::state();
     let gone = s.projects.iter().find(|p| p.name == "dotfiles").unwrap().id;
-    wait_for_project(&mut s, "/home/ana/Projects/fresh".into());
+    wait_for_project(&mut s, "/home/ana/Projects/fresh".into(), true);
     s.send(Command::RemoveProject { project: gone });
     s.pump();
     assert!(adding(&s).is_some());
@@ -163,7 +163,8 @@ fn a_project_added_in_the_settings_does_not_take_the_message() {
     write(&mut s, "Hi");
     let before = chosen(&s).unwrap().id;
     settings::open(&mut s, &mut Tx::default());
-    add_folder(&mut s, "/home/ana/Projects/fresh".into());
+    add_folder(&mut s, "/home/ana/Projects/fresh".into(), false);
+    settings::close(&mut s);
     s.pump();
     assert_eq!((s.projects.len(), adding(&s)), (5, None));
     assert_eq!(chosen(&s).unwrap().id, before);

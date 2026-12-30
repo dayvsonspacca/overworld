@@ -35,7 +35,7 @@ pub fn ruled(t: &Theme, lines: impl Iterator<Item = El>) -> El {
 }
 
 /// Something that went wrong, next to where it happened, and how to dismiss it.
-pub fn problem(t: &Theme, message: &str, dismiss: fn(&mut State)) -> El {
+pub fn problem(t: &Theme, message: &str, dismiss: impl Fn(&mut State) + 'static) -> El {
     row()
         .key("problem")
         .role("alert")

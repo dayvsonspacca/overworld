@@ -10,8 +10,6 @@ use crate::screens::new_thread;
 use crate::state::State;
 use crate::theme::Look;
 
-const REFUSAL: &str = "refusal";
-
 pub fn view(s: &State, t: Look) -> El {
     let adding = new_thread::adding(s).is_some();
     let add = Button::new(if adding { "Adding project" } else { "Add project" })
@@ -60,9 +58,10 @@ fn line(s: &State, t: Look, p: &Project) -> El {
         .gap(8.0)
         .child(row().w_full().gap(12.0).center_y().child(words).child(remove))
         .children(removal.problem(id).map(|reason| {
-            problem(t, reason, remove::dismiss)
-                .key(REFUSAL)
+            let key = format!("refusal-{id:?}");
+            problem(t, reason, move |s| remove::dismiss(s, id))
+                .key(key.clone())
                 // The last row on screen would leave it out of sight.
-                .on_mount(|_: &mut State, tx: &mut Tx| tx.scroll_into_view(REFUSAL))
+                .on_mount(move |_: &mut State, tx: &mut Tx| tx.scroll_into_view(key.clone()))
         }))
 }

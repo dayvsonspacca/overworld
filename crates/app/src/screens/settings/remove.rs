@@ -1,5 +1,7 @@
 //! Taking a project off the list: the question, and the engine's answer.
 
+use std::collections::{HashMap, HashSet};
+
 use overworld_core::engine::Command;
 use overworld_core::model::{Project, ProjectId};
 use rune::{El, row, text};
@@ -12,21 +14,28 @@ use crate::theme::Look;
 pub struct Ui {
     asking: Option<ProjectId>,
     /// Sent, and not answered yet.
-    waiting: Option<ProjectId>,
-    refused: Option<(ProjectId, String)>,
+    waiting: HashSet<ProjectId>,
+    /// Why each one is still on the list.
+    refused: HashMap<ProjectId, String>,
 }
 
 impl Ui {
     pub fn listed(&mut self, projects: &[Project]) {
-        let gone = |id: ProjectId| projects.iter().all(|p| p.id != id);
-        self.asking.take_if(|id| gone(*id));
-        self.waiting.take_if(|id| gone(*id));
-        self.refused.take_if(|(id, _)| gone(*id));
+        let listed = |id: ProjectId| projects.iter().any(|p| p.id == id);
+        self.asking.take_if(|id| !listed(*id));
+        self.waiting.retain(|id| listed(*id));
+        self.refused.retain(|id, _| listed(*id));
+    }
+
+    /// Forgets what the user already saw, not what is on its way.
+    pub fn reopened(&mut self) {
+        self.asking = None;
+        self.refused.clear();
     }
 
     pub fn refused(&mut self, project: ProjectId, reason: &str) {
-        self.waiting.take_if(|id| *id == project);
-        self.refused = Some((project, reason.to_owned()));
+        self.waiting.remove(&project);
+        self.refused.insert(project, reason.to_owned());
     }
 
     #[cfg(test)]
@@ -35,22 +44,21 @@ impl Ui {
     }
 
     pub fn waits(&self, project: ProjectId) -> bool {
-        self.waiting == Some(project)
+        self.waiting.contains(&project)
     }
 
-    /// Why `project` is still on the list.
     pub fn problem(&self, project: ProjectId) -> Option<&str> {
-        self.refused.as_ref().filter(|(id, _)| *id == project).map(|(_, reason)| reason.as_str())
+        self.refused.get(&project).map(String::as_str)
     }
 }
 
 pub fn ask(s: &mut State, project: ProjectId) {
-    s.settings.removal.refused = None;
+    dismiss(s, project);
     s.settings.removal.asking = Some(project);
 }
 
-pub fn dismiss(s: &mut State) {
-    s.settings.removal.refused = None;
+pub fn dismiss(s: &mut State, project: ProjectId) {
+    s.settings.removal.refused.remove(&project);
 }
 
 fn cancel(s: &mut State) {
@@ -59,7 +67,7 @@ fn cancel(s: &mut State) {
 
 pub fn confirm(s: &mut State) {
     if let Some(project) = s.settings.removal.asking.take() {
-        s.settings.removal.waiting = Some(project);
+        s.settings.removal.waiting.insert(project);
         s.send(Command::RemoveProject { project });
     }
 }
