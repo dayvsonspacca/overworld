@@ -394,3 +394,39 @@ fn a_project_without_a_remote_comes_back_too() {
     ide.until("the project", |ide| !ide.projects.is_empty());
     assert_eq!(ide.project(), project);
 }
+
+#[test]
+fn a_submodule_keeps_its_worktrees() {
+    let world = World::new();
+    let origin = world.path("origin.git");
+    let allow = ["-c", "protocol.file.allow=always", "submodule", "--quiet", "add"];
+    let above = world.repository("above");
+    git(&above, &[&allow[..], &[origin.to_str().unwrap(), "sub"]].concat());
+    let mut ide = world.open();
+    let project = ide.add_project(&above.join("sub"));
+    let thread = ide.run_new("write a.txt 1");
+    let worktree = ide.worktree(thread);
+    for restart in [false, true] {
+        remove(&mut ide, project);
+        if restart {
+            ide.quit();
+            ide = world.open();
+        }
+        assert_eq!(ide.add_project(&above.join("sub")), project);
+        assert_eq!(ide.worktree(thread), worktree);
+    }
+}
+
+#[test]
+fn a_third_clone_is_refused_whatever_happened_to_the_others() {
+    let world = World::new();
+    let (second, third) = (world.clone("a-second"), world.clone("third"));
+    let mut ide = world.ide();
+    let project = ide.project();
+    remove(&mut ide, project);
+    ide.add_project(&second);
+    std::fs::remove_dir_all(&second).unwrap();
+    assert_eq!(ide.add_project(&world.main()), project);
+    let error = ide.refused(Command::AddProject { path: third });
+    assert!(error.contains(world.main().to_str().unwrap()), "{error}");
+}

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use anyhow::{Result, bail};
 use overworld_core::engine::Event;
-use overworld_core::model::{Project, ProjectId, ThreadState};
+use overworld_core::model::{Project, ProjectId, ThreadState, Worktree};
 use overworld_git::{Repo, normalize_remote};
 
 use crate::core::{Core, lock};
@@ -57,23 +57,21 @@ impl Core {
         let root = repo.root();
         let remote = repo.remote_url().map(|url| normalize_remote(&url));
         let same_remote = |project: &&Project| remote.is_some() && project.remote == remote;
-        let other = known.iter().find(same_remote);
+        let is_there = |project: &&Project| project.path.is_dir();
         // The threads point to worktrees of that folder, so it cannot just change.
-        if let Some(other) = other
-            && other.path.is_dir()
-        {
+        if let Some(other) = known.iter().filter(same_remote).find(is_there) {
             bail!(
                 "This repository is already here, from {}.",
                 other.path.display()
             );
         }
         let removed = self.store.removed_projects()?;
-        let mut before = removed.iter().find(|project| project.path == root).or(other);
+        let mut before = removed.iter().find(|project| project.path == root);
+        before = before.or_else(|| known.iter().find(same_remote));
         if before.is_none() {
             // One whose folder is still there keeps it, with its threads, for when that folder is
             // added again.
-            let mut gone = removed.iter().filter(|project| !project.path.is_dir());
-            before = gone.find(same_remote);
+            before = removed.iter().filter(same_remote).find(|project| !is_there(project));
         }
         let id = match (before, &remote) {
             (Some(before), _) => Some(before.id),
@@ -96,19 +94,17 @@ impl Core {
                 // Works when the folder only moved. The threads that it does not save are told.
                 let _ = repo.repair_worktrees();
             }
-            // Those of a removed project are not there yet.
-            for slot in self.all_slots() {
-                if slot.project == project.id {
-                    slot.forget_foreign_worktree(self, repo);
-                }
-            }
+            // Those of a project removed before the last start are not there yet.
+            let mut slots = self.all_slots();
+            slots.retain(|slot| slot.project == project.id);
+            self.forget_foreign_worktrees(repo, &slots);
         }
         Ok(project.id)
     }
 
     /// Lists again the threads of a project that had been removed. Returns whether there were any.
     fn bring_back(&self, project: ProjectId, repo: &Repo) -> Result<bool> {
-        let mut back = Vec::new();
+        let (mut back, mut new) = (Vec::new(), Vec::new());
         for thread in self.store.threads()? {
             if thread.project != project {
                 continue;
@@ -121,16 +117,43 @@ impl Core {
                     let slot = Arc::new(Slot::new(thread));
                     slot.hide(true);
                     slot.recover(self);
-                    slot.forget_foreign_worktree(self, repo);
                     lock(&self.slots).insert(slot.id, slot.clone());
-                    back.push(slot);
+                    new.push(slot);
                 }
             }
         }
+        self.forget_foreign_worktrees(repo, &new);
+        back.append(&mut new);
         for slot in &back {
             slot.hide(false);
         }
         Ok(!back.is_empty())
+    }
+
+    /// The project's folder may be another one now, and a worktree only works with its own.
+    fn forget_foreign_worktrees(&self, repo: &Repo, slots: &[Arc<Slot>]) {
+        // The other case is noticed by the next message.
+        let there = |worktree: &Worktree| worktree.path.is_dir();
+        let having = slots.iter().filter_map(|slot| Some((slot, slot.worktree().filter(there)?)));
+        let having: Vec<_> = having.collect();
+        if having.is_empty() {
+            return;
+        }
+        // Without an answer they stay, because forgetting cannot be undone.
+        let Some(own) = self.check(repo.worktrees()) else {
+            return;
+        };
+        for (slot, worktree) in having {
+            if own.iter().any(|own| own.path == worktree.path) {
+                continue;
+            }
+            slot.change(self, |thread| thread.worktree = None);
+            slot.notice(self, format!(
+                "The worktree {} belongs to a project folder that is gone. Its files are still \
+                 there, but the thread is back in the project folder.",
+                worktree.path.display()
+            ));
+        }
     }
 
     /// Runs in line with the other commands, so that no turn begins in the middle.
@@ -167,23 +190,5 @@ impl Core {
         self.tell_threads();
         self.emit(Event::Projects(self.store.projects()?));
         Ok(())
-    }
-}
-
-impl Slot {
-    /// The project's folder may be another one now, and a worktree only works with its own.
-    fn forget_foreign_worktree(&self, core: &Core, repo: &Repo) {
-        let Some(worktree) = self.worktree().filter(|worktree| worktree.path.is_dir()) else {
-            return;
-        };
-        if Repo::open(&worktree.path).is_ok_and(|its| its.root() == repo.root()) {
-            return;
-        }
-        self.change(core, |thread| thread.worktree = None);
-        self.notice(core, format!(
-            "The worktree {} belongs to a project folder that is gone. Its files are still there, \
-             but the thread is back in the project folder.",
-            worktree.path.display()
-        ));
     }
 }

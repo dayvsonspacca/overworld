@@ -2,7 +2,6 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 
 use anyhow::{Context, Result};
 use overworld_agent::gate::Gate;
@@ -124,7 +123,7 @@ impl Core {
             // Used from the next message on.
             Command::SetModel { thread, model } => {
                 let slot = self.slot(thread)?;
-                slot.model_chosen.store(true, Ordering::SeqCst);
+                self.store.set_model_picked(thread)?;
                 slot.change(self, |thread| thread.model = Some(model));
             }
             Command::Answer { thread, question, answer } => {

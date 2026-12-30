@@ -146,7 +146,10 @@ fn a_model_picked_for_the_thread_is_never_exchanged() {
     let thread = ide.new_thread("say One");
     ide.rest(thread);
     ide.send(Command::SetModel { thread, model: "old".into() });
+    ide.run_nothing();
+    ide.quit();
     world.agent.break_install(None);
+    let mut ide = world.open();
     ide.retry(thread);
     ide.rest(thread);
     assert_eq!(model(&ide, thread), Some("old"));

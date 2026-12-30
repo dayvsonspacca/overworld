@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use anyhow::Result;
 use overworld_agent::{Prompt, Session};
@@ -28,8 +28,6 @@ pub(crate) struct Slot {
     /// Goes up when the user stops the thread, which ends what was asked before.
     stops: watch::Sender<u64>,
     pub moving: Moving,
-    /// The model did not come from the settings: the user picked it for this thread.
-    pub model_chosen: AtomicBool,
     /// What was last sent, to try again.
     pub last_prompt: Mutex<Option<Prompt>>,
 }
@@ -55,7 +53,6 @@ impl Slot {
             turns: AtomicUsize::new(0),
             stops: watch::Sender::new(0),
             moving: Moving::default(),
-            model_chosen: AtomicBool::new(false),
             last_prompt: Mutex::default(),
         }
     }

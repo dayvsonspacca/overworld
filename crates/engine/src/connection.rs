@@ -2,7 +2,6 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use futures::FutureExt;
@@ -79,7 +78,8 @@ impl Slot {
         let ticket = core.gate.register(gatekeeper::handler(core, self, folder.clone()));
         let known = core.store.session(self.id).map_err(|error| failed(&error))?;
         // The one of the settings may no longer exist, and a new thread has to work even so.
-        let may_fall_back = known.is_none() && !self.model_chosen.load(Ordering::SeqCst);
+        let may_fall_back = known.is_none()
+            && !core.store.model_picked(self.id).map_err(|error| failed(&error))?;
         let options = || SessionOptions {
             cwd: folder.clone(),
             model: model.clone().filter(|_| !may_fall_back),
