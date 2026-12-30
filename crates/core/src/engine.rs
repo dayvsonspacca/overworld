@@ -68,13 +68,31 @@ pub enum Event {
     FileContent { thread: ThreadId, path: String, content: Result<String, String> },
     Worktrees(Vec<WorktreeInfo>),
     Diff { thread: ThreadId, files: Vec<FileDiff> },
-    Delivered { thread: ThreadId, result: Result<String, String> },
-    Pushed { thread: ThreadId, result: Result<String, String> },
+    Delivered { thread: ThreadId, result: Result<String, HandoffError> },
+    Pushed { thread: ThreadId, result: Result<String, HandoffError> },
     RemoteBranches { project: ProjectId, branches: Vec<String> },
 
     Agent(AgentStatus),
     /// Something failed outside any thread.
     Error(String),
+}
+
+/// Why a thread could not be delivered or pushed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HandoffError {
+    /// What the interface can offer next. Never infer it from `message`.
+    pub kind: HandoffErrorKind,
+    /// Shown to the user as is.
+    pub message: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HandoffErrorKind {
+    /// The agent can be asked to resolve it.
+    Conflict,
+    /// The branch changed on both computers; the remote changes can be pulled.
+    Diverged,
+    Other,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
