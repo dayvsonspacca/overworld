@@ -7,12 +7,15 @@ use std::collections::{HashMap, HashSet};
 
 use overworld_core::engine::Event;
 use overworld_core::model::{ProjectId, ThreadId, Tool};
-use rune::{Cx, El, Spring, col, row};
+use rune::{Cx, El, Spring, col, icon, row, text};
 use rune_kit::shell::SplitPane;
+use rune_kit::{Button, ButtonVariant};
 
 use super::{chat, explorer, first_use, home, new_thread, review, worktree};
+use crate::components::problem;
 use crate::state::{Route, State};
 use crate::theme::Look;
+use crate::{desktop, icons};
 
 const RAIL: f32 = 52.0;
 const SIDEBAR: f32 = 264.0;
@@ -31,6 +34,8 @@ pub struct Ui {
     /// A tool the agent wanted to open while the user was in another one.
     pub offered: HashMap<ThreadId, Tool>,
     pub folded_projects: HashSet<ProjectId>,
+    /// Projects showing every thread in the sidebar.
+    pub full_projects: HashSet<ProjectId>,
     pub menu_open: bool,
 }
 
@@ -43,6 +48,7 @@ impl Default for Ui {
             tools: HashMap::new(),
             offered: HashMap::new(),
             folded_projects: HashSet::new(),
+            full_projects: HashSet::new(),
             menu_open: false,
         }
     }
@@ -115,6 +121,9 @@ pub fn thread_opened(s: &mut State, id: ThreadId) {
 }
 
 pub fn view(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
+    if let Some(reason) = &s.fatal {
+        return stopped(t, reason);
+    }
     if first_use::needed(s) {
         return first_use::view(s, t, cx, layer);
     }
@@ -147,6 +156,9 @@ fn main_area(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El 
         .w_full()
         .h_full()
         .child(header::view(s, t, thread))
+        .children(s.error.as_deref().map(|error| {
+            row().key("error").w_full().px(16.0).pt(8.0).child(problem(t, error, |s| s.error = None))
+        }))
         .child(col().grow(1.0).min_h(0.0).w_full().child(chat::view(s, t, cx, layer)));
     let Some(tool) = s.open_tool() else { return chat };
     let tool = match tool {
@@ -162,4 +174,21 @@ fn main_area(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El 
         .on_change(|s: &mut State, ratio| s.shell.split = ratio)
         .on_double_press(|s: &mut State| s.shell.split = Ui::default().split)
         .build(t)
+}
+
+/// The engine did not start: what happened, and the only thing left to do.
+fn stopped(t: Look, reason: &str) -> El {
+    let words = col()
+        .w_full()
+        .max_w(460.0)
+        .gap(12.0)
+        .child(icon(&icons::ALERT, 20.0).color(t.failed))
+        .child(text("O Overworld não conseguiu iniciar").role("heading").font(t.title).color(t.c.text_base))
+        .child(text(reason.to_owned()).font(t.ty.body).color(t.c.text_muted).wrap_anywhere().selectable(true))
+        .child(
+            row().mt(8.0).child(
+                Button::new("Sair").variant(ButtonVariant::Contrast).on_press(desktop::request_quit).build(t).key("quit"),
+            ),
+        );
+    col().key("stopped").w_full().h_full().fill(t.c.bg_base).px(32.0).center().child(words)
 }

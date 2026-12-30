@@ -7,17 +7,17 @@ mod format;
 mod icons;
 mod scenes;
 mod screens;
+mod start;
 mod state;
 mod theme;
 
-use std::sync::Arc;
+use std::process::ExitCode;
 use std::time::Duration;
 
-use overworld_core::engine::Command;
-use rune::{App, AppHandle, AppSpec, Cx, El, Key, KeyEvent, Tx};
+use rune::{App, AppSpec, Cx, El, Key, KeyEvent, Tx};
 
 use screens::{new_thread, shell};
-use state::{Appearance, Inbox, Route, State};
+use state::{Appearance, Route, State};
 
 /// How often relative times such as "há 5 min" are refreshed.
 const CLOCK: Duration = Duration::from_secs(30);
@@ -33,16 +33,19 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     cx.press_on_return();
     let mut layer = Vec::new();
     let body = shell::view(s, t, cx, &mut layer);
+    desktop::view(s, t, &mut layer);
     rune_kit::root(body, layer)
 }
 
-fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
+fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let mut changed = s.pump();
+    changed |= desktop::tick(s, clock);
     let now = demo::now();
     if now - s.now >= 15_000 {
         s.now = now;
         changed = true;
     }
+    desktop::run(s, tx);
     tx.wake_after(CLOCK);
     changed
 }
@@ -58,7 +61,11 @@ fn on_key(s: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-fn main() {
+fn main() -> ExitCode {
+    // The agent runs this same executable as its hook: nothing may come before.
+    if let Some(code) = overworld_engine::run_hook_if_requested() {
+        return code;
+    }
     let app = App::new(AppSpec {
         min_size: Some((760.0, 480.0)),
         scenes: scenes::ALL,
@@ -69,15 +76,9 @@ fn main() {
         ..AppSpec::new("Overworld", (1280.0, 800.0), demo::state, view)
     });
     if rune::is_headless() {
-        return app.run();
+        app.run();
+    } else {
+        start::run(app);
     }
-    let handle = app.handle();
-    app.init(move || start(handle)).run();
-}
-
-fn start(handle: AppHandle<State>) -> State {
-    let engine = demo::start(move |event| handle.update(move |s: &mut State, _| s.apply(event)));
-    let s = State::new(Arc::new(engine), Inbox::default(), demo::now());
-    s.send(Command::Load);
-    s
+    ExitCode::SUCCESS
 }

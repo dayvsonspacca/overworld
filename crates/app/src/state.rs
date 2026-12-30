@@ -11,6 +11,7 @@ use overworld_core::model::{
     Message, MessageBody, Project, ProjectId, Thread, ThreadId, ThreadState, Timestamp, Tool,
 };
 
+use crate::desktop;
 use crate::screens::{chat, explorer, first_use, home, new_thread, review, shell, worktree};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -25,6 +26,9 @@ pub enum Route {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
     Notify { thread: ThreadId, title: String, body: String },
+    /// Bring the window back, even if it was closed.
+    ShowWindow,
+    Quit,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -59,6 +63,8 @@ pub struct State {
     /// `None` until the engine says something about Claude.
     pub agent: Option<AgentStatus>,
     pub error: Option<String>,
+    /// Why the engine did not start. Nothing else works then.
+    pub fatal: Option<String>,
 
     pub route: Route,
     pub shell: shell::Ui,
@@ -69,6 +75,7 @@ pub struct State {
     pub worktree: worktree::Ui,
     pub review: review::Ui,
     pub first_use: first_use::Ui,
+    pub desktop: desktop::Ui,
 }
 
 impl State {
@@ -88,6 +95,7 @@ impl State {
             models: HashMap::new(),
             agent: None,
             error: None,
+            fatal: None,
             route: Route::Home,
             shell: shell::Ui::default(),
             home: home::Ui::default(),
@@ -97,11 +105,17 @@ impl State {
             worktree: worktree::Ui::default(),
             review: review::Ui::default(),
             first_use: first_use::Ui::default(),
+            desktop: desktop::Ui::default(),
         }
     }
 
     pub fn send(&self, command: Command) {
         self.engine.send(command);
+    }
+
+    #[must_use]
+    pub fn engine(&self) -> Arc<dyn Engine> {
+        Arc::clone(&self.engine)
     }
 
     /// Applies what is waiting in the inbox. Returns whether anything changed.
@@ -124,6 +138,7 @@ impl State {
         worktree::on_event(self, &event);
         review::on_event(self, &event);
         first_use::on_event(self, &event);
+        desktop::on_event(self, &event);
         match event {
             Event::Projects(projects) => {
                 self.projects = projects;

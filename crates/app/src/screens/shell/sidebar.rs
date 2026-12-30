@@ -1,6 +1,6 @@
 //! Projects and threads, open (`full`) or reduced to a strip of signs (`rail`).
 
-use overworld_core::model::{Project, Thread, ThreadState};
+use overworld_core::model::{Project, ProjectId, Thread, ThreadState};
 use rune::{Cursor, Cx, El, Icon, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{Menu, MenuItem};
 
@@ -140,15 +140,30 @@ fn project(s: &State, t: Look, p: &Project) -> El {
             threads_of(s, p).filter(|x| x.state == ThreadState::WaitingForUser).map(|x| thread_row(s, t, x)),
         );
     }
-    let mut none = true;
-    for x in threads_of(s, p).take(SHOWN) {
-        none = false;
-        block = block.child(thread_row(s, t, x));
+    let total = threads_of(s, p).count();
+    let all = s.shell.full_projects.contains(&id);
+    block = block.children(threads_of(s, p).take(if all { total } else { SHOWN }).map(|x| thread_row(s, t, x)));
+    if total > SHOWN {
+        block = block.child(more(t, id, all, total - SHOWN));
     }
-    if none {
+    if total == 0 {
         block = block.child(row().h(ROW).px(8.0).center_y().child(text("Nenhuma thread").font(t.ty.text_small).color(t.c.text_faint)));
     }
     block
+}
+
+fn more(t: Look, project: ProjectId, all: bool, hidden: usize) -> El {
+    let label = if all { "Ver menos".to_owned() } else { format!("Ver mais {hidden}") };
+    clickable(t, false)
+        .key("more")
+        .expanded(all)
+        .pl(34.0)
+        .on_press(move |s: &mut State| {
+            if !s.shell.full_projects.remove(&project) {
+                s.shell.full_projects.insert(project);
+            }
+        })
+        .child(text(label).font(t.ty.text_small).color(t.c.text_muted))
 }
 
 fn thread_row(s: &State, t: Look, x: &Thread) -> El {
@@ -176,6 +191,9 @@ fn footer(s: &State, t: Look, layer: &mut Vec<El>) -> El {
         .on_close(|s: &mut State| s.shell.menu_open = false)
         .item(MenuItem::new("Tema claro ou escuro").on_select(|s: &mut State| {
             s.appearance = if s.appearance == Appearance::Light { Appearance::Dark } else { Appearance::Light };
+            if let Some(prefs) = &mut s.desktop.prefs {
+                prefs.save_appearance(s.appearance);
+            }
         }))
         .item(MenuItem::new("Sair do Overworld").on_select_tx(desktop::request_quit))
         .build(t, layer);

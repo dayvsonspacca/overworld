@@ -20,8 +20,8 @@ pub fn turn_button(
         .px(14.0)
         .center()
         .radius(t.radius.md)
-        .fill(t.turn)
-        .child(text(label.to_owned()).font(t.ty.ui_medium).color(t.turn_ink));
+        .fill(if enabled { t.turn } else { t.c.layer_03 })
+        .child(text(label.to_owned()).font(t.ty.ui_medium).color(if enabled { t.turn_ink } else { t.c.text_faint }));
     if enabled {
         button
             .focusable(true)
@@ -30,7 +30,7 @@ pub fn turn_button(
             .focus_ring(2.0, 2.0, t.c.border_focus)
             .on_press(f)
     } else {
-        button.opacity(0.4)
+        button.disabled(true)
     }
 }
 
