@@ -25,7 +25,7 @@ Read `docs/specs/2026-12-30-produto.md` for the product and `docs/specs/2026-12-
 
 The machine has 16 GB of RAM, mostly in use, and every agent shares this checkout.
 
-- **Always** use `scripts/cargo.sh` instead of `cargo`. It allows one build at a time.
+- **Always** use `scripts/cargo.sh` instead of `cargo`. It allows one build at a time, under a hard 4 GB cap, and refuses to start when memory is short: then wait, never go around it.
 - Never change `jobs`, `CARGO_TARGET_DIR` or profiles, and never create another worktree or target folder.
 - Build only your crate: `scripts/cargo.sh test -p overworld-git`. Never `--workspace`; the managers do that at the end.
 - Prefer `check` while writing. Batch your edits, then build once.
