@@ -18,6 +18,8 @@ Read `docs/specs/2026-12-30-produto.md` for the product and `docs/specs/2026-12-
 - The interface talks to the rest only through `core::engine`. Change that contract only when a feature needs it, and tell the other manager.
 - One responsibility per file. Split a file when it stops fitting in one read, around 400 lines.
 - Code, comments, commits and every text in the interface in English, including errors, notices, notifications and demo data. Only the docs (`docs/`, `DESIGN.md`) are in Portuguese.
+- Name no provider in the interface, comments or identifiers: say "the agent". A provider's name belongs only in `core::model::Provider` and in the technical facts of its adapter (file names, protocol keys, environment variables).
+- Write for the platform, not for one desktop: no code or text for a specific compositor or bar.
 - No `unwrap` outside tests. Errors reach the user as an `Event`.
 - Comment only what the code cannot say.
 

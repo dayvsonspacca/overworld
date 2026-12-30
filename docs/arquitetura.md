@@ -56,13 +56,13 @@ Um `Command` vira trabalho em segundo plano, e a resposta volta como `Event`.
 | Arquivo | Papel |
 |---|---|
 | `commands` | Recebe os comandos, em ordem, e encaminha |
-| `core` | O que todos compartilham: dados, portão, Claude, threads |
+| `core` | O que todos compartilham: dados, portão, conexão, threads |
 | `slot` | Uma thread em memória, e quem está trabalhando nela |
 | `turn` | Um turno, do envio ao fim, incluindo a mudança para a worktree |
 | `connection` | Abre, reaproveita e fecha a sessão da thread |
 | `gatekeeper` | Responde ao portão e cria a worktree |
 | `transcript` | Transforma o que o agente diz em mensagens salvas e mostradas |
-| `claude` | Instalação, login e o adaptador em execução |
+| `connector` | Instalação, login e o adaptador em execução |
 | `projects`, `explorer`, `worktrees`, `delivery`, `note` | Um comando ou tela cada |
 
 ### A primeira alteração de uma thread
