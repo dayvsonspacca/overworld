@@ -26,7 +26,7 @@ fn a_branch_is_pushed_with_a_note() {
     let world = World::new();
     let origin = world.path("origin.git");
     let mut ide = world.ide();
-    let thread = ide.run_new("write a.txt 1\nsay The form is missing");
+    let thread = ide.run_new("write a.txt 1\nsay The form is missing|  \nsay |\t|x");
     let branch = ide.worktree(thread).unwrap().branch;
     assert_eq!(push(&mut ide, thread).unwrap(), branch);
     let files = git(&origin, &["ls-tree", "-r", "--name-only", &branch]);

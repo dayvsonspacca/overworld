@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use anyhow::Result;
@@ -19,7 +19,7 @@ pub(crate) struct Slot {
     pub project: ProjectId,
     pub conversation: Mutex<Conversation>,
     /// Held by whoever works on the thread: a turn, or a delivery.
-    pub work: tokio::sync::Mutex<Option<Connected>>,
+    pub work: Arc<tokio::sync::Mutex<Option<Connected>>>,
     /// The open session, for what happens during a turn.
     pub session: Mutex<Option<Session>>,
     /// Turns asked for and not finished. Changes with the conversation locked.
@@ -47,7 +47,7 @@ impl Slot {
             id: thread.id,
             project: thread.project,
             conversation: Mutex::new(Conversation::new(thread)),
-            work: tokio::sync::Mutex::default(),
+            work: Arc::default(),
             session: Mutex::default(),
             turns: AtomicUsize::new(0),
             stops: watch::Sender::new(0),

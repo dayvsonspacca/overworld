@@ -34,6 +34,20 @@ fn a_permission_comes_with_the_reason_and_goes_on_after_the_answer() {
 }
 
 #[test]
+fn a_message_sent_meanwhile_does_not_hide_the_question() {
+    let world = World::new();
+    let mut ide = world.ide();
+    let thread = ide.new_thread("ask");
+    let question = ide.question(thread);
+    ide.say(thread, "say Second");
+    ide.run_nothing();
+    assert_eq!(ide.state(thread), ThreadState::WaitingForUser);
+    ide.answer(thread, question.id, "Red");
+    ide.wait_text(thread, "agent: Second");
+    ide.finish(thread);
+}
+
+#[test]
 fn a_denied_permission_does_nothing() {
     let world = World::new();
     let mut ide = world.ide();

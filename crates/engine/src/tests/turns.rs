@@ -61,6 +61,23 @@ fn a_message_sent_during_a_turn_waits_for_it() {
 }
 
 #[test]
+fn messages_sent_together_run_in_order() {
+    let world = World::new();
+    let mut ide = world.ide();
+    let thread = ide.run_new("say Hi");
+    for number in 0..60 {
+        let text = format!("say Number {number}.");
+        ide.send(Command::SendPrompt { thread, text, images: Vec::new() });
+    }
+    ide.wait_text(thread, "agent: Number 59.");
+    ide.finish(thread);
+    let prompts = world.claude.prompts();
+    for (number, (_, text)) in prompts[1..].iter().enumerate() {
+        assert_eq!(*text, format!("say Number {number}."));
+    }
+}
+
+#[test]
 fn a_message_sent_as_a_turn_ends_is_still_followed() {
     let world = World::new();
     let mut ide = world.ide();

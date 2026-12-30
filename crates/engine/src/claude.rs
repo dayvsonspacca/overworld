@@ -1,7 +1,7 @@
 //! The connection to Claude: one adapter for every thread, started when first needed.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use anyhow::Result;
@@ -27,6 +27,8 @@ pub(crate) struct Claude {
     agent: tokio::sync::Mutex<Option<Agent>>,
     /// How many adapters were retired. Sessions of an earlier one are opened again.
     retired: AtomicUsize,
+    /// Claude refused a login that is still stored here, so only a new one helps.
+    pub refused: AtomicBool,
     status: Mutex<Option<AgentStatus>>,
     signing_in: Mutex<Option<tokio::task::AbortHandle>>,
 }
@@ -37,6 +39,7 @@ impl Claude {
             backend,
             agent: tokio::sync::Mutex::default(),
             retired: AtomicUsize::new(0),
+            refused: AtomicBool::new(false),
             status: Mutex::default(),
             signing_in: Mutex::default(),
         }
@@ -124,15 +127,15 @@ impl Core {
     /// A second attempt gives up the first, whose page the user may have closed.
     pub fn sign_in(self: &Arc<Self>) {
         let core = self.clone();
-        // Claude refused the login the last time, even if it is still there.
-        let refused = *lock(&self.claude.status) == Some(AgentStatus::SignedOut);
         let task = tokio::spawn(async move {
-            let known = core.prepare_agent().await;
-            if known == Err(PromptError::SignedOut) || (refused && known.is_ok()) {
+            if core.claude.refused.load(Ordering::SeqCst)
+                || core.prepare_agent().await == Err(PromptError::SignedOut)
+            {
                 if let Err(error) = core.claude.backend.sign_in().await {
                     core.failed(Command::SignIn, &error);
                     return;
                 }
+                core.claude.refused.store(false, Ordering::SeqCst);
                 core.retire_agent().await;
                 let _ = core.prepare_agent().await;
             }

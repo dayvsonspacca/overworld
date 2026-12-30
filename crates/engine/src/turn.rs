@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use futures::FutureExt;
@@ -39,12 +40,20 @@ impl Slot {
         *lock(&self.last_prompt) = Some(prompt.clone());
         self.begin_turn(core);
         let (core, slot) = (core.clone(), self.clone());
+        // Takes its place now: tasks do not start in the order they are created.
+        let mut place = Box::pin(self.work.clone().lock_owned());
+        let free = (&mut place).now_or_never();
         tokio::spawn(async move {
             let connected = tokio::select! {
                 biased;
                 // Whatever has the thread, such as a push, may take long.
                 () = slot.stopped(since) => None,
-                connected = slot.work.lock() => Some(connected),
+                connected = async {
+                    match free {
+                        Some(connected) => connected,
+                        None => place.await,
+                    }
+                } => Some(connected),
             };
             if let Some(mut connected) = connected {
                 slot.run(&core, &mut connected, prompt, since).await;
@@ -183,6 +192,7 @@ pub(crate) fn text(text: &str) -> Prompt {
 async fn failure(core: &Core, error: PromptError) -> End {
     match error {
         PromptError::SignedOut => {
+            core.claude.refused.store(true, Ordering::SeqCst);
             core.retire_agent().await;
             core.set_agent_status(AgentStatus::SignedOut);
             End::Failed("Sign in to Claude to go on.".into())

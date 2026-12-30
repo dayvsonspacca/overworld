@@ -154,9 +154,14 @@ impl Backend for Installed {
     }
 
     fn sign_in(&self) -> BoxFuture<'static, Result<()>> {
-        self.0.sign(true);
-        self.0.accepted.store(true, Ordering::SeqCst);
-        async { Ok(()) }.boxed()
+        let fake = self.0.clone();
+        async move {
+            fake.reach("browser").await;
+            fake.sign(true);
+            fake.accepted.store(true, Ordering::SeqCst);
+            Ok(())
+        }
+        .boxed()
     }
 
     fn start(&self) -> BoxFuture<'static, Result<Agent>> {

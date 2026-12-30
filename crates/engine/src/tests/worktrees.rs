@@ -154,6 +154,19 @@ fn a_folder_deleted_by_hand_is_forgotten() {
 }
 
 #[test]
+fn what_is_left_of_a_deleted_folder_can_be_removed() {
+    let world = World::new();
+    let mut ide = world.ide();
+    let thread = ide.run_new("write a.txt 1");
+    let folder = ide.folder(thread);
+    std::fs::remove_dir_all(&folder).unwrap();
+    ide.send(remove(&[folder], true));
+    assert_eq!(rows(&mut ide).0, []);
+    assert_eq!(ide.worktree(thread), None);
+    assert_eq!(git(&world.main(), &["branch"]), "* main");
+}
+
+#[test]
 fn a_project_that_is_not_there_does_not_hide_the_others() {
     let world = World::new();
     let gone = world.repository("gone");

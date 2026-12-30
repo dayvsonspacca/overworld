@@ -129,6 +129,19 @@ fn on_worktree(core: &Core, slot: &Slot, step: Step) -> Handoff {
     let Some(worktree) = slot.worktree() else {
         return other("This thread has not changed anything yet.");
     };
+    if matches!(step, Step::Deliver { .. } | Step::Push) {
+        let open = Repo::open(&worktree.path)?.worktrees()?;
+        let open = open.into_iter().find(|open| open.path == worktree.path);
+        // The work would be committed there, and the branch of the thread sent without it.
+        if let Some(open) = open.filter(|open| open.branch != worktree.branch) {
+            let now = if open.branch.is_empty() { "no branch" } else { &open.branch };
+            return other(format!(
+                "The worktree is on {now}, and not on its branch {}. Ask the agent to bring the \
+                 work back to that branch.",
+                worktree.branch
+            ));
+        }
+    }
     match step {
         Step::Deliver { how, message } => {
             let repo = Repo::open(&worktree.path)?;
@@ -146,8 +159,10 @@ fn on_worktree(core: &Core, slot: &Slot, step: Step) -> Handoff {
             let last = commit_message(&worktree.path, "HEAD")?;
             let text = note::write(&slot.thread(), &messages);
             let repo = Repo::open(&worktree.path)?;
-            // The same note again would only add an empty commit.
-            if repo.status(&worktree)?.uncommitted_files > 0 || last.trim() != text.trim() {
+            // The same note again would only add an empty commit. Git tidies the spaces of a
+            // message.
+            let same = last.split_whitespace().eq(text.split_whitespace());
+            if repo.status(&worktree)?.uncommitted_files > 0 || !same {
                 commit_note(&worktree.path, &text)?;
             }
             send(&worktree)?;

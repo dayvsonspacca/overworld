@@ -266,6 +266,8 @@ impl Slot {
             thread.state = ThreadState::Working;
             thread.updated_at = now();
         });
+        // The turn before may still be waiting for an answer.
+        conversation.follow_questions(core);
     }
 
     /// Saves what the turn left open. It does not end the thread's work by itself.

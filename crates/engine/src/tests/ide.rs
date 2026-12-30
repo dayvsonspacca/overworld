@@ -202,6 +202,14 @@ impl Ide {
         self.until("the turn", |ide| ide.is_busy(thread));
     }
 
+    /// Waits for the engine to be done with the commands so far.
+    pub fn run_nothing(&mut self) {
+        self.send(Command::ListWorktrees);
+        self.expect("the worktrees", |event| {
+            matches!(event, Event::Worktrees { .. }).then_some(())
+        });
+    }
+
     /// Asks for something that starts a turn without a message.
     pub fn retry(&mut self, thread: ThreadId) {
         self.send(Command::Retry { thread });

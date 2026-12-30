@@ -181,7 +181,16 @@ impl Core {
         }
         let core = self.clone();
         let folder = path.clone();
-        blocking(move || core.repo_of(&folder)?.remove_worktree(&folder, discard)).await?;
+        let project = slot.as_ref().map(|slot| slot.project);
+        blocking(move || {
+            // Git no longer lists one whose folder was deleted by hand.
+            let repo = match project {
+                Some(project) => Repo::open(core.project(project)?.path)?,
+                None => core.repo_of(&folder)?,
+            };
+            repo.remove_worktree(&folder, discard)
+        })
+        .await?;
         if let Some(slot) = &slot {
             slot.change(self, |thread| thread.worktree = None);
         }
@@ -189,7 +198,7 @@ impl Core {
         Ok(())
     }
 
-    /// The repository a worktree belongs to, even when its folder is already gone.
+    /// The repository of a worktree that no thread has.
     fn repo_of(&self, path: &Path) -> Result<Repo> {
         for project in self.store.projects()? {
             if let Ok(repo) = Repo::open(&project.path)

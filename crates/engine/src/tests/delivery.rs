@@ -128,6 +128,20 @@ fn every_failure_is_an_answer() {
 }
 
 #[test]
+fn work_on_another_branch_is_not_left_out_in_silence() {
+    let world = World::new();
+    let mut ide = world.ide();
+    let thread = ide.run_new("write a.txt 1");
+    ide.run(thread, "run git checkout -q -b login");
+    let error = deliver(&mut ide, thread, "Login").unwrap_err();
+    assert!(error.message.contains("is on login"), "{}", error.message);
+    let branch = ide.worktree(thread).unwrap().branch;
+    ide.run(thread, &format!("run git checkout -q {branch}"));
+    deliver(&mut ide, thread, "Login").unwrap();
+    assert_eq!(read(&world.main(), "a.txt"), "1");
+}
+
+#[test]
 fn it_waits_for_the_agent() {
     let world = World::new();
     world.claude.hold("more");

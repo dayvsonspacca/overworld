@@ -41,6 +41,13 @@ fn a_login_that_ends_in_the_middle() {
     let other = ide.run_new("say Here");
     let thread = ide.new_thread("say One\nexpire\nsay Two");
     assert_eq!(failure(ide.rest(thread)), "Sign in to Claude to go on.");
+    // The user closes the page the first time.
+    world.claude.hold("browser");
+    let from = ide.log.len();
+    ide.send(Command::SignIn);
+    ide.run_nothing();
+    assert!(!ide.log[from..].contains(&Event::Agent(AgentStatus::Ready)));
+    world.claude.release("browser");
     sign_in(&mut ide);
     ide.retry(thread);
     ide.finish(thread);
