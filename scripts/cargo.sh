@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
-# Runs cargo one at a time, at low priority and under a hard memory cap. Several
-# agents share this checkout, and a build without a cap has frozen the machine:
-# past the cap the kernel stops the build, never the desktop.
+# Runs cargo one at a time on the whole machine, whatever the worktree, at low
+# priority and under a hard memory cap. A build without a cap has frozen the
+# machine: past the cap the kernel stops the build, never the desktop.
 set -euo pipefail
-root="$(cd "$(dirname "$0")/.." && pwd)"
 cap_mb="${OVERWORLD_BUILD_MB:-4096}"
 spare_mb=2048
-mkdir -p "$root/target"
 
-exec 9>"$root/target/.cargo-turn.lock"
+exec 9>"${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/overworld-cargo-$(id -u).lock"
 flock 9
 
 run=(nice -n 15 ionice -c 3 cargo "$@")
