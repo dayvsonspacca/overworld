@@ -1,0 +1,133 @@
+use anyhow::{Context, Result, ensure};
+use overworld_core::model::{ProjectId, Thread, ThreadId, ThreadState, Worktree};
+use rusqlite::{OptionalExtension, Row, named_params};
+use uuid::Uuid;
+
+use crate::{Store, now, path_text};
+
+impl Store {
+    /// The threads that belong to this machine, last updated first.
+    pub fn threads(&self) -> Result<Vec<Thread>> {
+        self.read_threads().context("Não consegui ler as threads.")
+    }
+
+    fn read_threads(&self) -> rusqlite::Result<Vec<Thread>> {
+        let connection = self.connection();
+        let mut statement = connection.prepare_cached(
+            "SELECT id, project_id, parent_id, title, state, model, worktree_path,
+                    worktree_branch, worktree_base, updated_at, usage
+             FROM threads WHERE machine_id = ?1 ORDER BY updated_at DESC, id DESC",
+        )?;
+        let rows = statement.query_map([self.machine.as_bytes()], read)?;
+        rows.collect()
+    }
+
+    /// Saves the thread. A new one belongs to this machine; an existing one
+    /// keeps its owner.
+    pub fn save_thread(&self, thread: &Thread) -> Result<()> {
+        self.write_thread(thread)
+            .with_context(|| format!("Não consegui salvar a thread {}.", thread.title))
+    }
+
+    fn write_thread(&self, thread: &Thread) -> Result<()> {
+        let worktree = thread.worktree.as_ref();
+        self.connection()
+            .prepare_cached(
+                "INSERT INTO threads (id, project_id, machine_id, parent_id, title, state, model,
+                     worktree_path, worktree_branch, worktree_base, usage, updated_at, changed_at)
+                 VALUES (:id, :project, :machine, :parent, :title, :state, :model,
+                     :path, :branch, :base, :usage, :updated_at, :now)
+                 ON CONFLICT (id) DO UPDATE SET
+                     project_id = excluded.project_id,
+                     parent_id = excluded.parent_id,
+                     title = excluded.title,
+                     state = excluded.state,
+                     model = excluded.model,
+                     worktree_path = excluded.worktree_path,
+                     worktree_branch = excluded.worktree_branch,
+                     worktree_base = excluded.worktree_base,
+                     usage = excluded.usage,
+                     updated_at = excluded.updated_at,
+                     changed_at = max(excluded.changed_at, changed_at + 1)
+                 WHERE (project_id, parent_id, title, state, model, worktree_path,
+                        worktree_branch, worktree_base, usage, updated_at)
+                     IS NOT (excluded.project_id, excluded.parent_id, excluded.title,
+                        excluded.state, excluded.model, excluded.worktree_path,
+                        excluded.worktree_branch, excluded.worktree_base, excluded.usage,
+                        excluded.updated_at)",
+            )?
+            .execute(named_params! {
+                ":id": thread.id.0.as_bytes(),
+                ":project": thread.project.0.as_bytes(),
+                ":machine": self.machine.as_bytes(),
+                ":parent": thread.parent.as_ref().map(|parent| parent.0.as_bytes()),
+                ":title": thread.title,
+                ":state": serde_json::to_string(&thread.state)?,
+                ":model": thread.model,
+                ":path": worktree.map(|worktree| path_text(&worktree.path)).transpose()?,
+                ":branch": worktree.map(|worktree| &worktree.branch),
+                ":base": worktree.map(|worktree| &worktree.base),
+                ":usage": thread.usage.as_ref().map(serde_json::to_string).transpose()?,
+                ":updated_at": thread.updated_at,
+                ":now": now(),
+            })?;
+        Ok(())
+    }
+
+    /// The agent's session for this thread, if it has one.
+    pub fn session(&self, thread: ThreadId) -> Result<Option<String>> {
+        let find = || {
+            self.connection()
+                .prepare_cached("SELECT session FROM threads WHERE id = ?1")?
+                .query_row([thread.0.as_bytes()], |row| row.get(0))
+                .optional()
+        };
+        let session = find().context("Não consegui ler a sessão da thread.")?;
+        Ok(session.flatten())
+    }
+
+    pub fn set_session(&self, thread: ThreadId, session: Option<&str>) -> Result<()> {
+        let update = || {
+            // Always writes the row, to tell an unknown thread from an unchanged one.
+            self.connection()
+                .prepare_cached(
+                    "UPDATE threads SET
+                         session = ?2,
+                         changed_at = iif(session IS ?2, changed_at, max(?3, changed_at + 1))
+                     WHERE id = ?1",
+                )?
+                .execute((thread.0.as_bytes(), session, now()))
+        };
+        let found = update().context("Não consegui salvar a sessão da thread.")?;
+        ensure!(found == 1, "A thread da sessão não existe.");
+        Ok(())
+    }
+}
+
+fn read(row: &Row) -> rusqlite::Result<Thread> {
+    let parent: Option<[u8; 16]> = row.get("parent_id")?;
+    let path: Option<String> = row.get("worktree_path")?;
+    let worktree = match path {
+        Some(path) => Some(Worktree {
+            path: path.into(),
+            branch: row.get("worktree_branch")?,
+            base: row.get("worktree_base")?,
+        }),
+        None => None,
+    };
+    let state: String = row.get("state")?;
+    let usage: Option<String> = row.get("usage")?;
+    Ok(Thread {
+        id: ThreadId(Uuid::from_bytes(row.get("id")?)),
+        project: ProjectId(Uuid::from_bytes(row.get("project_id")?)),
+        parent: parent.map(|parent| ThreadId(Uuid::from_bytes(parent))),
+        title: row.get("title")?,
+        // Both describe the moment, so losing one from a newer version is fine,
+        // even when the thread is saved again.
+        state: serde_json::from_str(&state).unwrap_or(ThreadState::Idle),
+        usage: usage.and_then(|usage| serde_json::from_str(&usage).ok()),
+        model: row.get("model")?,
+        worktree,
+        updated_at: row.get("updated_at")?,
+    })
+}
