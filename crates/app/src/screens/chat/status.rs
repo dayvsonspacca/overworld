@@ -1,7 +1,7 @@
 //! What sits right over the composer: what the agent is doing, what went wrong, what it offers.
 
 use overworld_core::engine::Command;
-use overworld_core::model::{Message, MessageBody, Thread, ThreadId, ThreadState, Timestamp, Tool, ToolState};
+use overworld_core::model::{Message, MessageBody, Thread, ThreadId, ThreadState, Timestamp, Tool};
 use rune::{Cx, El, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 
@@ -27,7 +27,8 @@ pub fn view(s: &State, t: Look, cx: &Cx<State>, thread: &Thread) -> Option<El> {
 
 fn working(s: &State, t: Look, cx: &Cx<State>, thread: ThreadId) -> El {
     let messages = s.messages.get(&thread).map_or(&[][..], Vec::as_slice);
-    let running = turns::calls(messages).filter(|c| c.state == ToolState::Running).last();
+    let running = messages.iter().rfind(|m| super::is_running(s, thread, m));
+    let running = running.and_then(|m| turns::calls(std::slice::from_ref(m)).next());
     let writing = matches!(messages.last(), Some(Message { body: MessageBody::Agent { text }, .. }) if !text.is_empty());
     let (doing, what) = match running {
         Some(call) => (turns::doing(call.kind), Some(turns::subject(call))),

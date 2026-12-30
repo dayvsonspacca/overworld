@@ -13,7 +13,7 @@ mod turns;
 use std::collections::{HashMap, HashSet};
 
 use overworld_core::engine::Event;
-use overworld_core::model::{ThreadId, ThreadState, Timestamp};
+use overworld_core::model::{Message, MessageBody, MessageId, Thread, ThreadId, ThreadState, Timestamp, ToolState};
 use rune::{Cx, El, KeyEvent, Tx, col, row, text};
 
 use crate::state::State;
@@ -35,6 +35,8 @@ pub struct Ui {
     files: HashMap<ThreadId, Vec<String>>,
     /// When the current turn of each working thread was seen starting.
     started: HashMap<ThreadId, Timestamp>,
+    /// Calls that a turn left running when it stopped. No later turn will finish them.
+    stopped: HashSet<MessageId>,
     /// The end of the conversation is out of sight.
     away: bool,
     models_open: bool,
@@ -60,6 +62,10 @@ pub fn on_event(s: &mut State, event: &Event) {
         }
         Event::ThreadChanged(thread) => {
             let was_working = s.thread(thread.id).is_some_and(|t| t.state == ThreadState::Working);
+            if in_turn(thread) && !s.thread(thread.id).is_some_and(in_turn) {
+                let left = s.messages.get(&thread.id).into_iter().flatten().filter(|m| runs(m)).map(|m| m.id);
+                s.chat.stopped.extend(left);
+            }
             if thread.state != ThreadState::Working {
                 s.chat.started.remove(&thread.id);
             } else if !was_working {
@@ -68,6 +74,20 @@ pub fn on_event(s: &mut State, event: &Event) {
         }
         _ => {}
     }
+}
+
+/// Whether the agent is in the middle of a turn, even if it waits for an answer.
+fn in_turn(thread: &Thread) -> bool {
+    matches!(thread.state, ThreadState::Working | ThreadState::WaitingForUser)
+}
+
+fn runs(message: &Message) -> bool {
+    matches!(&message.body, MessageBody::Tool(call) if call.state == ToolState::Running)
+}
+
+/// Whether the message is a call still running, and not one its turn left behind.
+fn is_running(s: &State, thread: ThreadId, message: &Message) -> bool {
+    runs(message) && !s.chat.stopped.contains(&message.id) && s.thread(thread).is_some_and(in_turn)
 }
 
 pub fn view(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
@@ -123,4 +143,33 @@ fn drop_here(t: Look) -> El {
         .border(2.0, t.c.border_focus)
         .inert()
         .child(text("Solte para anexar as imagens").font(t.ty.body_medium).color(t.c.text_base))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use overworld_core::engine::Command;
+
+    use super::*;
+    use crate::demo;
+
+    #[test]
+    fn a_call_left_by_a_stopped_turn_does_not_run_again() {
+        let mut s = demo::state();
+        let thread = demo::thread_named(&s, "Carrinho").unwrap();
+        s.open_thread(thread);
+        s.pump();
+        let call = s.messages[&thread].iter().find(|m| runs(m)).unwrap().clone();
+        assert!(is_running(&s, thread, &call));
+
+        s.send(Command::Cancel { thread });
+        s.pump();
+        assert!(!is_running(&s, thread, &call), "the turn stopped");
+
+        let mut again = s.thread(thread).unwrap().clone();
+        again.state = ThreadState::Working;
+        on_event(&mut s, &Event::ThreadChanged(again.clone()));
+        s.threads.iter_mut().find(|t| t.id == thread).unwrap().state = again.state;
+        assert!(!is_running(&s, thread, &call), "a new turn began");
+    }
 }

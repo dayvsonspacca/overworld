@@ -101,8 +101,6 @@ fn content(s: &State, t: Look, thread: ThreadId, at: Row, live: bool) -> El {
     let messages = s.messages.get(&thread).and_then(|list| list.get(at.first..at.end)).unwrap_or_default();
     let Some(first) = messages.first() else { return col() };
     let key = format!("{:?}", first.id);
-    // A call left running by a turn that stopped is not running any more.
-    let goes_on = s.thread(thread).is_some_and(|x| matches!(x.state, ThreadState::Working | ThreadState::WaitingForUser));
     let inset = |e: El| col().px(super::INSET).child(e);
     match &first.body {
         MessageBody::User { text } => said(s, t, &key, text),
@@ -110,7 +108,7 @@ fn content(s: &State, t: Look, thread: ThreadId, at: Row, live: bool) -> El {
             let copied = s.chat.copied.as_ref().map(|(id, _)| id.as_str());
             inset(prose::answer(t, &key, text, live, copied)).streaming(live)
         }
-        MessageBody::Tool(_) => inset(tools::group(s, t, messages, goes_on)).fold_glide(Spring::new(0.22, 0.0)),
+        MessageBody::Tool(_) => inset(tools::group(s, t, thread, messages)).fold_glide(Spring::new(0.22, 0.0)),
         MessageBody::Question(q) if question::waits(s, thread, q) => question::form(s, t, thread, first, q),
         MessageBody::Question(q) => inset(question::settled(t, q)),
         MessageBody::Notice { text } => inset(prose::aside(t, text)),

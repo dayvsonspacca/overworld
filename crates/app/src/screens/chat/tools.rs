@@ -1,6 +1,6 @@
 //! What the agent did between two paragraphs: one line that sums it up, and the calls behind it.
 
-use overworld_core::model::{Message, ToolCall, ToolKind, ToolState};
+use overworld_core::model::{Message, ThreadId, ToolCall, ToolKind, ToolState};
 use rune::{Cursor, El, Icon, ScrollSpec, col, icon, row, text};
 use rune_kit::ScrollBar;
 
@@ -20,21 +20,21 @@ pub fn group_key(first: &Message) -> String {
     format!("{:?}/group", first.id)
 }
 
-/// `messages` are the calls of the group. `goes_on` is false once the turn has ended.
-pub fn group(s: &State, t: Look, messages: &[Message], goes_on: bool) -> El {
+/// `messages` are the calls of the group.
+pub fn group(s: &State, t: Look, thread: ThreadId, messages: &[Message]) -> El {
     let calls = || messages.iter().zip(turns::calls(messages));
     let block = col().key("tools").w_full();
     let alone = messages.len() == 1;
     let summary = if alone { None } else { turns::summary(turns::calls(messages)) };
     let Some(summary) = summary else {
-        return block.children(calls().map(|(m, call)| self::call(s, t, &format!("{:?}", m.id), call, goes_on)));
+        return block.children(calls().map(|(m, call)| self::call(s, t, &format!("{:?}", m.id), call, super::is_running(s, thread, m))));
     };
     let key = messages.first().map(group_key).unwrap_or_default();
     let open = s.chat.open.contains(&key);
     block.child(fold(t, &key, open, &summary)).children(
         calls()
             .filter(|(_, call)| open || turns::stays_visible(call))
-            .map(|(m, call)| self::call(s, t, &format!("{:?}", m.id), call, goes_on)),
+            .map(|(m, call)| self::call(s, t, &format!("{:?}", m.id), call, super::is_running(s, thread, m))),
     )
 }
 
@@ -81,7 +81,7 @@ fn glyph(kind: ToolKind) -> &'static Icon {
     }
 }
 
-fn call(s: &State, t: Look, id: &str, call: &ToolCall, goes_on: bool) -> El {
+fn call(s: &State, t: Look, id: &str, call: &ToolCall, running: bool) -> El {
     let detail = turns::detail(call);
     let (added, removed) = if call.kind == ToolKind::Edit { turns::changed_lines(detail) } else { (0, 0) };
     // A short detail, such as "84 linhas", fits at the end of the line.
@@ -90,7 +90,6 @@ fn call(s: &State, t: Look, id: &str, call: &ToolCall, goes_on: bool) -> El {
     let opens = !detail.is_empty() && !brief && !refused;
     let open = opens && s.chat.open.contains(id);
 
-    let running = call.state == ToolState::Running && goes_on;
     let mark = match call.state {
         ToolState::Running if running => state_mark(t, &overworld_core::model::ThreadState::Working),
         ToolState::Denied => icon(&icons::SHIELD, 16.0).color(t.failed),
