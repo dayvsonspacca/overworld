@@ -46,7 +46,7 @@ impl Seen {
     /// Prints events until `done`, answering permissions on the way.
     fn until(&mut self, engine: &dyn Engine, done: impl Fn(&Self, &Event) -> bool) -> Result<()> {
         loop {
-            let event = self.events.recv_timeout(Duration::from_secs(240));
+            let event = self.events.recv_timeout(Duration::from_secs(900));
             let event = event.context("Nothing happened for too long")?;
             let at = self.start.elapsed().as_millis();
             match &event {
