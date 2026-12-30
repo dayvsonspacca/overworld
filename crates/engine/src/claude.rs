@@ -1,0 +1,174 @@
+//! The connection to Claude: one adapter for every thread, started when first needed.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use anyhow::Result;
+use futures::future::BoxFuture;
+use overworld_agent::{Adapter, Agent, PromptError, adapter, auth};
+use overworld_core::engine::{AgentStatus, Event};
+
+use crate::core::{Core, blocking, lock, words};
+
+pub(crate) type Progress = Arc<dyn Fn(u8) + Send + Sync>;
+
+/// What the engine needs from the installed Claude. Tests put a fake one here.
+pub(crate) trait Backend: Send + Sync {
+    /// Installs what is missing.
+    fn install(&self, progress: Progress) -> BoxFuture<'static, Result<()>>;
+    fn signed_in(&self) -> BoxFuture<'static, Result<bool>>;
+    fn sign_in(&self) -> BoxFuture<'static, Result<()>>;
+    fn start(&self) -> BoxFuture<'static, Result<Agent>>;
+}
+
+pub(crate) struct Claude {
+    backend: Box<dyn Backend>,
+    agent: tokio::sync::Mutex<Option<Agent>>,
+    status: Mutex<Option<AgentStatus>>,
+    signing_in: Mutex<Option<tokio::task::AbortHandle>>,
+}
+
+impl Claude {
+    pub fn new(backend: Box<dyn Backend>) -> Self {
+        Self {
+            backend,
+            agent: tokio::sync::Mutex::default(),
+            status: Mutex::default(),
+            signing_in: Mutex::default(),
+        }
+    }
+}
+
+impl Core {
+    pub fn set_agent_status(&self, status: AgentStatus) {
+        let mut last = lock(&self.claude.status);
+        if last.as_ref() != Some(&status) {
+            *last = Some(status.clone());
+            self.emit(Event::Agent(status));
+        }
+    }
+
+    /// Says again what is known about Claude, to an interface that just arrived.
+    pub fn repeat_agent_status(&self) {
+        let last = lock(&self.claude.status);
+        if let Some(status) = last.clone() {
+            self.emit(Event::Agent(status));
+        }
+    }
+
+    /// Installs Claude if needed and tells the interface whether it can be used.
+    pub async fn prepare_agent(self: &Arc<Self>) -> Result<(), PromptError> {
+        let core = Arc::downgrade(self);
+        let progress: Progress = Arc::new(move |percent| {
+            if let Some(core) = core.upgrade() {
+                core.set_agent_status(AgentStatus::Downloading { percent });
+            }
+        });
+        let ready = async {
+            self.claude.backend.install(progress).await?;
+            self.claude.backend.signed_in().await
+        };
+        match ready.await {
+            Ok(true) => {
+                self.set_agent_status(AgentStatus::Ready);
+                Ok(())
+            }
+            Ok(false) => {
+                self.set_agent_status(AgentStatus::SignedOut);
+                Err(PromptError::SignedOut)
+            }
+            Err(error) => {
+                let error = words(&error);
+                self.set_agent_status(AgentStatus::Unavailable(error.clone()));
+                Err(PromptError::Failed(error))
+            }
+        }
+    }
+
+    /// The running adapter, started again if it ended.
+    pub async fn agent(self: &Arc<Self>) -> Result<Agent, PromptError> {
+        let mut agent = self.claude.agent.lock().await;
+        if let Some(agent) = agent.as_ref().filter(|agent| agent.is_alive()) {
+            return Ok(agent.clone());
+        }
+        self.prepare_agent().await?;
+        let started = self.claude.backend.start().await;
+        let started = started.map_err(|error| {
+            let error = words(&error);
+            self.set_agent_status(AgentStatus::Unavailable(error.clone()));
+            PromptError::Failed(error)
+        })?;
+        Ok(agent.insert(started).clone())
+    }
+
+    /// A second attempt gives up the first, whose page the user may have closed.
+    pub fn sign_in(self: &Arc<Self>) {
+        let core = self.clone();
+        let task = tokio::spawn(async move {
+            let known = core.prepare_agent().await;
+            if known != Err(PromptError::SignedOut) {
+                return;
+            }
+            if let Err(error) = core.claude.backend.sign_in().await {
+                core.error(&error);
+                return;
+            }
+            // A running adapter may remember that nobody was signed in.
+            *core.claude.agent.lock().await = None;
+            let _ = core.prepare_agent().await;
+        });
+        if let Some(last) = lock(&self.claude.signing_in).replace(task.abort_handle()) {
+            last.abort();
+        }
+    }
+}
+
+/// Claude Code through the pinned adapter.
+pub(crate) struct Real {
+    data_dir: PathBuf,
+    installed: Arc<Mutex<Option<Adapter>>>,
+}
+
+impl Real {
+    pub fn new(data_dir: PathBuf) -> Self {
+        Self {
+            data_dir,
+            installed: Arc::default(),
+        }
+    }
+
+    /// One at a time, even if whoever asked gave up: the second finds it installed.
+    fn adapter(&self, progress: Progress) -> BoxFuture<'static, Result<Adapter>> {
+        let (data_dir, installed) = (self.data_dir.clone(), self.installed.clone());
+        Box::pin(blocking(move || {
+            let mut installed = lock(&installed);
+            if let Some(adapter) = installed.as_ref() {
+                return Ok(adapter.clone());
+            }
+            let adapter = adapter::ensure(&data_dir, |percent| progress(percent))?;
+            Ok(installed.insert(adapter).clone())
+        }))
+    }
+}
+
+impl Backend for Real {
+    fn install(&self, progress: Progress) -> BoxFuture<'static, Result<()>> {
+        let adapter = self.adapter(progress);
+        Box::pin(async move { adapter.await.map(drop) })
+    }
+
+    fn signed_in(&self) -> BoxFuture<'static, Result<bool>> {
+        let adapter = self.adapter(Arc::new(|_| {}));
+        Box::pin(async move { auth::signed_in(&adapter.await?).await })
+    }
+
+    fn sign_in(&self) -> BoxFuture<'static, Result<()>> {
+        let adapter = self.adapter(Arc::new(|_| {}));
+        Box::pin(async move { auth::sign_in(&adapter.await?).await })
+    }
+
+    fn start(&self) -> BoxFuture<'static, Result<Agent>> {
+        let adapter = self.adapter(Arc::new(|_| {}));
+        Box::pin(async move { Agent::start(&adapter.await?).await })
+    }
+}

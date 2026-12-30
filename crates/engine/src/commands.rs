@@ -1,0 +1,208 @@
+//! Receives the commands of the interface and gives each to who does it.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use anyhow::{Context, Result};
+use overworld_agent::gate::Gate;
+use overworld_agent::process;
+use overworld_core::engine::{Command, Engine, Event};
+use overworld_core::model::ThreadId;
+use overworld_store::Store;
+use tokio::runtime::Runtime;
+use tokio::sync::mpsc;
+
+use crate::claude::{Backend, Claude};
+use crate::core::{Core, Emit, blocking, lock};
+use crate::delivery::{Step, remote_branches};
+use crate::slot::Slot;
+use crate::transcript::title_of;
+
+struct Running {
+    core: Arc<Core>,
+    commands: mpsc::UnboundedSender<Command>,
+    runtime: Option<Runtime>,
+}
+
+pub(crate) fn start(
+    data_dir: PathBuf,
+    emit: Emit,
+    backend: Box<dyn Backend>,
+) -> Result<Arc<dyn Engine>> {
+    std::fs::create_dir_all(&data_dir)
+        .with_context(|| format!("Could not create the folder {}", data_dir.display()))?;
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        // Almost all the time is spent waiting for the agent and for git.
+        .worker_threads(2)
+        .thread_name("overworld-engine")
+        .enable_all()
+        .build()?;
+    let store = Store::open(&data_dir.join("overworld.db"))?;
+    let threads = store.threads()?;
+    let gate = {
+        let _inside = runtime.enter();
+        Gate::start()?
+    };
+    let core = Arc::new(Core::new(data_dir, store, Claude::new(backend), gate, emit)?);
+    for thread in threads {
+        core.add_slot(thread).recover(&core);
+    }
+
+    let (commands, mut received) = mpsc::unbounded_channel();
+    let worker = core.clone();
+    runtime.spawn(async move {
+        // In order, so that a stop never gets ahead of the message it stops.
+        while let Some(command) = received.recv().await {
+            if let Err(error) = worker.run(command).await {
+                worker.error(&error);
+            }
+        }
+    });
+    Ok(Arc::new(Running {
+        core,
+        commands,
+        runtime: Some(runtime),
+    }))
+}
+
+impl Engine for Running {
+    fn send(&self, command: Command) {
+        if command == Command::Quit {
+            self.core.quit();
+            process::kill_all();
+            // Saves the end of what was being written.
+            for slot in self.core.all_slots() {
+                slot.end_turn(&self.core, crate::transcript::End::Stopped);
+            }
+            return;
+        }
+        // Closed only when the engine is gone.
+        let _ = self.commands.send(command);
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.core.quit();
+        if let Some(runtime) = self.runtime.take() {
+            runtime.shutdown_background();
+        }
+    }
+}
+
+impl Core {
+    /// Returns soon: what takes long goes on by itself.
+    async fn run(self: &Arc<Self>, command: Command) -> Result<()> {
+        match command {
+            Command::Load => self.load()?,
+            Command::AddProject { path } => self.behind(move |core| core.add_project(&path)),
+            Command::NewThread { project, prompt } => {
+                self.project(project)?;
+                let slot = self.new_thread(project, title_of(&prompt), None)?;
+                slot.send(self, prompt, Vec::new());
+            }
+            Command::OpenThread { thread } => {
+                let slot = self.slot(thread)?;
+                slot.show(self);
+                let available = lock(&self.models).clone();
+                if !available.is_empty() {
+                    self.emit(Event::Models { thread, available });
+                }
+            }
+            Command::SendPrompt { thread, text, images } => {
+                self.slot(thread)?.send(self, text, images);
+            }
+            Command::Cancel { thread } => self.slot(thread)?.stop(),
+            Command::Retry { thread } => self.slot(thread)?.retry(self),
+            // Used from the next message on.
+            Command::SetModel { thread, model } => {
+                self.slot(thread)?.change(self, |thread| thread.model = Some(model));
+            }
+            Command::Answer { thread, question, answer } => {
+                let slot = self.slot(thread)?;
+                let session = lock(&slot.session).clone();
+                let session = session.context("This question is no longer open")?;
+                session.answer(question, answer.clone()).await?;
+                slot.answered(self, question, answer);
+            }
+
+            Command::ListFiles { thread } => {
+                self.on_thread(thread, |core, slot| slot.list_files(core))?;
+            }
+            Command::ReadFile { thread, path } => self.on_thread(thread, move |core, slot| {
+                slot.read_file(core, path);
+                Ok(())
+            })?,
+            Command::LoadDiff { thread } => {
+                self.on_thread(thread, |core, slot| slot.load_diff(core))?;
+            }
+            Command::CommentLine { thread, path, line, text } => {
+                let text = format!("In `{path}`, line {line}:\n\n{text}");
+                self.slot(thread)?.send(self, text, Vec::new());
+            }
+
+            Command::ListWorktrees => self.behind(Core::list_worktrees),
+            Command::RemoveWorktrees { paths, discard_changes } => {
+                let core = self.clone();
+                tokio::spawn(async move { core.remove_worktrees(paths, discard_changes).await });
+            }
+
+            Command::Deliver { thread, how, message } => {
+                self.hand_off_later(thread, Step::Deliver { how, message });
+            }
+            Command::Push { thread } => self.hand_off_later(thread, Step::Push),
+            Command::PullBranch { thread } => self.hand_off_later(thread, Step::Pull),
+            Command::PushMain { thread } => self.hand_off_later(thread, Step::PushMain),
+            Command::ListRemoteBranches { project } => {
+                self.behind(move |core| remote_branches(core, project));
+            }
+            Command::ContinueBranch { project, branch } => {
+                let core = self.clone();
+                tokio::spawn(async move {
+                    core.check(core.continue_branch(project, branch).await);
+                });
+            }
+
+            Command::SignIn => self.sign_in(),
+            Command::Quit => {}
+        }
+        Ok(())
+    }
+
+    fn load(self: &Arc<Self>) -> Result<()> {
+        self.repeat_agent_status();
+        let threads = self.all_slots().iter().map(|slot| slot.thread()).collect();
+        self.emit(Event::Threads(threads));
+        // Last, because the interface shows itself when it arrives.
+        self.emit(Event::Projects(self.store.projects()?));
+        let core = self.clone();
+        tokio::spawn(async move {
+            let _ = core.prepare_agent().await;
+        });
+        Ok(())
+    }
+
+    /// Runs what blocks without holding the next commands.
+    fn behind(self: &Arc<Self>, work: impl FnOnce(&Core) -> Result<()> + Send + 'static) {
+        let core = self.clone();
+        tokio::spawn(async move {
+            let worker = core.clone();
+            core.check(blocking(move || work(&worker)).await);
+        });
+    }
+
+    fn on_thread(
+        self: &Arc<Self>,
+        thread: ThreadId,
+        work: impl FnOnce(&Core, &Slot) -> Result<()> + Send + 'static,
+    ) -> Result<()> {
+        let slot = self.slot(thread)?;
+        self.behind(move |core| work(core, &slot));
+        Ok(())
+    }
+
+    fn hand_off_later(self: &Arc<Self>, thread: ThreadId, step: Step) {
+        let core = self.clone();
+        tokio::spawn(async move { core.hand_off(thread, step).await });
+    }
+}

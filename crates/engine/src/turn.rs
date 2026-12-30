@@ -1,0 +1,186 @@
+//! Runs a turn from the message to its end, including the move to a new worktree.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use futures::FutureExt;
+use overworld_agent::{Prompt, PromptError, StopReason};
+use overworld_core::engine::AgentStatus;
+use overworld_core::model::{MessageBody, ToolState, Worktree};
+
+use crate::connection::Connected;
+use crate::core::{Core, lock};
+use crate::slot::Slot;
+use crate::transcript::End;
+
+/// Lets the refusal reach the agent before the turn is stopped.
+const REFUSAL_ARRIVES: Duration = Duration::from_millis(150);
+
+impl Slot {
+    /// Shows the user's message and gives it to the agent, after what is already in line.
+    pub fn send(self: &Arc<Self>, core: &Arc<Core>, text: String, images: Vec<PathBuf>) {
+        let mut shown = text.clone();
+        if !images.is_empty() {
+            let names = images.iter().filter_map(|image| image.file_name());
+            let names: Vec<_> = names.map(|name| name.to_string_lossy()).collect();
+            shown = format!("{shown}\n\nAttached: {}", names.join(", "));
+        }
+        let shown = shown.trim().to_owned();
+        self.say(core, MessageBody::User { text: shown });
+        self.start_turn(core, Prompt { text, images });
+    }
+
+    /// Runs a turn whose prompt is not shown.
+    pub fn start_turn(self: &Arc<Self>, core: &Arc<Core>, prompt: Prompt) {
+        let since = self.stops();
+        self.turns.fetch_add(1, Ordering::SeqCst);
+        self.begin_turn(core);
+        let (core, slot) = (core.clone(), self.clone());
+        tokio::spawn(async move {
+            let mut connected = slot.work.lock().await;
+            let end = if slot.stops() == since {
+                *lock(&slot.last_prompt) = Some(prompt.clone());
+                slot.run(&core, &mut connected, prompt, since).await
+            } else {
+                End::Stopped
+            };
+            // With more in line, the thread is still working.
+            if slot.turns.fetch_sub(1, Ordering::SeqCst) == 1 {
+                slot.end_turn(&core, end);
+            } else {
+                slot.settle(&core, ToolState::Done);
+            }
+        });
+    }
+
+    pub fn retry(self: &Arc<Self>, core: &Arc<Core>) {
+        if self.is_busy() {
+            return;
+        }
+        let messages = core.check(core.store.messages(self.id)).unwrap_or_default();
+        let mut answered = false;
+        let mut asked = None;
+        for message in messages.into_iter().rev() {
+            match message.body {
+                MessageBody::User { text } => {
+                    asked = Some(text);
+                    break;
+                }
+                MessageBody::Notice { .. } => {}
+                _ => answered = true,
+            }
+        }
+        let prompt = if answered {
+            // The agent remembers the request and what it already did.
+            text("Your last turn was interrupted. Continue from where you stopped.")
+        } else {
+            let last = lock(&self.last_prompt).clone();
+            last.unwrap_or_else(|| text(asked.as_deref().unwrap_or("Continue.")))
+        };
+        self.start_turn(core, prompt);
+    }
+
+    async fn run(
+        self: &Arc<Self>,
+        core: &Arc<Core>,
+        connected: &mut Option<Connected>,
+        mut prompt: Prompt,
+        since: u64,
+    ) -> End {
+        *lock(&self.moving.done) = None;
+        loop {
+            // Left by a turn that ended before it was told to stop.
+            let _ = self.moving.notify.notified().now_or_never();
+            tokio::select! {
+                result = self.connect(core, connected) => {
+                    if let Err(error) = result {
+                        return failure(core, error);
+                    }
+                }
+                () = self.stopped(since) => return End::Stopped,
+            }
+            let Some(open) = connected else {
+                return End::Failed("The agent did not start.".into());
+            };
+            let result = self.follow_turn(open, prompt, since).await;
+            open.catch_up().await;
+
+            let moved = lock(&self.moving.done).clone();
+            let stopped = self.stops() != since;
+            if let Some(worktree) = &moved {
+                self.settle(core, ToolState::Denied);
+                // The next message goes to the worktree even if this one stopped here.
+                self.disconnect(connected).await;
+                *lock(&self.moving.done) = None;
+                lock(&self.moving.taken).clear();
+                if !stopped && !core.is_quitting() {
+                    prompt = text(&moved_words(worktree));
+                    continue;
+                }
+            }
+            return match result {
+                _ if stopped => End::Stopped,
+                Ok(StopReason::EndTurn) => End::Finished,
+                Ok(StopReason::Cancelled) => End::Stopped,
+                Ok(StopReason::Other(reason)) => End::Failed(reason),
+                Err(error) => failure(core, error),
+            };
+        }
+    }
+
+    /// Waits for the end of the turn, stopping it if the user asks or if the thread moves.
+    async fn follow_turn(
+        &self,
+        open: &Connected,
+        prompt: Prompt,
+        since: u64,
+    ) -> Result<StopReason, PromptError> {
+        let mut turn = std::pin::pin!(open.session.prompt(prompt));
+        tokio::select! {
+            result = &mut turn => return result,
+            () = self.stopped(since) => {}
+            () = self.moving.notify.notified() => {
+                // Unless the turn ends by itself.
+                if let Ok(result) = tokio::time::timeout(REFUSAL_ARRIVES, &mut turn).await {
+                    return result;
+                }
+            }
+        }
+        open.session.cancel().await;
+        turn.await
+    }
+}
+
+pub(crate) fn text(text: &str) -> Prompt {
+    Prompt {
+        text: text.into(),
+        images: Vec::new(),
+    }
+}
+
+fn failure(core: &Core, error: PromptError) -> End {
+    match error {
+        PromptError::SignedOut => {
+            core.set_agent_status(AgentStatus::SignedOut);
+            End::Failed("Sign in to Claude to go on.".into())
+        }
+        PromptError::Failed(reason) => End::Failed(reason),
+    }
+}
+
+fn moved_words(worktree: &Worktree) -> String {
+    format!(
+        "[Message from Overworld, the IDE. The user does not see it.]\n\
+         This conversation now runs in its own git worktree, and the project's main folder stays \
+         as it is.\n\
+         Current folder: {}\nBranch: {}\n\
+         It has the same files at the same relative paths, from the last commit of the main \
+         folder. Absolute paths you used before point to the main folder: do not write to them.\n\
+         The change you were about to make was not applied. Make it here and go on with what the \
+         user asked, without commenting on this move.",
+        worktree.path.display(),
+        worktree.branch
+    )
+}

@@ -1,10 +1,25 @@
 //! Implements [`Engine`] by composing the agent, git and store crates.
 
+mod claude;
+mod commands;
+mod connection;
+mod core;
+mod delivery;
+mod explorer;
+mod gatekeeper;
+mod note;
+mod projects;
+mod slot;
+mod transcript;
+mod turn;
+mod worktrees;
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use overworld_core::engine::{Command, Engine, Event};
+use overworld_agent::{gate, mcp};
+use overworld_core::engine::{Engine, Event};
 
 /// Starts the engine. `data_dir` holds everything the IDE writes. `on_event`
 /// is called from background threads and must return quickly.
@@ -12,8 +27,8 @@ pub fn start(
     data_dir: PathBuf,
     on_event: impl Fn(Event) + Send + Sync + 'static,
 ) -> anyhow::Result<Arc<dyn Engine>> {
-    std::fs::create_dir_all(&data_dir)?;
-    Ok(Arc::new(Unfinished { on_event }))
+    let backend = claude::Real::new(data_dir.clone());
+    commands::start(data_dir, Box::new(on_event), Box::new(backend))
 }
 
 /// The agent runs this same executable to consult the gate and to reach the
@@ -21,18 +36,13 @@ pub fn start(
 /// exit code, `main` returns it without opening a window.
 #[must_use]
 pub fn run_hook_if_requested() -> Option<ExitCode> {
-    None
-}
-
-struct Unfinished<F> {
-    on_event: F,
-}
-
-impl<F: Fn(Event) + Send + Sync> Engine for Unfinished<F> {
-    fn send(&self, command: Command) {
-        if command == Command::Load {
-            (self.on_event)(Event::Projects(Vec::new()));
-            (self.on_event)(Event::Threads(Vec::new()));
-        }
+    // Not `args`, which panics when another argument is not Unicode.
+    let mut args = std::env::args_os()
+        .skip(1)
+        .map(|arg| arg.to_string_lossy().into_owned());
+    match args.next()?.as_str() {
+        "hook" => Some(gate::run_hook(args)),
+        "mcp" => Some(mcp::run_mcp(args)),
+        _ => None,
     }
 }

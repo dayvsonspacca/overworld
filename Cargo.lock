@@ -943,7 +943,9 @@ dependencies = [
 name = "overworld-engine"
 version = "0.1.0"
 dependencies = [
+ "agent-client-protocol",
  "anyhow",
+ "futures",
  "overworld-agent",
  "overworld-core",
  "overworld-git",
@@ -951,6 +953,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "tokio-util",
  "uuid",
 ]
 

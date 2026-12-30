@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+futures.workspace = true
 overworld-agent.workspace = true
 overworld-core.workspace = true
 overworld-git.workspace = true
@@ -15,7 +16,9 @@ tokio.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+agent-client-protocol.workspace = true
 tempfile.workspace = true
+tokio-util.workspace = true
 
 [lints]
 workspace = true
