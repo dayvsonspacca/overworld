@@ -70,9 +70,8 @@ impl Engine for Running {
         if command == Command::Quit {
             self.core.quit();
             process::kill_all();
-            // Saves the end of what was being written.
             for slot in self.core.all_slots() {
-                slot.end_turn(&self.core, crate::transcript::End::Stopped);
+                slot.save_text(&self.core);
             }
             return;
         }
@@ -122,11 +121,7 @@ impl Core {
                 self.slot(thread)?.change(self, |thread| thread.model = Some(model));
             }
             Command::Answer { thread, question, answer } => {
-                let slot = self.slot(thread)?;
-                let session = lock(&slot.session).clone();
-                let session = session.context("This question is no longer open")?;
-                session.answer(question, answer.clone()).await?;
-                slot.answered(self, question, answer);
+                self.slot(thread)?.answer(self, question, answer)?;
             }
 
             Command::ListFiles { thread } => {

@@ -2,13 +2,12 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use futures::FutureExt;
 use overworld_agent::{Prompt, PromptError, StopReason};
 use overworld_core::engine::AgentStatus;
-use overworld_core::model::{MessageBody, ToolState, Worktree};
+use overworld_core::model::{MessageBody, Worktree};
 
 use crate::connection::Connected;
 use crate::core::{Core, lock};
@@ -35,22 +34,22 @@ impl Slot {
     /// Runs a turn whose prompt is not shown.
     pub fn start_turn(self: &Arc<Self>, core: &Arc<Core>, prompt: Prompt) {
         let since = self.stops();
-        self.turns.fetch_add(1, Ordering::SeqCst);
+        *lock(&self.last_prompt) = Some(prompt.clone());
         self.begin_turn(core);
         let (core, slot) = (core.clone(), self.clone());
         tokio::spawn(async move {
-            let mut connected = slot.work.lock().await;
-            let end = if slot.stops() == since {
-                *lock(&slot.last_prompt) = Some(prompt.clone());
-                slot.run(&core, &mut connected, prompt, since).await
-            } else {
-                End::Stopped
+            let connected = tokio::select! {
+                biased;
+                // Whatever has the thread, such as a push, may take long.
+                () = slot.stopped(since) => None,
+                connected = slot.work.lock() => Some(connected),
             };
-            // With more in line, the thread is still working.
-            if slot.turns.fetch_sub(1, Ordering::SeqCst) == 1 {
+            if let Some(mut connected) = connected {
+                let end = slot.run(&core, &mut connected, prompt, since).await;
+                slot.settle(&core, &end);
                 slot.end_turn(&core, end);
             } else {
-                slot.settle(&core, ToolState::Done);
+                slot.end_turn(&core, End::Stopped);
             }
         });
     }
@@ -110,7 +109,7 @@ impl Slot {
             let moved = lock(&self.moving.done).clone();
             let stopped = self.stops() != since;
             if let Some(worktree) = &moved {
-                self.settle(core, ToolState::Denied);
+                self.settle(core, &End::Moved);
                 // The next message goes to the worktree even if this one stopped here.
                 self.disconnect(connected).await;
                 *lock(&self.moving.done) = None;
@@ -139,6 +138,8 @@ impl Slot {
     ) -> Result<StopReason, PromptError> {
         let mut turn = std::pin::pin!(open.session.prompt(prompt));
         tokio::select! {
+            // The turn begins first, or a stop that is already there would not reach it.
+            biased;
             result = &mut turn => return result,
             () = self.stopped(since) => {}
             () = self.moving.notify.notified() => {

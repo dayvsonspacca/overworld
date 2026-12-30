@@ -22,7 +22,7 @@ pub(crate) struct Slot {
     pub work: tokio::sync::Mutex<Option<Connected>>,
     /// The open session, for what happens during a turn.
     pub session: Mutex<Option<Session>>,
-    /// Turns asked for and not finished.
+    /// Turns asked for and not finished. Changes with the conversation locked.
     pub turns: AtomicUsize,
     /// Goes up when the user stops the thread, which ends what was asked before.
     stops: watch::Sender<u64>,

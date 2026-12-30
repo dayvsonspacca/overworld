@@ -3,8 +3,11 @@
 //! Events leave while the conversation is locked, so they arrive in order.
 
 use std::collections::HashMap;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use anyhow::{Context, Result};
+use futures::FutureExt;
 use overworld_agent::Update;
 use overworld_core::engine::Event;
 use overworld_core::model::{
@@ -37,6 +40,8 @@ pub(crate) enum End {
     Finished,
     Stopped,
     Failed(String),
+    /// Goes on in the new worktree.
+    Moved,
 }
 
 impl Conversation {
@@ -235,8 +240,15 @@ impl Slot {
         }
     }
 
-    pub fn answered(&self, core: &Core, id: QuestionId, answer: String) {
+    pub fn answer(&self, core: &Core, id: QuestionId, answer: String) -> Result<()> {
+        const CLOSED: &str = "This question is no longer open";
+
+        let session = lock(&self.session).clone().context(CLOSED)?;
+        // Locked before the agent goes on, or it could end the turn first and close the question
+        // as unanswered. Answering never waits.
         let mut conversation = lock(&self.conversation);
+        let answered = session.answer(id, answer.clone()).now_or_never();
+        answered.context(CLOSED)??;
         if let Some(mut message) = conversation.questions.remove(&id) {
             if let MessageBody::Question(question) = &mut message.body {
                 question.answer = Some(answer);
@@ -244,25 +256,39 @@ impl Slot {
             conversation.put(core, &message);
             conversation.follow_questions(core);
         }
+        Ok(())
     }
 
     pub fn begin_turn(&self, core: &Core) {
-        self.change(core, |thread| {
+        let mut conversation = lock(&self.conversation);
+        self.turns.fetch_add(1, Ordering::SeqCst);
+        conversation.change(core, |thread| {
             thread.state = ThreadState::Working;
             thread.updated_at = now();
         });
     }
 
     /// Saves what the turn left open. It does not end the thread's work by itself.
-    pub fn settle(&self, core: &Core, call_state: ToolState) {
+    pub fn settle(&self, core: &Core, end: &End) {
+        // Killed with the IDE: the thread stays as it was, for the next start to notice.
+        if core.is_quitting() {
+            self.save_text(core);
+            return;
+        }
         let mut conversation = lock(&self.conversation);
         conversation.finish_writing(core);
-        for (_, mut message) in std::mem::take(&mut conversation.tools) {
+        for (key, mut message) in std::mem::take(&mut conversation.tools) {
             if let MessageBody::Tool(call) = &mut message.body
                 && call.state == ToolState::Running
             {
-                call.state = call_state;
+                call.state = match end {
+                    End::Finished => ToolState::Done,
+                    End::Stopped | End::Failed(_) => ToolState::Failed,
+                    End::Moved => ToolState::Denied,
+                };
                 conversation.put(core, &message);
+                // What runs in background may still say how it ended.
+                conversation.tools.insert(key, message);
             }
         }
         let open: Vec<_> = conversation.questions.keys().copied().collect();
@@ -271,30 +297,37 @@ impl Slot {
         }
     }
 
+    /// Saves the end of what was being written.
+    pub fn save_text(&self, core: &Core) {
+        lock(&self.conversation).finish_writing(core);
+    }
+
     pub fn end_turn(&self, core: &Core, end: End) {
-        // Killed with the IDE: the thread stays as it was, for the next start to notice.
+        // As in `settle`.
         if core.is_quitting() {
-            lock(&self.conversation).finish_writing(core);
             return;
         }
-        self.settle(
-            core,
-            match end {
-                End::Finished => ToolState::Done,
-                End::Stopped | End::Failed(_) => ToolState::Failed,
-            },
-        );
-        if end == End::Stopped {
-            self.notice(core, "You stopped the turn.");
+        let mut conversation = lock(&self.conversation);
+        // With more in line, the thread is still working.
+        let last = self.turns.fetch_sub(1, Ordering::SeqCst) == 1;
+        let notice = match &end {
+            End::Stopped if last => Some("You stopped the turn.".to_owned()),
+            End::Failed(reason) if !last => Some(format!("The turn failed: {reason}")),
+            _ => None,
+        };
+        if let Some(text) = notice {
+            conversation.say(core, MessageBody::Notice { text });
         }
-        self.change(core, |thread| {
-            thread.state = match end {
-                End::Finished => ThreadState::Finished,
-                End::Stopped => ThreadState::Idle,
-                End::Failed(reason) => ThreadState::Failed(reason),
-            };
-            thread.updated_at = now();
-        });
+        if last {
+            conversation.change(core, |thread| {
+                thread.state = match end {
+                    End::Finished => ThreadState::Finished,
+                    End::Stopped | End::Moved => ThreadState::Idle,
+                    End::Failed(reason) => ThreadState::Failed(reason),
+                };
+                thread.updated_at = now();
+            });
+        }
     }
 
     /// Sends the whole conversation to the interface, which counts as seen.
