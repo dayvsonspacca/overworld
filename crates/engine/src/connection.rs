@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
+use futures::FutureExt;
 use overworld_agent::gate::{Ticket, hook_settings};
 use overworld_agent::{Agent, Opened, PromptError, Session, SessionOptions, Update, mcp};
 use serde_json::json;
@@ -127,7 +128,11 @@ impl Slot {
     pub fn abandon(&self, connected: &mut Option<Connected>) {
         if let Some(open) = connected.take() {
             *lock(&self.session) = None;
-            tokio::spawn(async move { open.session.close().await });
+            let mut closing = async move { open.session.close().await }.boxed();
+            // Asked for now, before the next message resumes the same conversation.
+            if (&mut closing).now_or_never().is_none() {
+                tokio::spawn(closing);
+            }
         }
     }
 

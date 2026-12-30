@@ -47,9 +47,7 @@ impl Slot {
                 connected = slot.work.lock() => Some(connected),
             };
             if let Some(mut connected) = connected {
-                let end = slot.run(&core, &mut connected, prompt, since).await;
-                slot.settle(&core, &end);
-                slot.end_turn(&core, end);
+                slot.run(&core, &mut connected, prompt, since).await;
             } else {
                 slot.end_turn(&core, End::Stopped);
             }
@@ -89,21 +87,33 @@ impl Slot {
         connected: &mut Option<Connected>,
         mut prompt: Prompt,
         since: u64,
-    ) -> End {
+    ) {
+        let finish = |end: End| {
+            self.settle(core, &end);
+            self.end_turn(core, end);
+        };
         *lock(&self.moving.done) = None;
         loop {
             // Left by a turn that ended before it was told to stop.
             let _ = self.moving.notify.notified().now_or_never();
-            tokio::select! {
-                result = self.connect(core, connected) => {
-                    if let Err(error) = result {
-                        return failure(core, error).await;
+            {
+                let mut connecting = std::pin::pin!(self.connect(core, connected));
+                let result = tokio::select! {
+                    result = &mut connecting => result,
+                    () = self.stopped(since) => {
+                        finish(End::Stopped);
+                        // Ended only for the user. A session that nobody waits for closes when it
+                        // opens, and would take with it the one that the next message resumes.
+                        let _ = connecting.await;
+                        return;
                     }
+                };
+                if let Err(error) = result {
+                    return finish(failure(core, error).await);
                 }
-                () = self.stopped(since) => return End::Stopped,
             }
             let Some(open) = connected else {
-                return End::Failed("The agent did not start.".into());
+                return finish(End::Failed("The agent did not start.".into()));
             };
             let folder = open.folder.clone();
             let result = self.follow_turn(open, prompt, since).await;
@@ -125,13 +135,14 @@ impl Slot {
                     continue;
                 }
             }
-            return match result {
+            let end = match result {
                 _ if stopped => End::Stopped,
                 Ok(Some(StopReason::EndTurn)) => End::Finished,
                 Ok(Some(StopReason::Cancelled) | None) => End::Stopped,
                 Ok(Some(StopReason::Other(reason))) => End::Failed(reason),
                 Err(error) => failure(core, error).await,
             };
+            return finish(end);
         }
     }
 
