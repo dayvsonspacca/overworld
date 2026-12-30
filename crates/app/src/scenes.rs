@@ -5,6 +5,7 @@ use overworld_core::model::{ThreadState, Tool};
 
 use crate::demo;
 use crate::screens::chat::samples;
+use crate::screens::review::samples as review;
 use crate::screens::{new_thread, shell};
 use crate::state::State;
 
@@ -57,6 +58,23 @@ pub const ALL: &[Scene] = &[
     ("explorer", |s| tool(s, Tool::Explorer)),
     ("worktree", |s| tool(s, Tool::Worktree)),
     ("review", |s| tool(s, Tool::Review)),
+    ("review-split", |s| review(s, review::split)),
+    ("review-comment", |s| review(s, review::comment)),
+    ("review-many", |s| review(s, review::many)),
+    ("review-files", |s| review(s, review::file_list)),
+    ("review-deliver", |s| review(s, review::form)),
+    ("review-running", |s| review(s, review::running)),
+    ("review-pr", |s| review(s, review::request)),
+    ("review-merged", |s| review(s, review::merged)),
+    ("review-conflict", |s| review(s, review::conflict)),
+    ("review-diverged", |s| review(s, review::diverged)),
+    ("review-loading", |s| review(s, review::loading)),
+    ("review-failed", |s| review(s, review::failed)),
+    ("review-unchanged", |s| review(s, review::unchanged)),
+    ("review-no-worktree", |s| {
+        open(s, "Como o Rune");
+        shell::show_tool(s, Tool::Review);
+    }),
 ];
 
 fn first_use(s: &mut State, claude: AgentStatus) {
@@ -95,4 +113,9 @@ fn tool(s: &mut State, tool: Tool) {
     open(s, "Tela de login");
     shell::show_tool(s, tool);
     s.pump();
+}
+
+fn review(s: &mut State, then: fn(&mut State)) {
+    tool(s, Tool::Review);
+    then(s);
 }
