@@ -1,0 +1,240 @@
+//! How the demo answers each command.
+
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread;
+use std::time::Duration;
+
+use overworld_core::engine::{AgentStatus, Command, Engine, Event};
+use overworld_core::model::{
+    Delivery, Message, MessageBody, MessageId, Project, ProjectId, Thread, ThreadId, ThreadState,
+};
+
+use super::data::{Data, MODELS};
+use super::{chat, files, now};
+
+type Emit = Arc<dyn Fn(Event) + Send + Sync>;
+
+#[derive(Clone)]
+pub struct Demo {
+    data: Arc<Mutex<Data>>,
+    emit: Emit,
+    /// Answers take time, on another thread. Off, every answer is immediate.
+    live: bool,
+}
+
+impl Demo {
+    pub fn new(data: Data, live: bool, emit: impl Fn(Event) + Send + Sync + 'static) -> Self {
+        Self { data: Arc::new(Mutex::new(data)), emit: Arc::new(emit), live }
+    }
+
+    fn data(&self) -> MutexGuard<'_, Data> {
+        self.data.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn wait(&self, ms: u64) {
+        if self.live {
+            thread::sleep(Duration::from_millis(ms));
+        }
+    }
+
+    /// Runs `work` away from the caller when live.
+    fn later(&self, work: impl FnOnce(&Demo) + Send + 'static) {
+        if self.live {
+            let demo = self.clone();
+            thread::spawn(move || work(&demo));
+        } else {
+            work(self);
+        }
+    }
+
+    fn change(&self, id: ThreadId, f: impl FnOnce(&mut Thread)) {
+        let changed = self.data().threads.iter_mut().find(|t| t.id == id).map(|t| {
+            f(t);
+            t.clone()
+        });
+        if let Some(thread) = changed {
+            (self.emit)(Event::ThreadChanged(thread));
+        }
+    }
+
+    fn is_working(&self, id: ThreadId) -> bool {
+        self.data().threads.iter().any(|t| t.id == id && t.state == ThreadState::Working)
+    }
+
+    fn put(&self, thread: ThreadId, body: MessageBody) -> MessageId {
+        let message = Message { id: MessageId::new(), at: now(), body };
+        let id = message.id;
+        self.data().messages.entry(thread).or_default().push(message.clone());
+        (self.emit)(Event::MessageChanged { thread, message });
+        id
+    }
+
+    fn turn(&self, thread: ThreadId) {
+        self.change(thread, |t| {
+            t.state = ThreadState::Working;
+            t.updated_at = now();
+        });
+        self.later(move |demo| {
+            for call in chat::reply_tools() {
+                demo.wait(500);
+                demo.put(thread, MessageBody::Tool(call));
+            }
+            let message = demo.put(thread, MessageBody::Agent { text: String::new() });
+            for piece in chat::REPLY.split_inclusive(' ') {
+                if !demo.is_working(thread) {
+                    return;
+                }
+                demo.wait(28);
+                (demo.emit)(Event::MessageDelta { thread, message, text: piece.into() });
+            }
+            demo.change(thread, |t| {
+                t.state = ThreadState::Finished;
+                t.updated_at = now();
+            });
+        });
+    }
+
+    fn new_thread(&self, project: ProjectId, title: &str) -> ThreadId {
+        let thread = Thread {
+            id: ThreadId::new(),
+            project,
+            parent: None,
+            title: title.lines().next().unwrap_or_default().chars().take(60).collect(),
+            state: ThreadState::Working,
+            model: Some(MODELS[0].into()),
+            worktree: None,
+            updated_at: now(),
+            usage: None,
+        };
+        let id = thread.id;
+        self.data().threads.push(thread.clone());
+        (self.emit)(Event::ThreadChanged(thread));
+        id
+    }
+
+    fn sign_in(&self) {
+        self.later(|demo| {
+            for percent in (0..=100).step_by(4) {
+                (demo.emit)(Event::Agent(AgentStatus::Downloading { percent }));
+                demo.wait(60);
+            }
+            (demo.emit)(Event::Agent(AgentStatus::Ready));
+        });
+    }
+
+    fn load(&self) {
+        let (projects, threads, agent) = {
+            let d = self.data();
+            (d.projects.clone(), d.threads.clone(), d.agent.clone())
+        };
+        (self.emit)(Event::Agent(agent));
+        (self.emit)(Event::Threads(threads));
+        (self.emit)(Event::Projects(projects));
+    }
+}
+
+impl Engine for Demo {
+    fn send(&self, command: Command) {
+        let emit = &self.emit;
+        match command {
+            Command::Load => self.load(),
+            Command::AddProject { path } => {
+                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let projects = {
+                    let mut d = self.data();
+                    d.projects.push(Project { id: ProjectId::new(), name, path, remote: None });
+                    d.projects.clone()
+                };
+                emit(Event::Projects(projects));
+            }
+            Command::NewThread { project, prompt } => {
+                let id = self.new_thread(project, &prompt);
+                self.put(id, MessageBody::User { text: prompt });
+                self.turn(id);
+            }
+            Command::OpenThread { thread } => {
+                let messages = self.data().messages.get(&thread).cloned().unwrap_or_default();
+                emit(Event::Messages { thread, messages });
+                emit(Event::Models { thread, available: MODELS.map(String::from).to_vec() });
+                let unseen = self.data().threads.iter().any(|t| t.id == thread && t.state == ThreadState::Finished);
+                if unseen {
+                    self.change(thread, |t| t.state = ThreadState::Idle);
+                }
+            }
+            Command::SendPrompt { thread, text, images: _ } => {
+                self.put(thread, MessageBody::User { text });
+                self.turn(thread);
+            }
+            Command::Cancel { thread } => {
+                self.change(thread, |t| t.state = ThreadState::Idle);
+                self.put(thread, MessageBody::Notice { text: "Você interrompeu o turno.".into() });
+            }
+            Command::Retry { thread } => self.turn(thread),
+            Command::SetModel { thread, model } => self.change(thread, |t| t.model = Some(model)),
+            Command::Answer { thread, question, answer } => {
+                let answered = self.data().messages.get_mut(&thread).and_then(|list| {
+                    list.iter_mut().find_map(|m| match &mut m.body {
+                        MessageBody::Question(q) if q.id == question => {
+                            q.answer = Some(answer.clone());
+                            Some(m.clone())
+                        }
+                        _ => None,
+                    })
+                });
+                if let Some(message) = answered {
+                    emit(Event::MessageChanged { thread, message });
+                    self.turn(thread);
+                }
+            }
+            Command::ListFiles { thread } => emit(Event::Files { thread, entries: files::entries() }),
+            Command::ReadFile { thread, path } => {
+                let content = files::content(&path);
+                emit(Event::FileContent { thread, path, content });
+            }
+            Command::ListWorktrees => {
+                let rows = self.data().worktrees.clone();
+                emit(Event::Worktrees(rows));
+            }
+            Command::RemoveWorktrees { paths, discard_changes: _ } => {
+                let rows = {
+                    let mut d = self.data();
+                    d.worktrees.retain(|w| !paths.contains(&w.worktree.path));
+                    d.worktrees.clone()
+                };
+                emit(Event::Worktrees(rows));
+            }
+            Command::LoadDiff { thread } => {
+                let has_worktree = self.data().threads.iter().any(|t| t.id == thread && t.worktree.is_some());
+                let files = if has_worktree { files::diffs() } else { Vec::new() };
+                emit(Event::Diff { thread, files });
+            }
+            Command::CommentLine { thread, path, line, text } => {
+                self.put(thread, MessageBody::User { text: format!("Em `{path}`, linha {line}:\n\n{text}") });
+                self.turn(thread);
+            }
+            Command::Deliver { thread, how, message: _ } => {
+                let done = match how {
+                    Delivery::PullRequest => "https://github.com/dayvson/loja-web/pull/42",
+                    Delivery::Merge => "Tudo em um commit na main: 9c41e7a",
+                };
+                emit(Event::Delivered { thread, result: Ok(done.into()) });
+            }
+            Command::Push { thread } => emit(Event::Pushed { thread, result: Ok("overworld/tela-de-login".into()) }),
+            Command::PullBranch { thread } => {
+                emit(Event::Pushed { thread, result: Ok("overworld/tela-de-login".into()) });
+            }
+            Command::PushMain { thread } => emit(Event::Pushed { thread, result: Ok("main".into()) }),
+            Command::ListRemoteBranches { project } => {
+                let branches = ["overworld/tela-de-login", "overworld/vite", "feature/cupom", "main"];
+                emit(Event::RemoteBranches { project, branches: branches.map(String::from).to_vec() });
+            }
+            Command::ContinueBranch { project, branch } => {
+                let id = self.new_thread(project, &branch);
+                self.put(id, MessageBody::Notice { text: format!("Continuando de `{branch}`.") });
+                self.turn(id);
+            }
+            Command::SignIn => self.sign_in(),
+            Command::Quit => {}
+        }
+    }
+}
