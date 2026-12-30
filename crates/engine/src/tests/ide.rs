@@ -128,6 +128,10 @@ impl Ide {
             Event::Threads(threads) => {
                 self.loaded = true;
                 self.threads = threads.into_iter().map(|thread| (thread.id, thread)).collect();
+                // What is not listed is no longer followed.
+                let listed = &self.threads;
+                self.messages.retain(|thread, _| listed.contains_key(thread));
+                self.complete.retain(|thread| listed.contains_key(thread));
             }
             Event::ThreadChanged(thread) => {
                 if self.loaded && !self.threads.contains_key(&thread.id) {

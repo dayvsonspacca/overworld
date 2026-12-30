@@ -26,9 +26,11 @@ pub(crate) struct Core {
     /// This program, which the agent starts as its hook.
     pub exe: PathBuf,
     pub slots: Mutex<HashMap<ThreadId, Arc<Slot>>>,
-    /// Held from reading the projects to telling the interface, so that two additions neither
+    /// Held from reading the projects to telling the interface, so that two changes neither
     /// repeat a project nor arrive out of order.
     pub projects: Mutex<()>,
+    /// See [`InUse`](crate::projects::InUse). A project comes once for each use.
+    pub in_use: Mutex<Vec<ProjectId>>,
     pub preferences: Mutex<Preferences>,
     emit: Emit,
     /// The agents are being killed: how their turns end says nothing.
@@ -46,6 +48,7 @@ impl Core {
             gate,
             slots: Mutex::default(),
             projects: Mutex::default(),
+            in_use: Mutex::default(),
             emit,
             quitting: AtomicBool::new(false),
         })
@@ -88,10 +91,12 @@ impl Core {
     pub fn slot(&self, thread: ThreadId) -> Result<Arc<Slot>> {
         lock(&self.slots)
             .get(&thread)
+            .filter(|slot| !slot.is_hidden())
             .cloned()
             .context("This thread no longer exists")
     }
 
+    /// Also those of removed projects.
     pub fn all_slots(&self) -> Vec<Arc<Slot>> {
         lock(&self.slots).values().cloned().collect()
     }
@@ -101,6 +106,15 @@ impl Core {
         let slot = Arc::new(Slot::new(thread));
         lock(&self.slots).insert(id, slot.clone());
         slot
+    }
+
+    /// Sends the list of threads.
+    pub fn tell_threads(&self) {
+        // Nothing changes until the list is sent, or it would undo a newer change.
+        let slots = lock(&self.slots);
+        let threads: Vec<_> = slots.values().map(|slot| lock(&slot.conversation)).collect();
+        let shown = threads.iter().filter(|conversation| !conversation.hidden);
+        self.emit(Event::Threads(shown.map(|shown| shown.thread.clone()).collect()));
     }
 
     pub fn project(&self, id: ProjectId) -> Result<Project> {

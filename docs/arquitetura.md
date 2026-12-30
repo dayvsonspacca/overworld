@@ -76,6 +76,7 @@ Um `Command` vira trabalho em segundo plano, e a resposta volta como `Event`.
 ### Regras que valem para tudo
 
 - Só um trabalho por thread de cada vez: um turno ou uma entrega. Mensagens novas esperam na fila.
+- Remover um projeto só o tira das listas, com suas threads. Nada é apagado, e o que ainda chegar das threads é salvo sem avisar a interface.
 - Ficam abertas no máximo 6 sessões. A parada há mais tempo é fechada, e retomada quando for usada.
 - Falha de entrega, envio, diff ou lista de worktrees vem no próprio evento. O resto vem em `Error`, com o comando que falhou.
 - `Quit` bloqueia até os processos terminarem. Uma thread que estava trabalhando volta como falha, com "Try again".

@@ -8,7 +8,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use anyhow::Result;
 use overworld_agent::{Prompt, Session};
 use overworld_core::model::{ProjectId, Thread, ThreadId, Worktree};
-use tokio::sync::{Notify, watch};
+use futures::FutureExt;
+use tokio::sync::{Notify, OwnedMutexGuard, watch};
 
 use crate::connection::Connected;
 use crate::core::{Core, lock};
@@ -65,6 +66,28 @@ impl Slot {
 
     pub fn worktree(&self) -> Option<Worktree> {
         lock(&self.conversation).thread.worktree.clone()
+    }
+
+    /// Of a project that was removed.
+    pub fn is_hidden(&self) -> bool {
+        lock(&self.conversation).hidden
+    }
+
+    pub fn hide(&self, hidden: bool) {
+        lock(&self.conversation).hidden = hidden;
+    }
+
+    /// Waits for whoever has the thread. The place in line is taken now, and not when the task that
+    /// waits starts: tasks do not start in the order they are created.
+    pub fn take_place(&self) -> impl Future<Output = OwnedMutexGuard<Option<Connected>>> + use<> {
+        let mut place = Box::pin(self.work.clone().lock_owned());
+        let free = (&mut place).now_or_never();
+        async move {
+            match free {
+                Some(connected) => connected,
+                None => place.await,
+            }
+        }
     }
 
     pub fn is_busy(&self) -> bool {

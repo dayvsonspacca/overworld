@@ -102,7 +102,7 @@ impl Core {
             Command::AddProject { path } => {
                 self.behind(cause, move |core| core.add_project(&path));
             },
-            Command::RemoveProject { .. } => anyhow::bail!("This is not available yet."),
+            Command::RemoveProject { project } => self.remove_project(project)?,
             Command::NewThread { project, prompt } => {
                 self.project(project)?;
                 let slot = self.new_thread(project, title_of(&prompt), None)?;
@@ -151,8 +151,12 @@ impl Core {
 
             Command::ListWorktrees => self.behind(cause, Core::list_worktrees),
             Command::RemoveWorktrees { paths, discard_changes } => {
+                let slots = paths.iter().filter_map(|path| self.slot_in(path));
+                let using: Vec<_> = slots.map(|slot| self.using(slot.project)).collect();
                 let core = self.clone();
-                tokio::spawn(async move { core.remove_worktrees(paths, discard_changes).await });
+                tokio::spawn(async move {
+                    core.remove_worktrees(paths, discard_changes, using).await;
+                });
             }
 
             Command::Deliver { thread, how, message } => {
@@ -165,9 +169,12 @@ impl Core {
                 self.behind(cause, move |core| remote_branches(core, project));
             }
             Command::ContinueBranch { project, branch } => {
+                let using = self.using(project);
                 let core = self.clone();
                 tokio::spawn(async move {
-                    if let Err(error) = core.continue_branch(project, branch).await {
+                    let result = core.continue_branch(project, branch).await;
+                    drop(using);
+                    if let Err(error) = result {
                         core.failed(cause, &error);
                     }
                 });
@@ -191,13 +198,7 @@ impl Core {
     fn load(self: &Arc<Self>) -> Result<()> {
         self.repeat_agent_status();
         self.tell_settings();
-        {
-            // Nothing changes until the list is sent, or it would undo a newer change.
-            let slots = lock(&self.slots);
-            let threads: Vec<_> = slots.values().map(|slot| lock(&slot.conversation)).collect();
-            let threads = threads.iter().map(|conversation| conversation.thread.clone());
-            self.emit(Event::Threads(threads.collect()));
-        }
+        self.tell_threads();
         {
             let _turn = lock(&self.projects);
             // Last, because the interface shows itself when it arrives.
@@ -237,7 +238,8 @@ impl Core {
     }
 
     fn hand_off_later(self: &Arc<Self>, thread: ThreadId, step: Step) {
+        let using = self.slot(thread).map(|slot| self.using(slot.project));
         let core = self.clone();
-        tokio::spawn(async move { core.hand_off(thread, step).await });
+        tokio::spawn(async move { core.hand_off(thread, step, using.ok()).await });
     }
 }

@@ -8,7 +8,8 @@ use overworld_core::engine::{Command, Event, UnreadableProject};
 use overworld_core::model::{CleanupReason, Project, Timestamp, Worktree, WorktreeInfo};
 use overworld_git::{Repo, dir_size};
 
-use crate::core::{Core, blocking, now, words};
+use crate::core::{Core, blocking, lock, now, words};
+use crate::projects::InUse;
 use crate::slot::Slot;
 
 const ABANDONED_AFTER_DAYS: i64 = 14;
@@ -103,6 +104,11 @@ impl Core {
                 }),
             }
         }
+        // Measuring takes long, and a project may have been removed meanwhile.
+        let _turn = lock(&self.projects);
+        let listed: Vec<_> = self.store.projects()?.iter().map(|project| project.id).collect();
+        worktrees.retain(|row| listed.contains(&row.project));
+        unreadable.retain(|row| listed.contains(&row.project));
         self.emit(Event::Worktrees { worktrees, unreadable });
         Ok(())
     }
@@ -140,19 +146,26 @@ impl Core {
         Ok(rows)
     }
 
-    fn slot_in(&self, path: &Path) -> Option<Arc<Slot>> {
+    pub fn slot_in(&self, path: &Path) -> Option<Arc<Slot>> {
         let slots = self.all_slots();
-        let mut slots = slots.into_iter();
+        let mut slots = slots.into_iter().filter(|slot| !slot.is_hidden());
         slots.find(|slot| slot.worktree().is_some_and(|worktree| worktree.path == path))
     }
 
-    pub async fn remove_worktrees(self: &Arc<Self>, paths: Vec<PathBuf>, discard: bool) {
+    /// `using` is what keeps the projects here until the end.
+    pub async fn remove_worktrees(
+        self: &Arc<Self>,
+        paths: Vec<PathBuf>,
+        discard: bool,
+        using: Vec<InUse>,
+    ) {
         let mut failures = Vec::new();
         for path in paths.clone() {
             if let Err(error) = self.remove_worktree(path, discard).await {
                 failures.push(words(&error));
             }
         }
+        drop(using);
         if !failures.is_empty() {
             self.emit(Event::Error {
                 command: Some(Command::RemoveWorktrees {

@@ -39,6 +39,7 @@ pub struct Fake {
     left: Mutex<HashMap<String, Vec<Step>>>,
     /// Points where the agent waits until the test lets it go on.
     held: watch::Sender<HashSet<String>>,
+    reached: Mutex<Vec<String>>,
     /// What the agent says about the login, which may no longer be accepted.
     signed_in: AtomicBool,
     accepted: AtomicBool,
@@ -55,6 +56,7 @@ impl Fake {
             did: Mutex::default(),
             left: Mutex::default(),
             held: watch::Sender::default(),
+            reached: Mutex::default(),
             signed_in: AtomicBool::new(true),
             accepted: AtomicBool::new(true),
             kill: Mutex::default(),
@@ -80,7 +82,13 @@ impl Fake {
         });
     }
 
+    /// How often the agent got to `point`, even if it still waits there.
+    pub fn times_at(&self, point: &str) -> usize {
+        lock(&self.reached).iter().filter(|reached| *reached == point).count()
+    }
+
     async fn reach(&self, point: &str) {
+        lock(&self.reached).push(point.into());
         let mut held = self.held.subscribe();
         // The sender is in `self`, so this only ends by the condition.
         let _ = held.wait_for(|held| !held.contains(point)).await;

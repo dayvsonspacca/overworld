@@ -12,7 +12,8 @@ use overworld_git::{
     commit_message, commit_note, diff, open_pull_request, pull, push,
 };
 
-use crate::core::{Core, blocking, now, words};
+use crate::core::{Core, blocking, lock, now, words};
+use crate::projects::InUse;
 use crate::slot::Slot;
 use crate::{note, turn, worktrees};
 
@@ -39,9 +40,11 @@ pub(crate) enum Step {
 }
 
 impl Core {
-    pub async fn hand_off(self: &Arc<Self>, thread: ThreadId, step: Step) {
+    /// `using` is what keeps the project here until the end.
+    pub async fn hand_off(self: &Arc<Self>, thread: ThreadId, step: Step, using: Option<InUse>) {
         let delivers = matches!(step, Step::Deliver { .. });
         let result = self.run_step(thread, step).await;
+        drop(using);
         let result = result.map_err(|Problem(kind, message)| HandoffError { kind, message });
         self.emit(if delivers {
             Event::Delivered { thread, result }
@@ -114,6 +117,8 @@ impl Core {
             updated_at: now(),
             usage: None,
         };
+        // Until it is known here, a thread of the store looks like one of a removed project.
+        let _turn = lock(&self.projects);
         self.store.save_thread(&thread)?;
         let slot = self.add_slot(thread.clone());
         self.emit(Event::ThreadChanged(thread));

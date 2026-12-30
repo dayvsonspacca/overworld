@@ -27,7 +27,8 @@ pub(crate) fn handler(core: &Arc<Core>, slot: &Arc<Slot>, folder: PathBuf) -> Ha
 
 async fn answer(core: Weak<Core>, slot: Weak<Slot>, folder: PathBuf, request: Request) -> Reply {
     let both = core.upgrade().zip(slot.upgrade());
-    let Some((core, slot)) = both.filter(|(core, _)| !core.is_quitting()) else {
+    let both = both.filter(|(core, slot)| !core.is_quitting() && !slot.is_hidden());
+    let Some((core, slot)) = both else {
         return match request {
             Request::Tool(_) => Reply::Decision(Decision::Deny(GONE.into())),
             Request::OpenFiles(_) => Reply::Text(GONE.into()),

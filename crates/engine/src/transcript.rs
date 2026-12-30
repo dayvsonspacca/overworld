@@ -23,6 +23,8 @@ const TITLE_LENGTH: usize = 60;
 
 pub(crate) struct Conversation {
     pub thread: Thread,
+    /// The project was removed: all is still saved, but the interface hears nothing.
+    pub hidden: bool,
     writing: Option<Writing>,
     /// Calls that may still change, by their key.
     tools: HashMap<String, Message>,
@@ -48,15 +50,22 @@ impl Conversation {
     pub fn new(thread: Thread) -> Self {
         Self {
             thread,
+            hidden: false,
             writing: None,
             tools: HashMap::new(),
             questions: HashMap::new(),
         }
     }
 
+    fn emit(&self, core: &Core, event: Event) {
+        if !self.hidden {
+            core.emit(event);
+        }
+    }
+
     fn put(&mut self, core: &Core, message: &Message) {
         core.check(core.store.save_message(self.thread.id, message));
-        core.emit(Event::MessageChanged {
+        self.emit(core, Event::MessageChanged {
             thread: self.thread.id,
             message: message.clone(),
         });
@@ -99,9 +108,10 @@ impl Conversation {
             writing.saved = Instant::now();
             core.check(core.store.save_message(self.thread.id, &writing.message));
         }
-        core.emit(Event::MessageDelta {
+        let message = writing.message.id;
+        self.emit(core, Event::MessageDelta {
             thread: self.thread.id,
-            message: writing.message.id,
+            message,
             text: text.into(),
         });
     }
@@ -132,7 +142,7 @@ impl Conversation {
         change(&mut self.thread);
         if self.thread != before && !core.is_quitting() {
             core.check(core.store.save_thread(&self.thread));
-            core.emit(Event::ThreadChanged(self.thread.clone()));
+            self.emit(core, Event::ThreadChanged(self.thread.clone()));
         }
     }
 
@@ -211,7 +221,7 @@ impl Slot {
             }
             Update::Models { current, available } => {
                 core.set_models(&available);
-                core.emit(Event::Models {
+                conversation.emit(core, Event::Models {
                     thread: self.id,
                     available,
                 });

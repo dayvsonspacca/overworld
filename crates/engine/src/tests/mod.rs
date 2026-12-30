@@ -13,6 +13,7 @@ mod moving;
 mod projects;
 mod questions;
 mod remote;
+mod removal;
 mod restart;
 mod sessions;
 mod settings;

@@ -40,20 +40,13 @@ impl Slot {
         *lock(&self.last_prompt) = Some(prompt.clone());
         self.begin_turn(core);
         let (core, slot) = (core.clone(), self.clone());
-        // Takes its place now: tasks do not start in the order they are created.
-        let mut place = Box::pin(self.work.clone().lock_owned());
-        let free = (&mut place).now_or_never();
+        let place = self.take_place();
         tokio::spawn(async move {
             let connected = tokio::select! {
                 biased;
                 // Whatever has the thread, such as a push, may take long.
                 () = slot.stopped(since) => None,
-                connected = async {
-                    match free {
-                        Some(connected) => connected,
-                        None => place.await,
-                    }
-                } => Some(connected),
+                connected = place => Some(connected),
             };
             if let Some(mut connected) = connected {
                 slot.run(&core, &mut connected, prompt, since).await;
