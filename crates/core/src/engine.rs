@@ -34,12 +34,18 @@ pub enum Command {
     CommentLine { thread: ThreadId, path: String, line: u32, text: String },
     Deliver { thread: ThreadId, how: Delivery, message: String },
     Push { thread: ThreadId },
+    /// Merges the remote copy of the thread's branch into its worktree, after a
+    /// push was refused because both machines changed it. Answers with `Pushed`.
+    PullBranch { thread: ThreadId },
+    /// Sends the local `main` after a direct merge. Answers with `Pushed`.
+    PushMain { thread: ThreadId },
     ListRemoteBranches { project: ProjectId },
     ContinueBranch { project: ProjectId, branch: String },
 
     /// Official Anthropic sign-in.
     SignIn,
-    /// Stops every process the IDE started.
+    /// Stops every process the IDE started. The exception to "never block": it
+    /// returns once they are gone, so the app can exit right after.
     Quit,
 }
 

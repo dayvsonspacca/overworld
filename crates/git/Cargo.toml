@@ -8,5 +8,8 @@ publish.workspace = true
 anyhow.workspace = true
 overworld-core.workspace = true
 
+[dev-dependencies]
+tempfile.workspace = true
+
 [lints]
 workspace = true
