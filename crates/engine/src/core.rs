@@ -25,6 +25,9 @@ pub(crate) struct Core {
     /// This program, which the agent starts as its hook.
     pub exe: PathBuf,
     pub slots: Mutex<HashMap<ThreadId, Arc<Slot>>>,
+    /// Held from reading the projects to telling the interface, so that two additions neither
+    /// repeat a project nor arrive out of order.
+    pub projects: Mutex<()>,
     /// The models offered the last time, to show before a session opens.
     pub models: Mutex<Vec<String>>,
     emit: Emit,
@@ -45,6 +48,7 @@ impl Core {
             claude,
             gate,
             slots: Mutex::default(),
+            projects: Mutex::default(),
             models: Mutex::new(models),
             emit,
             quitting: AtomicBool::new(false),

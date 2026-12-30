@@ -186,10 +186,18 @@ impl Core {
 
     fn load(self: &Arc<Self>) -> Result<()> {
         self.repeat_agent_status();
-        let threads = self.all_slots().iter().map(|slot| slot.thread()).collect();
-        self.emit(Event::Threads(threads));
-        // Last, because the interface shows itself when it arrives.
-        self.emit(Event::Projects(self.store.projects()?));
+        {
+            // Nothing changes until the list is sent, or it would undo a newer change.
+            let slots = lock(&self.slots);
+            let threads: Vec<_> = slots.values().map(|slot| lock(&slot.conversation)).collect();
+            let threads = threads.iter().map(|conversation| conversation.thread.clone());
+            self.emit(Event::Threads(threads.collect()));
+        }
+        {
+            let _turn = lock(&self.projects);
+            // Last, because the interface shows itself when it arrives.
+            self.emit(Event::Projects(self.store.projects()?));
+        }
         let core = self.clone();
         tokio::spawn(async move {
             let _ = core.prepare_agent().await;

@@ -7,12 +7,13 @@ use overworld_core::engine::Event;
 use overworld_core::model::{Project, ProjectId};
 use overworld_git::{Repo, normalize_remote};
 
-use crate::core::Core;
+use crate::core::{Core, lock};
 
 impl Core {
     pub fn add_project(&self, path: &Path) -> Result<()> {
         let repo = Repo::open(path)?;
         let root = repo.root().to_owned();
+        let _turn = lock(&self.projects);
         let known = self.store.projects()?;
         if !known.iter().any(|project| project.path == root) {
             let remote = repo.remote_url().map(|url| normalize_remote(&url));
