@@ -15,7 +15,7 @@ overworld-agent = { path = "crates/agent" }
 overworld-engine = { path = "crates/engine" }
 
 # Every Rune crate must share this exact URL and rev.
-rune = { git = "https://github.com/anomalyco/rune", rev = "2327e7048dbd4ab3731ccd2186f69890840c88ca" }
+rune = { git = "https://github.com/anomalyco/rune", rev = "2327e7048dbd4ab3731ccd2186f69890840c88ca", features = ["native-file-dialog"] }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "2327e7048dbd4ab3731ccd2186f69890840c88ca", features = ["markdown"] }
 rune-notify = { git = "https://github.com/anomalyco/rune", rev = "2327e7048dbd4ab3731ccd2186f69890840c88ca" }
 
