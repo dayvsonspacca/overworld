@@ -1,11 +1,11 @@
 //! Projects, threads and worktrees of the demo.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use overworld_core::engine::AgentStatus;
 use overworld_core::model::{
-    CleanupReason, Message, Project, ProjectId, Thread, ThreadId, ThreadState, Timestamp, Usage,
+    CleanupReason, Message, Project, ProjectId, Settings, Thread, ThreadId, ThreadState, Timestamp, Usage,
     Worktree, WorktreeInfo,
 };
 
@@ -23,6 +23,10 @@ pub struct Data {
     pub messages: HashMap<ThreadId, Vec<Message>>,
     pub worktrees: Vec<WorktreeInfo>,
     pub agent: AgentStatus,
+    pub settings: Settings,
+    pub models: Vec<String>,
+    /// Projects taken off the list. Everything about them stays.
+    pub removed: HashSet<ProjectId>,
 }
 
 impl Default for Data {
@@ -33,6 +37,9 @@ impl Default for Data {
             messages: HashMap::new(),
             worktrees: Vec::new(),
             agent: AgentStatus::SignedOut,
+            settings: Settings::default(),
+            models: Vec::new(),
+            removed: HashSet::new(),
         }
     }
 }
@@ -99,7 +106,15 @@ impl Data {
             });
         }
         let worktrees = worktrees(&projects, &threads);
-        Self { projects, threads, messages, worktrees, agent: AgentStatus::Ready }
+        Self {
+            projects,
+            threads,
+            messages,
+            worktrees,
+            agent: AgentStatus::Ready,
+            models: MODELS.map(String::from).to_vec(),
+            ..Self::default()
+        }
     }
 }
 

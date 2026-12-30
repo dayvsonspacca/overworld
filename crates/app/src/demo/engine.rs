@@ -100,13 +100,14 @@ impl Demo {
     }
 
     fn new_thread(&self, project: ProjectId, title: &str) -> ThreadId {
+        let chosen = self.data().settings.default_model.clone();
         let thread = Thread {
             id: ThreadId::new(),
             project,
             parent: None,
             title: title.lines().next().unwrap_or_default().chars().take(60).collect(),
             state: ThreadState::Working,
-            model: Some(MODELS[0].into()),
+            model: chosen.or_else(|| Some(MODELS[0].into())),
             worktree: None,
             updated_at: now(),
             usage: None,
@@ -127,14 +128,48 @@ impl Demo {
         });
     }
 
-    fn load(&self) {
-        let (projects, threads, agent) = {
+    fn say_settings(&self) {
+        let (settings, models) = {
             let d = self.data();
-            (d.projects.clone(), d.threads.clone(), d.agent.clone())
+            (d.settings.clone(), d.models.clone())
         };
-        (self.emit)(Event::Agent { provider: Provider::Claude, status: agent });
+        (self.emit)(Event::Settings { settings, models });
+    }
+
+    /// The threads and the projects, without what was taken off the lists.
+    fn say_lists(&self) {
+        let (threads, projects) = {
+            let d = self.data();
+            let threads = d.threads.iter().filter(|t| !d.removed.contains(&t.project)).cloned().collect();
+            let projects = d.projects.iter().filter(|p| !d.removed.contains(&p.id)).cloned().collect();
+            (threads, projects)
+        };
         (self.emit)(Event::Threads(threads));
         (self.emit)(Event::Projects(projects));
+    }
+
+    fn remove_project(&self, project: ProjectId) {
+        let busy = self.data().threads.iter().find_map(|t| match t.state {
+            _ if t.project != project => None,
+            ThreadState::Working => Some(format!("\u{201c}{}\u{201d} is still working. Stop it first.", t.title)),
+            ThreadState::WaitingForUser => {
+                Some(format!("\u{201c}{}\u{201d} is waiting for you. Answer it or stop it first.", t.title))
+            }
+            _ => None,
+        });
+        if let Some(message) = busy {
+            (self.emit)(Event::Error { command: Some(Command::RemoveProject { project }), message });
+            return;
+        }
+        self.data().removed.insert(project);
+        self.say_lists();
+    }
+
+    fn load(&self) {
+        let agent = self.data().agent.clone();
+        (self.emit)(Event::Agent { provider: Provider::Claude, status: agent });
+        self.say_settings();
+        self.say_lists();
     }
 }
 
@@ -151,14 +186,22 @@ impl Engine for Demo {
                     emit(Event::Error { command: Some(Command::AddProject { path }), message });
                     return;
                 }
-                let projects = {
+                {
                     let mut d = self.data();
-                    d.projects.push(Project { id: ProjectId::new(), name, path, remote: None });
-                    d.projects.clone()
-                };
-                emit(Event::Projects(projects));
+                    match d.projects.iter().find(|p| p.path == path).map(|p| p.id) {
+                        Some(known) => {
+                            d.removed.remove(&known);
+                        }
+                        None => d.projects.push(Project { id: ProjectId::new(), name, path, remote: None }),
+                    }
+                }
+                self.say_lists();
             }
-            Command::RemoveProject { .. } | Command::ChangeSettings(_) => {}
+            Command::RemoveProject { project } => self.remove_project(project),
+            Command::ChangeSettings(settings) => {
+                self.data().settings = settings;
+                self.say_settings();
+            }
             Command::NewThread { project, prompt } => {
                 let id = self.new_thread(project, &prompt);
                 self.put(id, MessageBody::User { text: prompt });
