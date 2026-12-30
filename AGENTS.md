@@ -17,7 +17,7 @@ Read `docs/specs/2026-12-30-produto.md` for the product and `docs/specs/2026-12-
 - Only `crates/app` may import Rune.
 - The interface talks to the rest only through `core::engine`. Change that contract only when a feature needs it, and tell the other manager.
 - One responsibility per file. Split a file when it stops fitting in one read, around 400 lines.
-- Code, comments and commits in English. Text the user reads, and docs, in Portuguese.
+- Code, comments, commits and every text in the interface in English, including errors, notices, notifications and demo data. Only the docs (`docs/`, `DESIGN.md`) are in Portuguese.
 - No `unwrap` outside tests. Errors reach the user as an `Event`.
 - Comment only what the code cannot say.
 
