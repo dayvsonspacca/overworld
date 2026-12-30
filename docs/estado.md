@@ -29,7 +29,7 @@ Feche o app com Quit, rode `scripts/cargo.sh build -p overworld` em `~/Projetos/
 ## Próximos passos
 
 1. Ajustes que surgirem do uso.
-2. **Etapa 2: Agents & Skills.** A [spec](specs/2026-12-30-agents-skills.md) está escrita e espera a aprovação do Dayvson. Depois, os três testes da seção 9 dela, o plano e o código. Não haverá perfis nem agente padrão, e o app não vem com nenhum agente ou skill.
+2. **Etapa 2: Agents & Skills.** [Spec](specs/2026-12-30-agents-skills.md) aprovada, dúvidas técnicas testadas no Arch e [plano](plans/2026-12-30-agents-skills.md) escrito. Falta o código, em três entregas: skills, agentes e delegar. Não haverá perfis nem agente padrão, e o app não vem com nenhum agente ou skill.
 3. Etapa 3: Server e Docs. Depois, Design e, por último, Review de PRs. A Port foi adiada, sem etapa definida.
 
 Cada etapa segue debate, spec, plano e código.

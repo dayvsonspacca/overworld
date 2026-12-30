@@ -3,10 +3,10 @@
 | Campo | Valor |
 |---|---|
 | Data | 2026-12-30 |
-| Status | Aguardando aprovação do Dayvson |
+| Status | Aprovada pelo Dayvson em 2026-12-30 |
 | Origem | Debate de 2026-12-30 |
 
-**Como ler:** item com **[P]** é proposta do Claude, ainda não debatida. O que não tem marca foi decidido ou aceito pelo Dayvson no debate, ou já estava na [spec do produto](2026-12-30-produto.md).
+**Como ler:** item com **[P]** nasceu como proposta do Claude e foi aprovado junto com a spec. O que não tem marca foi decidido ou aceito pelo Dayvson no debate, ou já estava na [spec do produto](2026-12-30-produto.md).
 
 ## 1. Objetivo
 
@@ -122,6 +122,8 @@ As skills ficam em arquivos na pasta de dados, porque os scripts precisam existi
 **Ordem:** skills (tela e uso na conversa), depois agentes (tela), depois delegar. Cada parte já é útil sozinha.
 
 ## 9. A testar antes
+
+Respondido em 2026-12-30, no Arch: os três são viáveis. O resultado está no [plano](../plans/2026-12-30-agents-skills.md).
 
 1. **Entregar as skills à sessão.** Hoje ela não carrega nada instalado na máquina, e isso deve continuar. Falta confirmar se o adaptador aceita uma pasta de skills só daquela sessão. Plano B: uma ferramenta da IDE que lista e lê as skills.
 2. **Dar instruções próprias a uma sessão** sem perder as do projeto. Também depende do adaptador.
