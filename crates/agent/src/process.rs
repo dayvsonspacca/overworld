@@ -28,6 +28,9 @@ impl Process {
         #[cfg(windows)]
         {
             command.wrap(process_wrap::tokio::CreationFlags(CREATE_NO_WINDOW));
+            // Read by the job, which then ends its processes when its last handle closes. That is
+            // what happens when the IDE dies without calling `kill_all`.
+            command.wrap(process_wrap::tokio::KillOnDrop);
             command.wrap(process_wrap::tokio::JobObject);
         }
         let child = Arc::new(Mutex::new(command.spawn()?));

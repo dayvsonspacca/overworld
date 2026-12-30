@@ -24,7 +24,7 @@ anyhow = "1"
 base64 = "0.22"
 flate2 = "1"
 futures = "0.3"
-process-wrap = { version = "11", default-features = false, features = ["creation-flags", "job-object", "process-group", "tokio1"] }
+process-wrap = { version = "11", default-features = false, features = ["creation-flags", "job-object", "kill-on-drop", "process-group", "tokio1"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 rustix = { version = "1", features = ["process"] }
 serde = { version = "1", features = ["derive"] }
