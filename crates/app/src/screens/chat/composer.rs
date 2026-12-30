@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 
 use overworld_core::engine::Command;
 use overworld_core::model::{Thread, ThreadId, ThreadState, Usage};
-use rune::{El, FileDialogOptions, KeyEvent, TextEdit, Tx, col, icon, row, text};
+use rune::{El, FileDialogOptions, Key, KeyEvent, TextEdit, Tx, col, icon, row, text};
 use rune_kit::{
     Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, Menu, MenuItem, Placement, TextArea,
     TextAreaMetrics,
@@ -86,7 +86,16 @@ fn on_key(s: &mut State, thread: ThreadId, event: &KeyEvent, tx: &mut Tx) -> boo
     if mention::on_key(s, thread, event) {
         return true;
     }
-    // With nothing written, the keys belong to the question.
+    // The field would only lose the focus.
+    if event.key == Key::Escape {
+        stop(s, thread);
+        return true;
+    }
+    answers(s, thread, event, tx)
+}
+
+/// With nothing written, the keys belong to the question.
+fn answers(s: &mut State, thread: ThreadId, event: &KeyEvent, tx: &mut Tx) -> bool {
     s.chat.drafts.get(&thread).is_none_or(Draft::is_empty) && question::on_key(s, thread, event, tx)
 }
 
@@ -101,6 +110,24 @@ fn pick_images(s: &mut State, thread: ThreadId, tx: &mut Tx) {
         Ok(paths) => attach(s, thread, &paths.unwrap_or_default()),
         Err(error) => s.error = Some(format!("Não deu para abrir a escolha de arquivos: {error}")),
     });
+}
+
+/// Keys pressed while something else in the chat has the focus: words go to the message. Space,
+/// Enter and the arrows stay with what has the focus.
+pub fn on_stray_key(s: &mut State, thread: ThreadId, event: &KeyEvent, tx: &mut Tx) -> bool {
+    match &event.key {
+        Key::Escape => stop(s, thread),
+        Key::Text(typed) if !event.mods.cmd && !event.mods.alt && !typed.trim().is_empty() => {
+            if answers(s, thread, event, tx) {
+                return true;
+            }
+            draft(s, thread).edit.insert(typed);
+            focus(s, thread);
+            mention::edited(s, thread);
+            true
+        }
+        _ => false,
+    }
 }
 
 /// Types an `@` for whoever does not know the key.
@@ -286,8 +313,11 @@ fn model(s: &State, t: Look, thread: &Thread, layer: &mut Vec<El>) -> Option<El>
         menu = menu.item(
             MenuItem::new(name.clone())
                 .radio(Some(name) == thread.model.as_ref())
-                .close_on_select(true)
-                .on_select(move |s: &mut State| s.send(Command::SetModel { thread: id, model: picked.clone() })),
+                .on_select(move |s: &mut State| {
+                    s.send(Command::SetModel { thread: id, model: picked.clone() });
+                    s.chat.models_open = false;
+                    focus(s, id);
+                }),
         );
     }
     Some(menu.build(t, layer))

@@ -15,20 +15,26 @@ const MAX_LINES: usize = 400;
 const MAX_HEIGHT: f32 = 320.0;
 const LINE: f32 = 28.0;
 
-/// `key` names the group. `messages` are its calls.
-pub fn group(s: &State, t: Look, key: &str, messages: &[Message]) -> El {
+/// What a group is called among the open ones. Its first call has the plain id of the message.
+pub fn group_key(first: &Message) -> String {
+    format!("{:?}/group", first.id)
+}
+
+/// `messages` are the calls of the group. `goes_on` is false once the turn has ended.
+pub fn group(s: &State, t: Look, messages: &[Message], goes_on: bool) -> El {
     let calls = || messages.iter().zip(turns::calls(messages));
     let block = col().key("tools").w_full();
     let alone = messages.len() == 1;
     let summary = if alone { None } else { turns::summary(turns::calls(messages)) };
     let Some(summary) = summary else {
-        return block.children(calls().map(|(m, call)| self::call(s, t, &format!("{:?}", m.id), call)));
+        return block.children(calls().map(|(m, call)| self::call(s, t, &format!("{:?}", m.id), call, goes_on)));
     };
-    let open = s.chat.open.contains(key);
-    block.child(fold(t, key, open, &summary)).children(
+    let key = messages.first().map(group_key).unwrap_or_default();
+    let open = s.chat.open.contains(&key);
+    block.child(fold(t, &key, open, &summary)).children(
         calls()
             .filter(|(_, call)| open || turns::stays_visible(call))
-            .map(|(m, call)| self::call(s, t, &format!("{:?}", m.id), call)),
+            .map(|(m, call)| self::call(s, t, &format!("{:?}", m.id), call, goes_on)),
     )
 }
 
@@ -75,7 +81,7 @@ fn glyph(kind: ToolKind) -> &'static Icon {
     }
 }
 
-fn call(s: &State, t: Look, id: &str, call: &ToolCall) -> El {
+fn call(s: &State, t: Look, id: &str, call: &ToolCall, goes_on: bool) -> El {
     let detail = turns::detail(call);
     let (added, removed) = if call.kind == ToolKind::Edit { turns::changed_lines(detail) } else { (0, 0) };
     // A short detail, such as "84 linhas", fits at the end of the line.
@@ -84,16 +90,17 @@ fn call(s: &State, t: Look, id: &str, call: &ToolCall) -> El {
     let opens = !detail.is_empty() && !brief && !refused;
     let open = opens && s.chat.open.contains(id);
 
+    let running = call.state == ToolState::Running && goes_on;
     let mark = match call.state {
-        ToolState::Running => state_mark(t, &overworld_core::model::ThreadState::Working),
+        ToolState::Running if running => state_mark(t, &overworld_core::model::ThreadState::Working),
         ToolState::Denied => icon(&icons::SHIELD, 16.0).color(t.failed),
         ToolState::Failed => icon(glyph(call.kind), 16.0).color(t.failed),
-        ToolState::Done => icon(glyph(call.kind), 16.0).color(t.c.icon_muted),
+        ToolState::Running | ToolState::Done => icon(glyph(call.kind), 16.0).color(t.c.icon_muted),
     };
     let coded = matches!(call.kind, ToolKind::Read | ToolKind::Edit | ToolKind::Command | ToolKind::Search);
     let title = text(turns::subject(call).to_owned())
         .font(if coded { t.ty.mono } else { t.ty.text_small })
-        .color(if call.state == ToolState::Running { t.c.text_base } else { t.c.text_muted });
+        .color(if running { t.c.text_base } else { t.c.text_muted });
     let title = if matches!(call.kind, ToolKind::Read | ToolKind::Edit) { title.truncate_middle() } else { title.truncate() };
     let title = if opens { title.group_color(t.c.text_base) } else { title };
     let small = |words: &str, color| text(words.to_owned()).font(t.ty.text_xsmall).color(color);
@@ -102,6 +109,7 @@ fn call(s: &State, t: Look, id: &str, call: &ToolCall) -> El {
         .child(row().size(16.0, 16.0).center().child(mark))
         .child(row().min_w(0.0).shrink().child(title));
     head = match call.state {
+        ToolState::Running if !running => head.child(small("interrompido", t.c.text_faint)),
         ToolState::Failed => head.child(small("falhou", t.c.danger.fg)),
         ToolState::Denied => head.child(small("recusado", t.c.danger.fg)),
         ToolState::Done if added + removed > 0 => head.child(diff_stat(t, added, removed)),
@@ -112,9 +120,7 @@ fn call(s: &State, t: Look, id: &str, call: &ToolCall) -> El {
         head = pressable(t, head, id, open).child(chevron(t, open).group_opacity(if open { 1.0 } else { 0.0 }, 1.0));
     }
     let mut block = col().key(id.to_owned()).w_full().child(head);
-    if refused && !detail.is_empty() {
-        block = block.child(row().w_full().pl(24.0).pb(4.0).child(reason(t, detail)));
-    } else if call.state == ToolState::Failed && brief && !detail.is_empty() {
+    if !detail.is_empty() && (refused || (call.state == ToolState::Failed && brief)) {
         block = block.child(row().w_full().pl(24.0).pb(4.0).child(reason(t, detail)));
     }
     if open {

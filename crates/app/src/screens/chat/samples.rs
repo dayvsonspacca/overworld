@@ -8,7 +8,7 @@ use overworld_core::model::{
 };
 use rune::TextEdit;
 
-use super::{composer, mention, question, turns};
+use super::{composer, mention, question, tools, turns};
 use crate::state::{Route, State};
 
 fn here(s: &State) -> Option<ThreadId> {
@@ -47,6 +47,7 @@ pub fn chosen(s: &mut State) {
 
 /// Every group and every call open.
 pub fn unfolded(s: &mut State) {
+    groups(s);
     let Some(id) = here(s) else { return };
     let messages = s.messages.get(&id).map_or(&[][..], Vec::as_slice);
     let keys: Vec<String> = messages.iter().map(|m| format!("{:?}", m.id)).collect();
@@ -57,7 +58,7 @@ pub fn unfolded(s: &mut State) {
 pub fn groups(s: &mut State) {
     let Some(id) = here(s) else { return };
     let messages = s.messages.get(&id).map_or(&[][..], Vec::as_slice);
-    let keys: Vec<String> = turns::rows(messages).iter().map(|r| format!("{:?}", messages[r.first].id)).collect();
+    let keys: Vec<String> = turns::rows(messages).iter().map(|r| tools::group_key(&messages[r.first])).collect();
     s.chat.open.extend(keys);
 }
 

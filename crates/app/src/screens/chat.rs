@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 
 use overworld_core::engine::Event;
 use overworld_core::model::{ThreadId, ThreadState, Timestamp};
-use rune::{Cx, El, Key, KeyEvent, Tx, col, row, text};
+use rune::{Cx, El, KeyEvent, Tx, col, row, text};
 
 use crate::state::State;
 use crate::theme::Look;
@@ -95,7 +95,7 @@ pub fn view(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
             s.chat.dropping = false;
             composer::attach(s, id, paths);
         })
-        .on_key(move |s: &mut State, event: &KeyEvent, _: &mut Tx| event.key == Key::Escape && composer::stop(s, id))
+        .on_key(move |s: &mut State, event: &KeyEvent, tx: &mut Tx| composer::on_stray_key(s, id, event, tx))
         .child(col().w_full().grow(1.0).min_h(0.0).child(transcript::view(s, t, thread, fit)))
         .child(
             transcript::column(fit, foot)

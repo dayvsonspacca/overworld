@@ -50,7 +50,6 @@ pub fn view(s: &State, t: Look, thread: &Thread, fit: Fit) -> El {
         .w_full()
         .h_full()
         .scroll(ScrollSpec { stick_bottom: true })
-        .scroll_edge_fade(16.0)
         .on_scroll_offset_state(|s: &mut State, at: ScrollPos, tx| {
             let away = at.max[1] - at.offset[1] > NEAR_END;
             if s.chat.away == away { tx.live_only() } else { s.chat.away = away }
@@ -58,11 +57,22 @@ pub fn view(s: &State, t: Look, thread: &Thread, fit: Fit) -> El {
         .child(list)
         .scroll_bar(t);
     // A viewport per thread, so each one opens at its end.
-    let mut area = col().key(format!("{id:?}")).w_full().h_full().child(view);
+    let mut area = col().key(format!("{id:?}")).w_full().h_full().child(view).child(shade(t));
     if s.chat.away {
         area = area.child(to_end(t));
     }
     area
+}
+
+/// Softens the lower edge. Painted over the text, because fading the viewport itself would repaint
+/// all of it on every frame of a scroll.
+fn shade(t: Look) -> El {
+    row()
+        .key("shade")
+        .pin(Some(0.0), None, Some(0.0), Some(0.0))
+        .h(16.0)
+        .gradient(t.c.bg_base.alpha(0.0), t.c.bg_base)
+        .inert()
 }
 
 /// The conversation's column, in the middle of the space.
@@ -91,6 +101,8 @@ fn content(s: &State, t: Look, thread: ThreadId, at: Row, live: bool) -> El {
     let messages = s.messages.get(&thread).and_then(|list| list.get(at.first..at.end)).unwrap_or_default();
     let Some(first) = messages.first() else { return col() };
     let key = format!("{:?}", first.id);
+    // A call left running by a turn that stopped is not running any more.
+    let goes_on = s.thread(thread).is_some_and(|x| matches!(x.state, ThreadState::Working | ThreadState::WaitingForUser));
     let inset = |e: El| col().px(super::INSET).child(e);
     match &first.body {
         MessageBody::User { text } => said(s, t, &key, text),
@@ -98,7 +110,7 @@ fn content(s: &State, t: Look, thread: ThreadId, at: Row, live: bool) -> El {
             let copied = s.chat.copied.as_ref().map(|(id, _)| id.as_str());
             inset(prose::answer(t, &key, text, live, copied)).streaming(live)
         }
-        MessageBody::Tool(_) => inset(tools::group(s, t, &key, messages)).fold_glide(Spring::new(0.22, 0.0)),
+        MessageBody::Tool(_) => inset(tools::group(s, t, messages, goes_on)).fold_glide(Spring::new(0.22, 0.0)),
         MessageBody::Question(q) if question::waits(s, thread, q) => question::form(s, t, thread, first, q),
         MessageBody::Question(q) => inset(question::settled(t, q)),
         MessageBody::Notice { text } => inset(prose::aside(t, text)),
