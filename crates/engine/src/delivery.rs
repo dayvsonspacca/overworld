@@ -57,9 +57,11 @@ impl Core {
             // Touches nothing that the agent is using.
             return flat(blocking(move || Ok(push_main(&core, &here))).await);
         }
-        let Ok(_work) = slot.work.try_lock() else {
+        // Also when the message was only asked for, and its turn did not begin yet.
+        if slot.is_busy() {
             return other("The agent is still working. Wait for the turn to end, or stop it.");
-        };
+        }
+        let _work = slot.work.lock().await;
         flat(blocking(move || Ok(on_worktree(&core, &here, step))).await)
     }
 

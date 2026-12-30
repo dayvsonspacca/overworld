@@ -170,9 +170,11 @@ impl Core {
         // Kept until the end, so that no turn starts in a folder that is going away.
         let mut work = None;
         if let Some(slot) = &slot {
-            let Ok(mut connected) = slot.work.try_lock() else {
+            // Also when the message was only asked for, and its turn did not begin yet.
+            if slot.is_busy() {
                 bail!("The thread \"{}\" is working in {}.", slot.thread().title, path.display());
-            };
+            }
+            let mut connected = slot.work.lock().await;
             // Its processes hold files open, which stops the removal on Windows.
             slot.disconnect(&mut connected).await;
             work = Some(connected);
