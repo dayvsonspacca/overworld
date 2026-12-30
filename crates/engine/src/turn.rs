@@ -16,6 +16,8 @@ use crate::transcript::End;
 
 /// Lets the refusal reach the agent before the turn is stopped.
 const REFUSAL_ARRIVES: Duration = Duration::from_millis(150);
+/// Past this, the agent is no longer listening, and the thread goes on without that session.
+const STOPS_WITHIN: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 15 });
 
 impl Slot {
     /// Shows the user's message and gives it to the agent, after what is already in line.
@@ -95,7 +97,7 @@ impl Slot {
             tokio::select! {
                 result = self.connect(core, connected) => {
                     if let Err(error) = result {
-                        return failure(core, error);
+                        return failure(core, error).await;
                     }
                 }
                 () = self.stopped(since) => return End::Stopped,
@@ -103,10 +105,14 @@ impl Slot {
             let Some(open) = connected else {
                 return End::Failed("The agent did not start.".into());
             };
+            let folder = open.folder.clone();
             let result = self.follow_turn(open, prompt, since).await;
             open.catch_up().await;
+            if result == Ok(None) {
+                self.abandon(connected);
+            }
 
-            let moved = lock(&self.moving.done).clone();
+            let moved = self.worktree().filter(|worktree| worktree.path != folder);
             let stopped = self.stops() != since;
             if let Some(worktree) = &moved {
                 self.settle(core, &End::Moved);
@@ -121,36 +127,40 @@ impl Slot {
             }
             return match result {
                 _ if stopped => End::Stopped,
-                Ok(StopReason::EndTurn) => End::Finished,
-                Ok(StopReason::Cancelled) => End::Stopped,
-                Ok(StopReason::Other(reason)) => End::Failed(reason),
-                Err(error) => failure(core, error),
+                Ok(Some(StopReason::EndTurn)) => End::Finished,
+                Ok(Some(StopReason::Cancelled) | None) => End::Stopped,
+                Ok(Some(StopReason::Other(reason))) => End::Failed(reason),
+                Err(error) => failure(core, error).await,
             };
         }
     }
 
-    /// Waits for the end of the turn, stopping it if the user asks or if the thread moves.
+    /// Waits for the end of the turn, stopping it if the user asks or if the thread moves. `None`
+    /// when the agent does not stop.
     async fn follow_turn(
         &self,
         open: &Connected,
         prompt: Prompt,
         since: u64,
-    ) -> Result<StopReason, PromptError> {
+    ) -> Result<Option<StopReason>, PromptError> {
         let mut turn = std::pin::pin!(open.session.prompt(prompt));
         tokio::select! {
             // The turn begins first, or a stop that is already there would not reach it.
             biased;
-            result = &mut turn => return result,
+            result = &mut turn => return result.map(Some),
             () = self.stopped(since) => {}
             () = self.moving.notify.notified() => {
                 // Unless the turn ends by itself.
                 if let Ok(result) = tokio::time::timeout(REFUSAL_ARRIVES, &mut turn).await {
-                    return result;
+                    return result.map(Some);
                 }
             }
         }
         open.session.cancel().await;
-        turn.await
+        match tokio::time::timeout(STOPS_WITHIN, turn).await {
+            Ok(result) => result.map(Some),
+            Err(_) => Ok(None),
+        }
     }
 }
 
@@ -161,9 +171,10 @@ pub(crate) fn text(text: &str) -> Prompt {
     }
 }
 
-fn failure(core: &Core, error: PromptError) -> End {
+async fn failure(core: &Core, error: PromptError) -> End {
     match error {
         PromptError::SignedOut => {
+            core.retire_agent().await;
             core.set_agent_status(AgentStatus::SignedOut);
             End::Failed("Sign in to Claude to go on.".into())
         }

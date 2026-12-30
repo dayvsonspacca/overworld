@@ -1,6 +1,7 @@
 //! The connection to Claude: one adapter for every thread, started when first needed.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use anyhow::Result;
@@ -24,6 +25,8 @@ pub(crate) trait Backend: Send + Sync {
 pub(crate) struct Claude {
     backend: Box<dyn Backend>,
     agent: tokio::sync::Mutex<Option<Agent>>,
+    /// How many adapters were retired. Sessions of an earlier one are opened again.
+    retired: AtomicUsize,
     status: Mutex<Option<AgentStatus>>,
     signing_in: Mutex<Option<tokio::task::AbortHandle>>,
 }
@@ -33,6 +36,7 @@ impl Claude {
         Self {
             backend,
             agent: tokio::sync::Mutex::default(),
+            retired: AtomicUsize::new(0),
             status: Mutex::default(),
             signing_in: Mutex::default(),
         }
@@ -105,17 +109,31 @@ impl Core {
         Ok(agent.insert(started).clone())
     }
 
+    /// An adapter may remember that nobody was signed in, so the next message starts another. It
+    /// ends with the last turn that uses it.
+    pub async fn retire_agent(&self) {
+        *self.claude.agent.lock().await = None;
+        self.claude.retired.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// Changes when the sessions have to be opened again.
+    pub fn agent_age(&self) -> usize {
+        self.claude.retired.load(Ordering::SeqCst)
+    }
+
     /// A second attempt gives up the first, whose page the user may have closed.
     pub fn sign_in(self: &Arc<Self>) {
         let core = self.clone();
+        // Claude refused the login the last time, even if it is still there.
+        let refused = *lock(&self.claude.status) == Some(AgentStatus::SignedOut);
         let task = tokio::spawn(async move {
-            if core.prepare_agent().await == Err(PromptError::SignedOut) {
+            let known = core.prepare_agent().await;
+            if known == Err(PromptError::SignedOut) || (refused && known.is_ok()) {
                 if let Err(error) = core.claude.backend.sign_in().await {
                     core.failed(Command::SignIn, &error);
                     return;
                 }
-                // A running adapter may remember that nobody was signed in.
-                *core.claude.agent.lock().await = None;
+                core.retire_agent().await;
                 let _ = core.prepare_agent().await;
             }
             // An answer, even when nothing changed.

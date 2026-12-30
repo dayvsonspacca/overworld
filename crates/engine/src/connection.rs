@@ -20,7 +20,8 @@ const MAX_SESSIONS: usize = 6;
 pub(crate) struct Connected {
     pub session: Session,
     agent: Agent,
-    folder: PathBuf,
+    agent_age: usize,
+    pub folder: PathBuf,
     model: Option<String>,
     used: Instant,
     barrier: mpsc::Sender<oneshot::Sender<()>>,
@@ -56,6 +57,7 @@ impl Slot {
 
         if let Some(open) = connected
             && open.agent.is_alive()
+            && open.agent_age == core.agent_age()
             && open.folder == folder
         {
             if open.model != model
@@ -69,6 +71,7 @@ impl Slot {
         }
         self.disconnect(connected).await;
 
+        let agent_age = core.agent_age();
         let agent = core.agent().await?;
         core.close_idle_sessions(self).await;
         let ticket = core.gate.register(gatekeeper::handler(core, self));
@@ -101,6 +104,7 @@ impl Slot {
         *connected = Some(Connected {
             session,
             agent,
+            agent_age,
             folder,
             model,
             used: Instant::now(),
@@ -116,6 +120,14 @@ impl Slot {
             *lock(&self.session) = None;
             open.session.close().await;
             open.catch_up().await;
+        }
+    }
+
+    /// Leaves a session that stopped answering, without waiting for it.
+    pub fn abandon(&self, connected: &mut Option<Connected>) {
+        if let Some(open) = connected.take() {
+            *lock(&self.session) = None;
+            tokio::spawn(async move { open.session.close().await });
         }
     }
 
