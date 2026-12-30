@@ -48,7 +48,7 @@ pub(crate) fn merge_tree(dir: &Path, ours: &str, theirs: &str) -> Result<MergeTr
 /// to commit.
 pub fn commit_all(dir: &Path, message: &str) -> Result<bool> {
     if message.trim().is_empty() {
-        bail!("Escreva uma mensagem para o commit.");
+        bail!("Write a message for the commit.");
     }
     refuse_conflicts(dir)?;
     git(dir)
@@ -123,7 +123,7 @@ fn refuse_conflicts(dir: &Path) -> Result<()> {
         .collect();
     if !unsolved.is_empty() {
         bail!(
-            "Ainda há conflito em: {}. Resolva e marque cada um com `git add`.",
+            "There are still conflicts in: {}. Solve them and mark each file with `git add`.",
             unsolved.join(", ")
         );
     }
@@ -157,13 +157,13 @@ impl Repo {
     /// the outcome, nothing is left half done.
     pub fn squash_merge(&self, branch: &str, message: &str) -> Result<MergeOutcome> {
         if message.trim().is_empty() {
-            bail!("Escreva uma mensagem para o commit.");
+            bail!("Write a message for the commit.");
         }
         let default = self.default_branch()?;
         if branch == default {
-            bail!("A branch {branch} já é a principal.");
+            bail!("The branch {branch} is already the default one.");
         }
-        let missing = |name: &str| format!("A branch {name} não existe neste PC.");
+        let missing = |name: &str| format!("The branch {name} does not exist on this computer.");
         let theirs = self.local(branch)?.with_context(|| missing(branch))?;
         let ours = self.local(&default)?.with_context(|| missing(&default))?;
         if is_ancestor(&self.root, &theirs, &ours)? {
@@ -265,7 +265,7 @@ fn fast_forward(dir: &Path, commit: &str) -> Result<()> {
         .collect();
     if merged.stderr.contains("untracked working tree files") && !files.is_empty() {
         bail!(
-            "O merge sobrescreveria arquivos que ainda não estão no git em {}: {}. Mova ou apague esses arquivos e tente de novo.",
+            "The merge would overwrite files that are not in Git yet in {}: {}. Move or delete them and try again.",
             dir.display(),
             files.join(", ")
         );

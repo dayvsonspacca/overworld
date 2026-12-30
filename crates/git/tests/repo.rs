@@ -34,13 +34,13 @@ fn explains_folders_that_are_not_usable() {
     let sandbox = Sandbox::new();
     let empty = sandbox.path("vazia");
     let error = |path| Repo::open(path).unwrap_err().to_string();
-    assert!(error(&empty).contains("não existe"));
+    assert!(error(&empty).contains("does not exist"));
     fs::create_dir(&empty).unwrap();
-    assert!(error(&empty).contains("não é um repositório"));
+    assert!(error(&empty).contains("is not a Git repository"));
     git(&empty, &["init", "-q"]);
-    assert!(error(&empty).contains("nenhum commit"));
+    assert!(error(&empty).contains("no commits yet"));
     git(&empty, &["init", "-q", "--bare", "nua"]);
-    assert!(error(&empty.join("nua")).contains("pasta de trabalho"));
+    assert!(error(&empty.join("nua")).contains("working folder"));
 }
 
 #[test]

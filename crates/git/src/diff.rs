@@ -12,7 +12,7 @@ use crate::command::{git, records, resolve, to_path};
 use crate::files::{is_binary, is_env, untracked};
 
 const SHOWN_LIMIT: u64 = 1024 * 1024;
-const LARGE: &str = "arquivo grande demais para mostrar";
+const LARGE: &str = "file too large to show";
 const SUBMODULE: &str = "160000";
 
 /// What git says about a changed path.
@@ -39,7 +39,7 @@ enum Side {
 /// untracked files together. Does not touch the index.
 pub fn diff(dir: &Path, base: &str) -> Result<Vec<FileDiff>> {
     let base = resolve(dir, &format!("{base}^{{tree}}"))?
-        .with_context(|| format!("Não achei o commit {base} para comparar."))?;
+        .with_context(|| format!("Could not find the commit {base} to compare with."))?;
     let output = git(dir)
         .args(["diff", "--raw", "--numstat", "-z", "--no-abbrev"])
         .args(["--no-renames", "--no-ext-diff", "--no-textconv"])
@@ -173,7 +173,7 @@ fn read_blobs(dir: &Path, changes: &BTreeMap<Vec<u8>, Change>) -> Result<HashMap
         let start = end + 1;
         let content = rest
             .get(start..start + size)
-            .context("O git devolveu um arquivo incompleto.")?;
+            .context("Git returned an incomplete file.")?;
         blobs.insert(object.to_owned(), text_or_binary(content));
         rest = rest.get(start + size + 1..).unwrap_or_default();
     }
@@ -182,7 +182,7 @@ fn read_blobs(dir: &Path, changes: &BTreeMap<Vec<u8>, Change>) -> Result<HashMap
 
 fn text_or_binary(content: &[u8]) -> Side {
     if is_binary(content) {
-        Side::Omitted("arquivo binário", content.len() as u64)
+        Side::Omitted("binary file", content.len() as u64)
     } else {
         Side::Text(String::from_utf8_lossy(content).into_owned())
     }
@@ -207,7 +207,7 @@ fn read_side(path: &Path) -> Side {
     }
     match fs::read(path) {
         Ok(content) => text_or_binary(&content),
-        Err(_) => Side::Omitted("arquivo que não pôde ser lido", metadata.len()),
+        Err(_) => Side::Omitted("file that could not be read", metadata.len()),
     }
 }
 
@@ -217,10 +217,10 @@ fn show(before: Side, after: Side) -> (String, String) {
     let omitted = matches!(before, Side::Omitted(..)) || matches!(after, Side::Omitted(..));
     let show = |side: Side| match side {
         Side::Missing => String::new(),
-        Side::Text(text) if omitted => format!("(arquivo de texto, {})", size(text.len() as u64)),
+        Side::Text(text) if omitted => format!("(text file, {})", size(text.len() as u64)),
         Side::Text(text) => text,
         Side::Omitted(what, bytes) => format!("({what}, {})", size(bytes)),
-        Side::Submodule(commit) => format!("(outro repositório git, no commit {commit})"),
+        Side::Submodule(commit) => format!("(another Git repository, at commit {commit})"),
     };
     (show(before), show(after))
 }
@@ -228,7 +228,7 @@ fn show(before: Side, after: Side) -> (String, String) {
 fn size(bytes: u64) -> String {
     const MB: u64 = 1024 * 1024;
     if bytes >= MB {
-        format!("{},{} MB", bytes / MB, bytes % MB * 10 / MB)
+        format!("{}.{} MB", bytes / MB, bytes % MB * 10 / MB)
     } else if bytes >= 1024 {
         format!("{} KB", bytes / 1024)
     } else {

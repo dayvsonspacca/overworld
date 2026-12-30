@@ -59,14 +59,14 @@ fn refuses_names_and_folders_in_use() {
         assert!(!path.exists());
         error.to_string()
     };
-    assert!(error("main", "HEAD").contains("já existe"));
-    assert!(error("com espaço", "HEAD").contains("nome de branch"));
-    assert!(error("-x", "HEAD").contains("nome de branch"));
-    assert!(error("x", "nada").contains("Não achei o commit"));
+    assert!(error("main", "HEAD").contains("already exists"));
+    assert!(error("com espaço", "HEAD").contains("valid branch name"));
+    assert!(error("-x", "HEAD").contains("valid branch name"));
+    assert!(error("x", "nada").contains("Could not find the commit"));
 
     write(&path, "importante", "x");
     let error = repo.create_worktree(&path, "x", "HEAD").unwrap_err();
-    assert!(error.to_string().contains("já existe"));
+    assert!(error.to_string().contains("already exists"));
     assert_eq!(read(&path, "importante"), "x");
 }
 
@@ -115,7 +115,7 @@ fn continues_a_branch_of_the_remote() {
     let again = sandbox
         .repo()
         .worktree_from_remote(&sandbox.path("wt2"), "feat/ação");
-    assert!(again.unwrap_err().to_string().contains("já está aberta"));
+    assert!(again.unwrap_err().to_string().contains("is already open"));
 }
 
 #[test]
@@ -143,12 +143,16 @@ fn existing_local_branch_is_reused_only_when_nothing_is_lost() {
 
     let path = sandbox.path("wt2");
     let error = repo.worktree_from_remote(&path, "divergente").unwrap_err();
-    assert!(error.to_string().contains("mudou neste PC e no remoto"));
+    assert!(
+        error
+            .to_string()
+            .contains("both on this computer and on the remote")
+    );
     assert!(!path.exists());
     assert_eq!(git(&main, &["rev-parse", "divergente"]), kept);
 
     let error = repo.worktree_from_remote(&path, "inexistente").unwrap_err();
-    assert!(error.to_string().contains("não existe no remoto"));
+    assert!(error.to_string().contains("does not exist on the remote"));
 }
 
 #[test]

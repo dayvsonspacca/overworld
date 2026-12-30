@@ -59,7 +59,7 @@ fn push_explains_other_refusals() {
     };
     let alone = Sandbox::new();
     let outcome = alone.repo().push_default_branch().unwrap();
-    assert!(rejected(outcome).contains("remoto"));
+    assert!(rejected(outcome).contains("no remote"));
 
     let sandbox = Sandbox::with_origin();
     let main = sandbox.main();
@@ -122,7 +122,7 @@ fn pull_refuses_to_mix_or_replace_local_files() {
     let (_sandbox, main) = diverged(".env", "y");
     write(&main, "y", "sem commit");
     let error = || pull(&main, "tarefa").unwrap_err().to_string();
-    assert!(error().contains("sem commit"));
+    assert!(error().contains("uncommitted changes"));
     git(&main, &["checkout", "-q", "y"]);
 
     // Git alone would replace an ignored file in silence.
@@ -134,7 +134,7 @@ fn pull_refuses_to_mix_or_replace_local_files() {
         pull(&main, "main")
             .unwrap_err()
             .to_string()
-            .contains("não está na branch")
+            .contains("is not on the branch")
     );
 }
 
@@ -149,7 +149,7 @@ fn pull_leaves_a_merge_in_progress_alone() {
         &["merge", "-q", "--no-commit", "-s", "ours", "outra"],
     );
     let error = pull(&main, "tarefa").unwrap_err().to_string();
-    assert!(error.contains("merge em andamento"));
+    assert!(error.contains("merge is in progress"));
     git(&main, &["rev-parse", "MERGE_HEAD"]);
 }
 

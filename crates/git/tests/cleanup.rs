@@ -144,10 +144,10 @@ fn removal_refuses_to_lose_work() {
     };
 
     write(&tree.path, "novo", "x");
-    assert!(refused().contains("1 arquivo(s) sem commit"));
+    assert!(refused().contains("1 uncommitted file(s)"));
     git(&tree.path, &["add", "novo"]);
     git(&tree.path, &["commit", "-qm", "x"]);
-    assert!(refused().contains("1 commit(s) não enviado(s)"));
+    assert!(refused().contains("1 unpushed commit(s)"));
     assert!(tree.path.join("novo").exists());
 
     repo.remove_worktree(&tree.path, true).unwrap();
@@ -180,11 +180,11 @@ fn removal_refuses_what_is_not_a_linked_worktree() {
     let (repo, tree) = worktree(&sandbox, "tarefa");
     let refused =
         |path: &std::path::Path| repo.remove_worktree(path, true).unwrap_err().to_string();
-    assert!(refused(&sandbox.main()).contains("pasta principal"));
+    assert!(refused(&sandbox.main()).contains("main folder"));
     write(&sandbox.path("minha"), "x", "x");
-    assert!(refused(&sandbox.path("minha")).contains("não é uma worktree"));
+    assert!(refused(&sandbox.path("minha")).contains("is not a worktree"));
     write(&tree.path, "sub/x", "x");
-    assert!(refused(&tree.path.join("sub")).contains("não é uma worktree"));
+    assert!(refused(&tree.path.join("sub")).contains("is not a worktree"));
 
     let path = tree.path.to_str().unwrap();
     git(
@@ -192,7 +192,7 @@ fn removal_refuses_what_is_not_a_linked_worktree() {
         &["worktree", "lock", "--reason", "em uso", path],
     );
     let message = refused(&tree.path);
-    assert!(message.contains("travada") && message.contains("em uso"));
+    assert!(message.contains("is locked") && message.contains("em uso"));
     assert!(sandbox.main().join("leia.txt").exists() && tree.path.exists());
 }
 

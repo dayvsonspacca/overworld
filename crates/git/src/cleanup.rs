@@ -82,10 +82,10 @@ impl Repo {
     pub fn remove_worktree(&self, path: &Path, discard: bool) -> Result<()> {
         let entries = entries(&self.root)?;
         let Some(index) = entries.iter().position(|e| same_path(&e.path, path)) else {
-            bail!("{} não é uma worktree deste projeto.", path.display());
+            bail!("{} is not a worktree of this project.", path.display());
         };
         if index == 0 {
-            bail!("{} é a pasta principal do projeto.", path.display());
+            bail!("{} is the main folder of the project.", path.display());
         }
         let entry = &entries[index];
         if let Some(reason) = &entry.locked {
@@ -94,7 +94,7 @@ impl Repo {
                 reason => format!(" ({reason})"),
             };
             bail!(
-                "A worktree {} está travada{reason}. Destrave com `git worktree unlock` antes de apagar.",
+                "The worktree {} is locked{reason}. Unlock it with `git worktree unlock` before deleting it.",
                 path.display()
             );
         }
@@ -118,7 +118,7 @@ impl Repo {
             };
             if files > 0 || commits > 0 {
                 bail!(
-                    "A worktree {} tem trabalho que seria perdido: {files} arquivo(s) sem commit e {commits} commit(s) não enviado(s).",
+                    "The worktree {} has work that would be lost: {files} uncommitted file(s) and {commits} unpushed commit(s).",
                     path.display()
                 );
             }

@@ -101,9 +101,9 @@ impl Run {
         let program = self.program.to_string_lossy().into_owned();
         let mut child = self.command.spawn().map_err(|error| {
             if error.kind() == ErrorKind::NotFound {
-                anyhow!("O programa `{program}` não está instalado ou não está no PATH.")
+                anyhow!("The program `{program}` is not installed or not in the PATH.")
             } else {
-                anyhow!(error).context(format!("Não consegui executar `{program}`."))
+                anyhow!(error).context(format!("Could not run `{program}`"))
             }
         })?;
         // Fed from another thread: git may fill its output before reading it all.
@@ -115,7 +115,7 @@ impl Run {
         });
         let output = child
             .wait_with_output()
-            .with_context(|| format!("Não consegui ler a resposta de `{program}`."))?;
+            .with_context(|| format!("Could not read the output of `{program}`"))?;
         if let Some(feeder) = feeder {
             let _ = feeder.join();
         }
@@ -175,9 +175,9 @@ fn explain(message: &str) -> String {
         "empty ident",
         "unable to auto-detect email",
     ]) {
-        "O git não sabe quem é você. Configure com `git config --global user.name` e `git config --global user.email`."
+        "Git does not know who you are. Set it with `git config --global user.name` and `git config --global user.email`."
     } else if has(&["Host key verification failed"]) {
-        "O servidor do remoto ainda não é conhecido neste PC. Conecte uma vez pelo terminal com `ssh` para aceitá-lo."
+        "This computer does not know the server of the remote yet. Connect to it once with `ssh` in a terminal to accept it."
     } else if has(&[
         "Permission denied (",
         "Authentication failed",
@@ -185,7 +185,7 @@ fn explain(message: &str) -> String {
         "could not read Password",
         "terminal prompts disabled",
     ]) {
-        "O remoto recusou o seu acesso. Confira a chave SSH ou o login do git neste PC."
+        "The remote denied you access. Check the SSH key or the Git credentials of this computer."
     } else if has(&[
         "Could not resolve host",
         "Connection timed out",
@@ -193,15 +193,15 @@ fn explain(message: &str) -> String {
         "Network is unreachable",
         "Failed to connect",
     ]) {
-        "Não consegui falar com o remoto. Confira a internet e o endereço dele."
+        "Could not reach the remote. Check its address and your internet connection."
     } else if has(&["dubious ownership"]) {
-        "Esta pasta pertence a outro usuário, e o git não confia nela."
+        "This folder belongs to another user, and Git does not trust it."
     } else if has(&["index.lock"]) {
-        "Outro git está usando esta pasta. Espere ele terminar e tente de novo."
+        "Another Git command is using this folder. Wait for it to finish and try again."
     } else if message.is_empty() {
-        return "O git falhou sem dizer o motivo.".into();
+        return "Git failed without saying why.".into();
     } else {
-        return format!("O git recusou: {message}");
+        return format!("Git refused: {message}");
     };
     format!("{hint}\n\n{message}")
 }
@@ -277,8 +277,8 @@ mod tests {
 
     #[test]
     fn missing_program_is_explained() {
-        let error = Run::new("programa-que-nao-existe").run().err().unwrap();
-        assert!(error.to_string().contains("não está instalado"));
+        let error = Run::new("program-that-does-not-exist").run().err().unwrap();
+        assert!(error.to_string().contains("is not installed"));
     }
 
     #[test]
@@ -292,7 +292,7 @@ mod tests {
     #[test]
     fn known_failures_come_with_a_hint_and_the_original_message() {
         let text = explain("git@github.com: Permission denied (publickey).\n");
-        assert!(text.contains("chave SSH") && text.contains("publickey"));
+        assert!(text.contains("SSH key") && text.contains("publickey"));
         assert!(explain("fatal: something odd").contains("something odd"));
     }
 }

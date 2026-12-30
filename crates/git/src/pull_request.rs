@@ -25,7 +25,7 @@ pub fn open_pull_request(dir: &Path, branch: &str, title: &str, body: &str) -> R
     let repo = Repo::open(dir)?;
     let remote = repo
         .remote_url()
-        .context("O projeto não tem um remoto chamado origin.")?;
+        .context("The project has no remote called origin.")?;
     let remote = without_ssh_alias("ssh", remote);
     let base = repo.default_branch()?;
     if signed_in("gh", &remote) {
@@ -92,7 +92,10 @@ fn create(
         .run()?;
     let already_exists = created.stderr.contains("already exists");
     if !created.ok() && !already_exists {
-        bail!("O `gh` não criou o PR: {}", created.stderr.trim());
+        bail!(
+            "`gh` did not create the pull request: {}",
+            created.stderr.trim()
+        );
     }
     let output = if already_exists {
         created.stderr
@@ -102,7 +105,7 @@ fn create(
     let url = output
         .split_whitespace()
         .rfind(|word| word.starts_with("https://") && word.contains("/pull/"))
-        .context("O `gh` não informou o endereço do PR.")?;
+        .context("`gh` did not give the address of the pull request.")?;
     Ok(PullRequest::Created {
         url: url.to_owned(),
     })
@@ -120,7 +123,7 @@ pub fn compose_url(
         .filter(|url| url.host.contains("github") || url.host.contains("gitlab"));
     let Some(site) = site else {
         bail!(
-            "Não sei abrir um PR em {}. A branch {branch} já pode ser usada para abrir um pelo site.",
+            "The IDE does not know how to open a pull request on {}. You can open one from the branch {branch} on its site.",
             normalize_remote(remote)
         );
     };
@@ -252,6 +255,9 @@ exit 1"#;
             assert!(signed_in(gh, "https://github.com/me/app"));
             assert!(!signed_in(gh, "https://gitlab.com/me/app"));
         });
-        assert!(!signed_in("gh-que-nao-existe", "https://github.com/me/app"));
+        assert!(!signed_in(
+            "gh-that-does-not-exist",
+            "https://github.com/me/app"
+        ));
     }
 }

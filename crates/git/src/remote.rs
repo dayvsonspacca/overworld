@@ -36,11 +36,11 @@ pub enum PullOutcome {
 pub fn push(dir: &Path, branch: &str) -> Result<PushOutcome> {
     let name = format!("refs/heads/{branch}");
     if resolve(dir, &name)?.is_none() {
-        bail!("A branch {branch} não existe neste PC.");
+        bail!("The branch {branch} does not exist on this computer.");
     }
     if origin_url(dir)?.is_none() {
         return Ok(PushOutcome::Rejected(
-            "O projeto não tem um remoto chamado origin.".into(),
+            "The project has no remote called origin.".into(),
         ));
     }
     let pushed = git_network(dir)?
@@ -91,7 +91,7 @@ fn with_remote_words(reason: &str, stderr: &str) -> String {
         .map(str::trim)
         .filter(|line| !line.is_empty())
         .collect();
-    let mut text = format!("O remoto recusou o envio: {reason}");
+    let mut text = format!("The remote refused the push: {reason}");
     if !words.is_empty() {
         text = format!("{text}\n\n{}", words.join("\n"));
     }
@@ -101,20 +101,21 @@ fn with_remote_words(reason: &str, stderr: &str) -> String {
 /// Merges the remote copy of the branch into the checkout at `dir`.
 pub fn pull(dir: &Path, branch: &str) -> Result<PullOutcome> {
     if current_branch(dir)?.as_deref() != Some(branch) {
-        bail!("A pasta {} não está na branch {branch}.", dir.display());
+        bail!(
+            "The folder {} is not on the branch {branch}.",
+            dir.display()
+        );
     }
     if !uncommitted(dir)?.is_empty() {
-        bail!("Há mudanças sem commit. Faça o commit antes de trazer as do remoto.");
+        bail!("There are uncommitted changes. Commit them before pulling.");
     }
     if resolve(dir, "MERGE_HEAD")?.is_some() {
-        bail!(
-            "Há um merge em andamento. Conclua com um commit antes de trazer as mudanças do remoto."
-        );
+        bail!("A merge is in progress. Finish it with a commit before pulling.");
     }
     fetch_branch(dir, branch)?;
     let remote = format!("refs/remotes/origin/{branch}");
     let theirs = resolve(dir, &remote)?
-        .with_context(|| format!("A branch {branch} não existe no remoto."))?;
+        .with_context(|| format!("The branch {branch} does not exist on the remote."))?;
     if is_ancestor(dir, &theirs, "HEAD")? {
         return Ok(PullOutcome::UpToDate);
     }
@@ -161,7 +162,7 @@ fn refuse_overwrite(dir: &Path, theirs: &str) -> Result<()> {
         .collect();
     if !files.is_empty() {
         bail!(
-            "As mudanças do remoto sobrescreveriam arquivos que ainda não estão no git: {}. Mova ou apague esses arquivos e tente de novo.",
+            "The changes from the remote would overwrite files that are not in Git yet: {}. Move or delete them and try again.",
             files.join(", ")
         );
     }
@@ -177,7 +178,7 @@ impl Repo {
     pub fn remote_branches(&self) -> Result<Vec<String>> {
         const PREFIX: &str = "refs/remotes/origin/";
         if self.remote_url().is_none() {
-            bail!("O projeto não tem um remoto chamado origin.");
+            bail!("The project has no remote called origin.");
         }
         git_network(&self.root)?
             .args(["fetch", "--prune", "--no-recurse-submodules"])

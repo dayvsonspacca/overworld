@@ -240,7 +240,7 @@ fn untracked_and_ignored_files_are_not_overwritten() {
         write(&main, "ação nova.txt", "do usuário");
         let before = snapshot(&main);
         let error = sandbox.repo().squash_merge("tarefa", "x").unwrap_err();
-        assert!(error.to_string().contains("sobrescreveria"), "{error}");
+        assert!(error.to_string().contains("would overwrite"), "{error}");
         assert_eq!(snapshot(&main), before);
         assert_eq!(read(&main, "ação nova.txt"), "do usuário");
     }
@@ -251,9 +251,9 @@ fn merge_explains_impossible_requests() {
     let sandbox = with_branch();
     let repo = sandbox.repo();
     let error = |branch, message| repo.squash_merge(branch, message).unwrap_err().to_string();
-    assert!(error("main", "x").contains("principal"));
-    assert!(error("nada", "x").contains("não existe"));
-    assert!(error("tarefa", "\n").contains("mensagem"));
+    assert!(error("main", "x").contains("default one"));
+    assert!(error("nada", "x").contains("does not exist"));
+    assert!(error("tarefa", "\n").contains("Write a message"));
 }
 
 #[test]

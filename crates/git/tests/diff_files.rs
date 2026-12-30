@@ -82,15 +82,15 @@ fn diff_replaces_what_cannot_be_shown() {
 
     let files = diff(&main, &base).unwrap();
     let image = find(&files, "imagem.png");
-    assert_eq!(image.before, "(arquivo binário, 6 bytes)");
-    assert_eq!(image.after, "(arquivo binário, 8 bytes)");
+    assert_eq!(image.before, "(binary file, 6 bytes)");
+    assert_eq!(image.after, "(binary file, 8 bytes)");
     assert_eq!((image.added, image.removed), (0, 0));
     assert_eq!(find(&files, "nova.png").before, "");
     assert_eq!(find(&files, "nova.png").added, 0);
     let grown = find(&files, "cresce.txt");
-    assert_eq!(grown.before, "(arquivo de texto, 6 bytes)");
-    assert_eq!(grown.after, "(arquivo grande demais para mostrar, 1,1 MB)");
-    assert!(find(&files, "gigante.txt").before.contains("grande demais"));
+    assert_eq!(grown.before, "(text file, 6 bytes)");
+    assert_eq!(grown.after, "(file too large to show, 1.1 MB)");
+    assert!(find(&files, "gigante.txt").before.contains("too large"));
     assert_eq!(find(&files, "novo gigante.txt").added, 200_000);
 }
 
@@ -153,7 +153,11 @@ fn diff_shows_links_and_inner_repositories_without_following() {
     commit(&main.join("dentro"), "x", "x");
     let files = diff(&main, "HEAD").unwrap();
     assert_eq!(find(&files, "link").after, "../fora/segredo");
-    assert!(find(&files, "dentro").after.contains("outro repositório"));
+    assert!(
+        find(&files, "dentro")
+            .after
+            .contains("another Git repository")
+    );
 }
 
 #[test]
@@ -203,13 +207,13 @@ fn reads_only_text_inside_the_folder() {
     let error = |path: &str| read_file(&main, path).unwrap_err().to_string();
 
     assert_eq!(read_file(&main, "pasta/a ç.txt").unwrap(), "olá");
-    assert!(error("../fora/segredo").contains("fora da pasta"));
-    assert!(error("pasta/../../fora/segredo").contains("fora da pasta"));
+    assert!(error("../fora/segredo").contains("outside the project folder"));
+    assert!(error("pasta/../../fora/segredo").contains("outside the project folder"));
     let absolute = sandbox.path("fora/segredo");
-    assert!(error(absolute.to_str().unwrap()).contains("fora da pasta"));
-    assert!(error("nada").contains("não existe"));
-    assert!(error("pasta").contains("não é um arquivo"));
-    assert!(error("binário").contains("binário"));
+    assert!(error(absolute.to_str().unwrap()).contains("outside the project folder"));
+    assert!(error("nada").contains("does not exist"));
+    assert!(error("pasta").contains("is not a file"));
+    assert!(error("binário").contains("is a binary file"));
     assert!(error("grande").contains("2 MB"));
 
     #[cfg(unix)]
@@ -218,8 +222,8 @@ fn reads_only_text_inside_the_folder() {
         symlink(&absolute, main.join("link")).unwrap();
         symlink(sandbox.path("fora"), main.join("pasta/link")).unwrap();
         symlink("pasta/a ç.txt", main.join("bom")).unwrap();
-        assert!(error("link").contains("fora da pasta"));
-        assert!(error("pasta/link/segredo").contains("fora da pasta"));
+        assert!(error("link").contains("outside the project folder"));
+        assert!(error("pasta/link/segredo").contains("outside the project folder"));
         assert_eq!(read_file(&main, "bom").unwrap(), "olá");
     }
 }

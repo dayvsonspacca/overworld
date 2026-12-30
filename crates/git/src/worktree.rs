@@ -85,10 +85,10 @@ impl Repo {
         let path = free_path(path)?;
         self.forget_missing(&path, branch)?;
         if self.local(branch)?.is_some() {
-            bail!("A branch {branch} já existe.");
+            bail!("The branch {branch} already exists.");
         }
         let base = resolve(&self.root, &format!("{from}^{{commit}}"))?
-            .with_context(|| format!("Não achei o commit {from}."))?;
+            .with_context(|| format!("Could not find the commit {from}."))?;
         self.add_new_branch(&path, branch, &base)?;
         Ok(Worktree {
             path: self.listed_path(path)?,
@@ -107,13 +107,13 @@ impl Repo {
         self.forget_missing(&path, branch)?;
         if let Some(entry) = entries(&self.root)?.iter().find(|e| e.branch == branch) {
             bail!(
-                "A branch {branch} já está aberta em {}.",
+                "The branch {branch} is already open in {}.",
                 entry.path.display()
             );
         }
         let remote = format!("refs/remotes/origin/{branch}");
         let tip = resolve(&self.root, &remote)?
-            .with_context(|| format!("A branch {branch} não existe no remoto."))?;
+            .with_context(|| format!("The branch {branch} does not exist on the remote."))?;
 
         let head = match self.local(branch)? {
             Some(local) => self.reuse_branch(&path, branch, &local, &tip)?,
@@ -165,7 +165,7 @@ impl Repo {
             .run()?
             .ok();
         if !valid || branch.starts_with('-') || branch == "HEAD" {
-            bail!("{branch:?} não é um nome de branch válido.");
+            bail!("{branch:?} is not a valid branch name.");
         }
         Ok(())
     }
@@ -181,7 +181,7 @@ impl Repo {
             self.undo_add(path);
             let _ = git(&self.root).args(["branch", "-D", "--", branch]).run();
         }
-        added.with_context(|| format!("Não consegui criar a worktree da branch {branch}."))
+        added.with_context(|| format!("Could not create the worktree of the branch {branch}"))
     }
 
     /// Opens an existing branch, moved forward to `tip` when it is behind.
@@ -190,7 +190,7 @@ impl Repo {
         let behind = is_ancestor(&self.root, local, tip)?;
         if !behind && !is_ancestor(&self.root, tip, local)? {
             bail!(
-                "A branch {branch} mudou neste PC e no remoto. Junte as duas antes de continuar, ou apague a branch local."
+                "The branch {branch} changed both on this computer and on the remote. Merge the two before continuing, or delete the local branch."
             );
         }
         let head = if behind { tip } else { local };
@@ -218,7 +218,7 @@ impl Repo {
             self.undo_add(path);
             let _ = move_to(local, head);
         }
-        added.with_context(|| format!("Não consegui criar a worktree da branch {branch}."))?;
+        added.with_context(|| format!("Could not create the worktree of the branch {branch}"))?;
         Ok(head.to_owned())
     }
 
@@ -273,7 +273,7 @@ impl Repo {
             let target = fs::canonicalize(root.join(folder));
             if target.is_ok_and(|target| target.starts_with(&root)) {
                 fs::copy(&from, &to)
-                    .with_context(|| format!("Não consegui copiar {}.", from.display()))?;
+                    .with_context(|| format!("Could not copy {}", from.display()))?;
             }
         }
         Ok(())
@@ -281,13 +281,13 @@ impl Repo {
 }
 
 fn free_path(path: &Path) -> Result<PathBuf> {
-    let path = std::path::absolute(path).context("Endereço de pasta inválido.")?;
+    let path = std::path::absolute(path).context("Invalid folder path")?;
     let free = match fs::read_dir(&path) {
         Ok(mut items) => items.next().is_none(),
         Err(_) => fs::symlink_metadata(&path).is_err(),
     };
     if !free {
-        bail!("A pasta {} já existe.", path.display());
+        bail!("The folder {} already exists.", path.display());
     }
     Ok(path)
 }
@@ -295,7 +295,7 @@ fn free_path(path: &Path) -> Result<PathBuf> {
 /// Updates the remote copy of one branch.
 pub(crate) fn fetch_branch(dir: &Path, branch: &str) -> Result<()> {
     if crate::repo::origin_url(dir)?.is_none() {
-        bail!("O projeto não tem um remoto chamado origin.");
+        bail!("The project has no remote called origin.");
     }
     let fetched = git_network(dir)?
         .args(["fetch", "--no-recurse-submodules", "--no-write-fetch-head"])
@@ -303,7 +303,7 @@ pub(crate) fn fetch_branch(dir: &Path, branch: &str) -> Result<()> {
         .arg(format!("+refs/heads/{branch}:refs/remotes/origin/{branch}"))
         .run()?;
     if fetched.stderr.contains("couldn't find remote ref") {
-        bail!("A branch {branch} não existe no remoto.");
+        bail!("The branch {branch} does not exist on the remote.");
     }
     if !fetched.ok() {
         bail!(fetched.explain());

@@ -23,7 +23,7 @@ impl Repo {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
         if !path.is_dir() {
-            bail!("A pasta {} não existe.", path.display());
+            bail!("The folder {} does not exist.", path.display());
         }
         check_version()?;
         let found = git(path)
@@ -32,7 +32,7 @@ impl Repo {
             .run()?;
         if !found.ok() {
             if found.stderr.contains("not a git repository") {
-                bail!("A pasta {} não é um repositório git.", path.display());
+                bail!("The folder {} is not a Git repository.", path.display());
             }
             bail!(found.explain());
         }
@@ -48,13 +48,13 @@ impl Repo {
         };
         let Some(root) = root else {
             bail!(
-                "O repositório de {} não tem uma pasta de trabalho principal.",
+                "The repository of {} has no main working folder.",
                 path.display()
             );
         };
         if resolve(&root, "HEAD^{commit}")?.is_none() {
             bail!(
-                "O repositório {} ainda não tem nenhum commit. Faça o primeiro e abra de novo.",
+                "The repository {} has no commits yet. Make the first one and open it again.",
                 root.display()
             );
         }
@@ -93,13 +93,12 @@ impl Repo {
                 }
             }
         }
-        current_branch(&self.root)?
-            .context("Não consegui descobrir a branch principal do repositório.")
+        current_branch(&self.root)?.context("Could not find the default branch of the repository.")
     }
 
     /// Commit checked out in the main checkout.
     pub fn head(&self) -> Result<String> {
-        resolve(&self.root, "HEAD^{commit}")?.context("O repositório não tem nenhum commit.")
+        resolve(&self.root, "HEAD^{commit}")?.context("The repository has no commits.")
     }
 }
 
@@ -131,7 +130,7 @@ fn check_version() -> Result<()> {
     let text = Run::new("git").arg("--version").text()?;
     if parse_version(&text).is_some_and(|version| version < OLDEST_GIT) {
         let (major, minor) = OLDEST_GIT;
-        bail!("O git instalado é antigo ({text}). Instale o {major}.{minor} ou mais novo.");
+        bail!("The installed Git is too old ({text}). Install {major}.{minor} or newer.");
     }
     RECENT.get_or_init(|| ());
     Ok(())

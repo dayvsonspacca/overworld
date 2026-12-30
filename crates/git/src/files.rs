@@ -97,9 +97,9 @@ fn tree_order(entry: &FileEntry) -> Vec<(bool, String, String)> {
 /// Reads a text file, never leaving `dir`.
 pub fn read_file(dir: &Path, relative: &str) -> Result<String> {
     let path = inside(dir, relative)?;
-    let missing = || format!("Não consegui abrir o arquivo {relative}.");
+    let missing = || format!("Could not open the file {relative}");
     if !fs::metadata(&path).with_context(missing)?.is_file() {
-        bail!("{relative} não é um arquivo.");
+        bail!("{relative} is not a file.");
     }
     let mut bytes = Vec::new();
     File::open(&path)
@@ -108,10 +108,10 @@ pub fn read_file(dir: &Path, relative: &str) -> Result<String> {
         .read_to_end(&mut bytes)
         .with_context(missing)?;
     if is_binary(&bytes) {
-        bail!("{relative} é um arquivo binário, e a IDE só mostra texto.");
+        bail!("{relative} is a binary file, and the IDE only shows text.");
     }
     if bytes.len() as u64 > READ_LIMIT {
-        bail!("{relative} tem mais de 2 MB e é grande demais para mostrar.");
+        bail!("{relative} is over 2 MB, which is too large to show.");
     }
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
@@ -127,12 +127,12 @@ fn inside(dir: &Path, relative: &str) -> Result<PathBuf> {
         );
     if relative_only {
         let root = fs::canonicalize(dir)
-            .with_context(|| format!("A pasta {} não existe.", dir.display()))?;
+            .with_context(|| format!("The folder {} does not exist", dir.display()))?;
         let path = fs::canonicalize(root.join(wanted))
-            .with_context(|| format!("O arquivo {relative} não existe."))?;
+            .with_context(|| format!("The file {relative} does not exist"))?;
         if path.starts_with(&root) {
             return Ok(path);
         }
     }
-    bail!("{relative} fica fora da pasta do projeto, e a IDE não abre.")
+    bail!("{relative} is outside the project folder, and the IDE does not open it.")
 }
