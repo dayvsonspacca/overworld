@@ -154,6 +154,13 @@ impl Repo {
             .collect()
     }
 
+    /// Makes the worktrees work again after the main checkout moved to another folder, which breaks
+    /// the links from them to it.
+    pub fn repair_worktrees(&self) -> Result<()> {
+        git(&self.root).args(["worktree", "repair"]).output()?;
+        Ok(())
+    }
+
     pub(crate) fn local(&self, branch: &str) -> Result<Option<String>> {
         resolve(&self.root, &format!("refs/heads/{branch}"))
     }
