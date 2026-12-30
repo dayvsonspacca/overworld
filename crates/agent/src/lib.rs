@@ -6,6 +6,7 @@ mod client;
 mod form;
 pub mod gate;
 mod live;
+pub mod mcp;
 pub mod process;
 mod prompt;
 mod questions;
