@@ -53,6 +53,9 @@ pub(crate) fn start(
     runtime.spawn(async move {
         // In order, so that a stop never gets ahead of the message it stops.
         while let Some(command) = received.recv().await {
+            if worker.is_quitting() {
+                return;
+            }
             if let Err(error) = worker.run(command.clone()).await {
                 worker.failed(command, &error);
             }

@@ -92,6 +92,10 @@ impl Core {
             return Ok(agent.clone());
         }
         self.prepare_agent().await?;
+        // What starts after `Quit` killed everything would stay behind.
+        if self.is_quitting() {
+            return Err(PromptError::Failed("Overworld is closing.".into()));
+        }
         let started = self.claude.backend.start().await;
         let started = started.map_err(|error| {
             let error = words(&error);
