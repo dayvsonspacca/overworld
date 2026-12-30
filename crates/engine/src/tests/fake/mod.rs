@@ -1,5 +1,8 @@
 //! An agent that does what the messages say, line by line. See `script.rs` for what they can say.
+//!
+//! It speaks its own way (`adapter.rs`), so the engine cannot depend on how the real ones do.
 
+mod adapter;
 mod gate;
 mod script;
 mod server;
@@ -14,11 +17,11 @@ use anyhow::Result;
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use overworld_agent::Agent;
+use overworld_agent::providers::{Backend, Progress};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use self::script::Step;
-use crate::connector::{Backend, Progress};
 use crate::core::lock;
 
 /// What the engine asked of the agent, in order.
@@ -184,7 +187,7 @@ impl Backend for Installed {
         async move {
             fake.reach("start").await;
             fake.note(Did::Start);
-            Agent::over(server::start(&fake)).await
+            Agent::over(server::start(&fake), &adapter::Fake).await
         }
         .boxed()
     }

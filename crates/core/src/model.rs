@@ -25,8 +25,11 @@ macro_rules! id {
 }
 
 /// A coding agent that Overworld can connect to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
 pub enum Provider {
+    #[default]
     Claude,
 }
 

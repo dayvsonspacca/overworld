@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use overworld_core::engine::{Command, Engine, Event};
 use overworld_core::model::{
-    Message, MessageBody, Project, ProjectId, Question, QuestionId, Thread, ThreadId, ThreadState,
-    Worktree,
+    Message, MessageBody, Project, ProjectId, Provider, Question, QuestionId, Thread, ThreadId,
+    ThreadState, Worktree,
 };
 
 use super::fake::Fake;
@@ -41,7 +41,7 @@ impl Ide {
         let emit = Box::new(move |event| {
             let _ = lock(&sender).send(event);
         });
-        let engine = commands::start(data_dir.into(), emit, agent.backend()).unwrap();
+        let engine = commands::start(data_dir.into(), emit, Provider::default(), agent.backend()).unwrap();
         let mut ide = Self {
             engine: Some(engine),
             events,

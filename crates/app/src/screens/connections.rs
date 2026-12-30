@@ -228,7 +228,7 @@ mod tests {
     use super::*;
     use crate::demo;
 
-    const ONLY: Provider = Provider::Claude;
+    const ONLY: Provider = Provider::ALL[0];
 
     #[test]
     fn the_sign_in_waits_for_the_browser_until_the_engine_answers() {
@@ -253,8 +253,8 @@ mod tests {
 
     #[test]
     fn models_go_without_the_name_of_their_maker() {
-        assert_eq!(model_name("Claude Opus 5.6"), "Opus 5.6");
+        assert_eq!(model_name(&format!("{} Opus 5.6", ONLY.name())), "Opus 5.6");
         assert_eq!(model_name("Default (recommended)"), "Default (recommended)");
-        assert_eq!(model_name("Claudette"), "Claudette");
+        assert_eq!(model_name(&format!("{}tte 1", ONLY.name())), format!("{}tte 1", ONLY.name()));
     }
 }

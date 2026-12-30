@@ -7,15 +7,15 @@
 //!   --cancel-after S    interrupts the first message after S seconds
 //!   --wait S            keeps the session open for S seconds at the end
 //!   --quit              ends without closing the session, as when the user leaves the IDE
-//!   --options JSON      options for the agent
 
 use std::io::{BufRead, Write, stdout};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
-use overworld_agent::{Agent, Opened, Prompt, Session, SessionOptions, Update, adapter, process};
-use overworld_core::model::Question;
+use overworld_agent::{Opened, Prompt, Session, SessionOptions, Update, process, providers};
+use overworld_core::model::{Provider, Question};
 
 #[derive(Default)]
 struct Args {
@@ -26,7 +26,6 @@ struct Args {
     cancel_after: Option<Duration>,
     wait: Duration,
     quit: bool,
-    options: serde_json::Value,
     folder: PathBuf,
     messages: Vec<String>,
 }
@@ -47,7 +46,6 @@ fn args() -> Result<Args> {
             }
             "--wait" => parsed.wait = Duration::from_secs(value()?.parse()?),
             "--quit" => parsed.quit = true,
-            "--options" => parsed.options = serde_json::from_str(&value()?)?,
             _ => free.push(arg),
         }
     }
@@ -63,19 +61,18 @@ async fn main() -> Result<()> {
     let mut args = args()?;
     let data = PathBuf::from(std::env::var_os("HOME").context("No HOME")?)
         .join(".local/share/overworld-ide");
-    let adapter = tokio::task::spawn_blocking(move || {
-        adapter::ensure(&data, |percent| eprintln!("download {percent}%"))
-    })
-    .await??;
+    let backend = providers::backend(Provider::default(), data);
+    let progress = Arc::new(|percent| eprintln!("download {percent}%"));
+    backend.install(progress).await?;
 
     let start = Instant::now();
-    let agent = Agent::start(&adapter).await?;
+    let agent = backend.start().await?;
     eprintln!("[started in {:?}]", start.elapsed());
 
     let options = |cwd: PathBuf| SessionOptions {
         cwd,
         model: args.model.clone(),
-        provider_options: args.options.clone(),
+        guard: None,
         mcp_servers: Vec::new(),
     };
     let start = Instant::now();

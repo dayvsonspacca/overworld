@@ -49,7 +49,7 @@ pub const ALL: &[Scene] = &[
     ("first-use-unavailable", |s| {
         first_use(s, AgentStatus::Unavailable("could not download: no internet connection.".into()));
     }),
-    ("signed-out", |s| s.apply(Event::Agent { provider: Provider::Claude, status: AgentStatus::SignedOut })),
+    ("signed-out", |s| s.apply(Event::Agent { provider: Provider::default(), status: AgentStatus::SignedOut })),
     ("settings", settings::opened),
     ("settings-rail", |s| {
         shell::toggle_sidebar(s);
@@ -57,7 +57,7 @@ pub const ALL: &[Scene] = &[
     }),
     ("settings-menu", |s| s.shell.menu_open = true),
     ("settings-signed-out", |s| {
-        s.apply(Event::Agent { provider: Provider::Claude, status: AgentStatus::SignedOut });
+        s.apply(Event::Agent { provider: Provider::default(), status: AgentStatus::SignedOut });
         settings::opened(s);
     }),
     ("settings-no-models", settings::no_models),
@@ -157,7 +157,7 @@ fn quit(s: &mut State) {
 
 fn first_use(s: &mut State, status: AgentStatus) {
     *s = demo::first_use_state();
-    s.apply(Event::Agent { provider: Provider::Claude, status });
+    s.apply(Event::Agent { provider: Provider::default(), status });
 }
 
 fn branches(s: &mut State, project: &str) {

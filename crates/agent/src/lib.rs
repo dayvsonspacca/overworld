@@ -1,20 +1,21 @@
-//! Agent sessions over ACP, the adapter that speaks it and the gate.
+//! Agent sessions over ACP, what is particular to each provider, and the gate.
 
-pub mod adapter;
-pub mod auth;
+mod adapter;
 mod client;
 mod form;
 pub mod gate;
+pub mod install;
 mod live;
 pub mod mcp;
 pub mod process;
 mod prompt;
+pub mod providers;
 mod questions;
 mod session;
 mod tools;
 mod updates;
 
-pub use adapter::Adapter;
+pub use adapter::{Act, Adapter, Guard, Refusal};
 pub use client::Agent;
 pub use prompt::Prompt;
 pub use session::{McpServer, Opened, PromptError, Session, SessionOptions, StopReason};

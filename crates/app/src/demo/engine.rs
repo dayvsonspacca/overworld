@@ -167,7 +167,7 @@ impl Demo {
 
     fn load(&self) {
         let agent = self.data().agent.clone();
-        (self.emit)(Event::Agent { provider: Provider::Claude, status: agent });
+        (self.emit)(Event::Agent { provider: Provider::default(), status: agent });
         self.say_settings();
         self.say_lists();
     }

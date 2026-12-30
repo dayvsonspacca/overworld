@@ -1,16 +1,16 @@
 //! Sign-in through the agent's own CLI. The IDE never sees the credential.
 
+use std::path::Path;
 use std::process::Stdio;
 
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use tokio::process::Command;
 
-use crate::Adapter;
-use crate::process::clean_environment;
+use super::environment;
 
 /// Whether the CLI has a usable login on this machine.
-pub async fn signed_in(adapter: &Adapter) -> Result<bool> {
+pub(super) async fn signed_in(executable: &Path) -> Result<bool> {
     /// The output also has personal data. Only this field is read, and nothing is logged.
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
@@ -18,7 +18,7 @@ pub async fn signed_in(adapter: &Adapter) -> Result<bool> {
         logged_in: bool,
     }
 
-    let output = cli(adapter, &["auth", "status", "--json"])
+    let output = cli(executable, &["auth", "status", "--json"])
         .stdout(Stdio::piped())
         .output()
         .await
@@ -32,8 +32,8 @@ pub async fn signed_in(adapter: &Adapter) -> Result<bool> {
 
 /// Opens the official sign-in page in the browser and waits for it to finish.
 /// Dropping the future gives up.
-pub async fn sign_in(adapter: &Adapter) -> Result<()> {
-    let status = cli(adapter, &["auth", "login", "--claudeai"])
+pub(super) async fn sign_in(executable: &Path) -> Result<()> {
+    let status = cli(executable, &["auth", "login", "--claudeai"])
         .stdout(Stdio::null())
         .status()
         .await
@@ -45,14 +45,14 @@ pub async fn sign_in(adapter: &Adapter) -> Result<()> {
 }
 
 /// Not marked as started by the IDE: the browser may be born from here, and must survive it.
-fn cli(adapter: &Adapter, args: &[&str]) -> Command {
-    let mut command = Command::new(&adapter.cli);
+fn cli(executable: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(executable);
     command
         .args(args)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .kill_on_drop(true);
-    clean_environment(&mut command);
+    environment::clean(&mut command);
     #[cfg(windows)]
     command.creation_flags(crate::process::CREATE_NO_WINDOW);
     command

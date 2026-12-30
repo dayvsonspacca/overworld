@@ -1,4 +1,4 @@
-//! The connection to the adapter, shared by every session.
+//! The connection to the agent, shared by every session.
 
 use std::collections::VecDeque;
 use std::process::Stdio;
@@ -23,16 +23,17 @@ use tokio_util::compat::{TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
 
 use crate::Adapter;
 use crate::live::{Sessions, elicitation_session};
-use crate::process::{Process, clean_environment, lock};
+use crate::process::{Process, lock};
 
 const START_TIMEOUT: Duration = Duration::from_secs(60);
 const STDERR_LINES: usize = 8;
 
-/// A running adapter. Clones share it, and it ends with the last clone and the last session.
+/// A running agent. Clones share it, and it ends with the last clone and the last session.
 #[derive(Clone)]
 pub struct Agent(Arc<Inner>);
 
 struct Inner {
+    adapter: &'static dyn Adapter,
     connection: ConnectionTo<acp::Agent>,
     sessions: Arc<Sessions>,
     /// Why the agent ended, once it did.
@@ -42,19 +43,8 @@ struct Inner {
 }
 
 impl Agent {
-    pub async fn start(adapter: &Adapter) -> Result<Self> {
-        let mut command = Command::new(&adapter.acp);
-        clean_environment(&mut command);
-        command.env("CLAUDE_CODE_EXECUTABLE", &adapter.cli);
-        // Not the folder of any project: the sessions say theirs.
-        if let Some(folder) = adapter.acp.parent() {
-            command.current_dir(folder);
-        }
-        Self::start_command(command).await
-    }
-
     /// Starts any ACP agent that speaks through stdin and stdout.
-    pub async fn start_command(mut command: Command) -> Result<Self> {
+    pub async fn start(mut command: Command, adapter: &'static dyn Adapter) -> Result<Self> {
         command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -67,19 +57,23 @@ impl Agent {
             bail!("Could not talk to the agent.");
         };
         let transport = ByteStreams::new(stdin.compat_write(), stdout.compat());
-        Self::connect(transport, Some((process, stderr))).await
+        Self::connect(transport, adapter, Some((process, stderr))).await
     }
 
     /// Connects to an agent that already runs, such as a fake one inside a test.
-    pub async fn over(transport: impl ConnectTo<Client> + 'static) -> Result<Self> {
-        Self::connect(transport, None).await
+    pub async fn over(
+        transport: impl ConnectTo<Client> + 'static,
+        adapter: &'static dyn Adapter,
+    ) -> Result<Self> {
+        Self::connect(transport, adapter, None).await
     }
 
     async fn connect(
         transport: impl ConnectTo<Client> + 'static,
+        adapter: &'static dyn Adapter,
         process: Option<(Process, ChildStderr)>,
     ) -> Result<Self> {
-        let sessions = Arc::new(Sessions::default());
+        let sessions = Arc::new(Sessions::new(adapter));
         let (connected, connection) = oneshot::channel();
         let (_stop, stopped) = oneshot::channel();
         let (kill, killed) = oneshot::channel();
@@ -102,6 +96,7 @@ impl Agent {
             bail!(cause(ended_early).await);
         };
         let agent = Self(Arc::new(Inner {
+            adapter,
             connection,
             sessions,
             ended,
@@ -130,6 +125,11 @@ impl Agent {
         self.0.ended.borrow().is_none()
             && !self.0.connection.is_incoming_closed()
             && self.0.connection.termination().is_none()
+    }
+
+    #[must_use]
+    pub fn adapter(&self) -> &'static dyn Adapter {
+        self.0.adapter
     }
 
     pub(crate) fn connection(&self) -> &ConnectionTo<acp::Agent> {

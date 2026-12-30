@@ -6,11 +6,12 @@ mod git;
 mod shell;
 mod windows;
 
+use overworld_core::model::Provider;
 use serde_json::{Value, json};
 
-use super::decide::decide_on;
 use super::place::{Machine, System};
-use super::{Decision, Scope};
+use super::{Decision, Scope, decide};
+use crate::providers;
 
 const MAIN: &str = "/home/ana/loja";
 const WORKTREE: &str = "/home/ana/.local/share/overworld/loja/t1";
@@ -55,6 +56,12 @@ fn without_worktree() -> Scope {
         main_dir: MAIN.into(),
         worktree: None,
     }
+}
+
+/// From what the agent sends to what is decided.
+fn decide_on(machine: &Machine, input: &Value, scope: &Scope) -> Decision {
+    let intent = providers::adapter(Provider::default()).intent(input);
+    decide::decide_on(machine, &intent, scope)
 }
 
 fn call(tool: &str, input: Value, cwd: &str) -> Value {

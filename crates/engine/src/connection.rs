@@ -5,9 +5,8 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use futures::FutureExt;
-use overworld_agent::gate::{Ticket, hook_settings};
-use overworld_agent::{Agent, Opened, PromptError, Session, SessionOptions, Update, mcp};
-use serde_json::json;
+use overworld_agent::gate::Ticket;
+use overworld_agent::{Agent, Guard, Opened, PromptError, Session, SessionOptions, Update, mcp};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::core::{Core, lock, words};
@@ -75,7 +74,7 @@ impl Slot {
         let agent_age = core.agent_age();
         let agent = core.agent().await?;
         core.close_idle_sessions(self).await;
-        let ticket = core.gate.register(gatekeeper::handler(core, self, folder.clone()));
+        let ticket = core.gate.register(agent.adapter(), gatekeeper::handler(core, self, folder.clone()));
         let known = core.store.session(self.id).map_err(|error| failed(&error))?;
         // The one of the settings may no longer exist, and a new thread has to work even so.
         let may_fall_back = known.is_none()
@@ -83,7 +82,7 @@ impl Slot {
         let options = || SessionOptions {
             cwd: folder.clone(),
             model: model.clone().filter(|_| !may_fall_back),
-            provider_options: json!({ "settings": hook_settings(&core.exe, &ticket) }),
+            guard: Some(Guard::new(&core.exe, &ticket)),
             mcp_servers: vec![mcp::mcp_server(&core.exe, &ticket)],
         };
         let opened = match &known {

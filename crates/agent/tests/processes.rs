@@ -4,8 +4,12 @@
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
-use overworld_agent::{Agent, Prompt, PromptError, SessionOptions, process};
+use overworld_agent::{Adapter, Agent, Prompt, PromptError, SessionOptions, process};
 use tokio::process::Command;
+
+struct Plain;
+
+impl Adapter for Plain {}
 
 /// Answers `initialize` and `session/new` with the shell, and dies in the first turn.
 const DYING_AGENT: &str = r#"
@@ -50,12 +54,12 @@ async fn a_dead_agent_explains_itself_and_leaves_nothing_behind() {
     command
         .args(["-c", DYING_AGENT])
         .env("PORT", port.to_string());
-    let agent = Agent::start_command(command).await.unwrap();
+    let agent = Agent::start(command, &Plain).await.unwrap();
 
     let options = SessionOptions {
         cwd: "/".into(),
         model: None,
-        provider_options: serde_json::Value::Null,
+        guard: None,
         mcp_servers: Vec::new(),
     };
     let session = agent.open(options).await.unwrap().session;
@@ -93,7 +97,7 @@ async fn a_dead_agent_explains_itself_and_leaves_nothing_behind() {
 async fn an_agent_that_does_not_start_says_why() {
     let mut command = Command::new("sh");
     command.args(["-c", "echo 'versão antiga' >&2; exit 3"]);
-    let error = Agent::start_command(command)
+    let error = Agent::start(command, &Plain)
         .await
         .err()
         .unwrap()

@@ -1,4 +1,4 @@
-//! Installing the adapter from a server on this machine.
+//! Installing an agent from a server on this machine.
 #![cfg(target_os = "linux")]
 
 use std::cell::RefCell;
@@ -8,12 +8,27 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use flate2::{Compression, write::GzEncoder};
-use overworld_agent::adapter::{Release, ensure_from};
+use overworld_agent::install::{Package, Release, ensure};
 use sha2::{Digest, Sha256};
 
 struct Server {
-    release: Release,
+    url: String,
+    sha256: String,
     requests: Arc<AtomicUsize>,
+}
+
+impl Server {
+    fn package(&self) -> Package<'_> {
+        Package {
+            folder: "adapter",
+            version: "v1",
+            executables: &BOTH,
+            release: Some(Release {
+                url: &self.url,
+                sha256: &self.sha256,
+            }),
+        }
+    }
 }
 
 fn archive(names: &[&str]) -> Vec<u8> {
@@ -61,7 +76,8 @@ fn serve(body: Vec<u8>, sent: usize) -> Server {
         }
     });
     Server {
-        release: Release { url, sha256 },
+        url,
+        sha256,
         requests,
     }
 }
@@ -72,31 +88,31 @@ fn complete(names: &[&str]) -> Server {
     serve(body, size)
 }
 
-const BOTH: [&str; 2] = ["claude-agent-acp", "claude"];
+const BOTH: [&str; 2] = ["agent-acp", "agent"];
 
 #[test]
 fn installs_once_and_tells_the_progress() {
     let data = tempfile::tempdir().unwrap();
     let server = complete(&BOTH);
     let progress = RefCell::new(Vec::new());
-    let ensure = || {
-        ensure_from(data.path(), &server.release, |percent| {
+    let install = || {
+        ensure(data.path(), &server.package(), |percent| {
             progress.borrow_mut().push(percent)
         })
     };
 
-    let adapter = ensure().unwrap();
-    assert!(adapter.acp.is_file() && adapter.cli.is_file());
+    let folder = install().unwrap();
+    assert!(BOTH.iter().all(|name| folder.join(name).is_file()));
     use std::os::unix::fs::PermissionsExt;
     assert_eq!(
-        adapter.cli.metadata().unwrap().permissions().mode() & 0o777,
+        folder.join("agent").metadata().unwrap().permissions().mode() & 0o777,
         0o755
     );
     let seen = progress.take();
     assert!(seen.len() > 3 && seen.is_sorted(), "{seen:?}");
     assert_eq!((seen.first(), seen.last()), (Some(&0), Some(&100)));
 
-    assert_eq!(ensure().unwrap(), adapter);
+    assert_eq!(install().unwrap(), folder);
     assert_eq!(server.requests.load(Ordering::SeqCst), 1);
     assert!(progress.take().is_empty());
     let left = std::fs::read_dir(data.path().join("adapter"))
@@ -109,8 +125,8 @@ fn installs_once_and_tells_the_progress() {
 fn refuses_what_is_not_the_pinned_archive() {
     let data = tempfile::tempdir().unwrap();
     let mut server = complete(&BOTH);
-    server.release.sha256 = "0".repeat(64);
-    let error = ensure_from(data.path(), &server.release, |_| ())
+    server.sha256 = "0".repeat(64);
+    let error = ensure(data.path(), &server.package(), |_| ())
         .unwrap_err()
         .to_string();
     assert!(error.contains("damaged"), "{error}");
@@ -127,26 +143,26 @@ fn recovers_from_an_interrupted_install() {
     let data = tempfile::tempdir().unwrap();
     let body = archive(&BOTH);
     let half = body.len() / 2;
-    assert!(ensure_from(data.path(), &serve(body, half).release, |_| ()).is_err());
+    assert!(ensure(data.path(), &serve(body, half).package(), |_| ()).is_err());
 
     // The IDE was closed while extracting, and an older bug left half an install.
     let adapter = data.path().join("adapter");
-    for folder in ["v0.120.1.new", "v0.120.1"] {
+    for folder in ["v1.new", "v1"] {
         std::fs::create_dir_all(adapter.join(folder)).unwrap();
-        std::fs::write(adapter.join(folder).join("claude"), "metade").unwrap();
+        std::fs::write(adapter.join(folder).join("agent"), "metade").unwrap();
     }
-    let installed = ensure_from(data.path(), &complete(&BOTH).release, |_| ()).unwrap();
-    assert_eq!(installed.cli.metadata().unwrap().len(), 600_000);
+    let installed = ensure(data.path(), &complete(&BOTH).package(), |_| ()).unwrap();
+    assert_eq!(installed.join("agent").metadata().unwrap().len(), 600_000);
     assert_eq!(std::fs::read_dir(&adapter).unwrap().count(), 1);
 }
 
 #[test]
 fn refuses_an_archive_without_the_cli() {
     let data = tempfile::tempdir().unwrap();
-    let server = complete(&["claude-agent-acp"]);
-    let error = ensure_from(data.path(), &server.release, |_| ()).unwrap_err();
+    let server = complete(&["agent-acp"]);
+    let error = ensure(data.path(), &server.package(), |_| ()).unwrap_err();
     assert!(
-        format!("{error:#}").contains("came without `claude`"),
+        format!("{error:#}").contains("came without `agent`"),
         "{error:#}"
     );
     assert_eq!(

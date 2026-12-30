@@ -8,8 +8,10 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use overworld_agent::gate::{Decision, Gate, Handler, Reply, Request, Ticket, hook_settings};
+use overworld_agent::gate::{Action, Decision, Gate, Handler, Reply, Request, Ticket};
 use overworld_agent::mcp::mcp_server;
+use overworld_agent::{Adapter, Guard, providers};
+use overworld_core::model::Provider;
 use serde_json::{Value, json};
 use tokio::task::spawn_blocking;
 
@@ -22,13 +24,23 @@ fn executable() -> PathBuf {
     found.expect("build the examples first").join(name)
 }
 
-/// Answers with the text in `tool_input.reply`.
+fn adapter() -> &'static dyn Adapter {
+    providers::adapter(Provider::Claude)
+}
+
+/// The settings that a session is opened with.
+fn hook_settings(ticket: &Ticket) -> Value {
+    let guard = Guard::new(&executable(), ticket);
+    adapter().opening(Some(&guard))["claudeCode"]["options"]["settings"].clone()
+}
+
+/// Answers with what the command says.
 fn handler() -> Handler {
     Arc::new(|request| {
         Box::pin(async move {
             match request {
                 Request::OpenFiles(paths) => Reply::Text(format!("abri {}", paths.join(" e "))),
-                Request::Tool(input) => match input["tool_input"]["reply"].as_str() {
+                Request::Act(intent) => match command(&intent.action) {
                     Some("allow") => Reply::Decision(Decision::Allow),
                     Some("deny") => Reply::Decision(Decision::Deny("Não: \"é\" \n assim".into())),
                     Some("ask") => Reply::Decision(Decision::Ask("Vai enviar.".into())),
@@ -45,6 +57,13 @@ fn handler() -> Handler {
             }
         })
     })
+}
+
+fn command(action: &Action) -> Option<&str> {
+    match action {
+        Action::Run(command, _) => Some(command),
+        _ => None,
+    }
 }
 
 /// Runs the hook as the agent does, from the settings.
@@ -70,11 +89,11 @@ fn hook(settings: &Value, input: &str) -> (String, String) {
 }
 
 fn wanting(reply: &str) -> String {
-    json!({ "tool_name": "Bash", "tool_input": { "reply": reply } }).to_string()
+    json!({ "tool_name": "Bash", "tool_input": { "command": reply } }).to_string()
 }
 
 async fn ask(ticket: &Ticket, reply: &str) -> (String, String) {
-    let settings = hook_settings(&executable(), ticket);
+    let settings = hook_settings(ticket);
     let input = wanting(reply);
     spawn_blocking(move || hook(&settings, &input))
         .await
@@ -93,7 +112,7 @@ fn broken(serve: impl FnOnce(TcpStream) + Send + 'static) -> Value {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_decision_reaches_the_agent() {
     let gate = Gate::start().unwrap();
-    let ticket = gate.register(handler());
+    let ticket = gate.register(adapter(), handler());
     assert_eq!(ask(&ticket, "allow").await.0, "allow");
     assert_eq!(
         ask(&ticket, "deny").await,
@@ -113,9 +132,9 @@ async fn the_decision_reaches_the_agent() {
 #[tokio::test(flavor = "multi_thread")]
 async fn each_thread_has_its_own_token() {
     let gate = Gate::start().unwrap();
-    let (one, other) = (gate.register(handler()), gate.register(handler()));
+    let (one, other) = (gate.register(adapter(), handler()), gate.register(adapter(), handler()));
     assert_ne!(one.token, other.token);
-    let settings = hook_settings(&executable(), &one);
+    let settings = hook_settings(&one);
     drop(one);
     let input = wanting("allow");
     let refused = spawn_blocking(move || hook(&settings, &input))
@@ -124,7 +143,7 @@ async fn each_thread_has_its_own_token() {
     assert_eq!(refused.0, "deny");
     assert_eq!(ask(&other, "allow").await.0, "allow");
 
-    let settings = hook_settings(&executable(), &other);
+    let settings = hook_settings(&other);
     drop(gate);
     let input = wanting("allow");
     let refused = spawn_blocking(move || hook(&settings, &input))
@@ -136,7 +155,7 @@ async fn each_thread_has_its_own_token() {
 #[tokio::test(flavor = "multi_thread")]
 async fn waits_for_a_decision_once_it_was_received() {
     let gate = Gate::start().unwrap();
-    let ticket = gate.register(handler());
+    let ticket = gate.register(adapter(), handler());
     let slow = ask(&ticket, "slow");
     let start = Instant::now();
     let fast = async {
@@ -151,7 +170,7 @@ async fn waits_for_a_decision_once_it_was_received() {
 #[tokio::test(flavor = "multi_thread")]
 async fn clients_that_say_nothing_do_not_hold_the_others() {
     let gate = Gate::start().unwrap();
-    let ticket = gate.register(handler());
+    let ticket = gate.register(adapter(), handler());
     let mut idle = Vec::new();
     for start in ["", "overworld-1 tool", "GET / HTTP/1.1\r\n\r\n"] {
         for _ in 0..20 {
@@ -170,10 +189,10 @@ async fn clients_that_say_nothing_do_not_hold_the_others() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_large_file_goes_through() {
     let gate = Gate::start().unwrap();
-    let ticket = gate.register(handler());
-    let settings = hook_settings(&executable(), &ticket);
+    let ticket = gate.register(adapter(), handler());
+    let settings = hook_settings(&ticket);
     let large = |size| {
-        json!({ "tool_input": { "reply": "allow", "content": "é".repeat(size) } }).to_string()
+        json!({ "tool_name": "Bash", "tool_input": { "command": "allow", "content": "é".repeat(size) } }).to_string()
     };
     let (fits, too_large) = spawn_blocking(move || {
         (
@@ -234,7 +253,7 @@ fn a_frozen_ide_blocks_after_three_seconds() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_agent_opens_files() {
     let gate = Gate::start().unwrap();
-    let ticket = gate.register(handler());
+    let ticket = gate.register(adapter(), handler());
     let server = mcp_server(&executable(), &ticket);
     assert_eq!(server.name, "overworld");
     let answers = spawn_blocking(move || {
@@ -270,8 +289,8 @@ async fn the_agent_opens_files() {
 #[ignore = "a measurement"]
 async fn delay() {
     let gate = Gate::start().unwrap();
-    let ticket = gate.register(handler());
-    let settings = hook_settings(&executable(), &ticket);
+    let ticket = gate.register(adapter(), handler());
+    let settings = hook_settings(&ticket);
     spawn_blocking(move || {
         let mut times: Vec<_> = (0..20)
             .map(|_| {

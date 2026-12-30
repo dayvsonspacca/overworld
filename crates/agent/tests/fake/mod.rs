@@ -5,7 +5,7 @@ use std::sync::Arc;
 use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::v1::schema::{
     CancelNotification, CloseSessionRequest, CloseSessionResponse, CreateElicitationRequest,
-    InitializeRequest, InitializeResponse, NewSessionRequest, NewSessionResponse, PromptRequest,
+    InitializeRequest, InitializeResponse, Meta, NewSessionRequest, NewSessionResponse, PromptRequest,
     PromptResponse, ReadTextFileRequest, RequestPermissionRequest, ResumeSessionRequest,
     ResumeSessionResponse, SessionConfigOption, SessionNotification, SetSessionConfigOptionRequest,
     SetSessionConfigOptionResponse, StopReason,
@@ -13,6 +13,7 @@ use agent_client_protocol::v1::schema::{
 use agent_client_protocol::{
     Agent, ByteStreams, Client, Error, on_receive_notification, on_receive_request,
 };
+use overworld_agent::{Adapter, Guard};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::sync::Notify;
@@ -22,6 +23,19 @@ pub type Transport = ByteStreams<
     tokio_util::compat::Compat<tokio::io::WriteHalf<tokio::io::DuplexStream>>,
     tokio_util::compat::Compat<tokio::io::ReadHalf<tokio::io::DuplexStream>>,
 >;
+
+/// How this agent speaks. It has nothing that waits for the gate.
+pub struct Fake;
+
+impl Adapter for Fake {
+    fn opening(&self, _guard: Option<&Guard>) -> Meta {
+        from(json!({ "opened": true }))
+    }
+
+    fn asking_mode(&self) -> Option<&'static str> {
+        Some("default")
+    }
+}
 
 fn from<T: DeserializeOwned>(value: Value) -> T {
     serde_json::from_value(value).unwrap()
@@ -62,10 +76,7 @@ pub fn start() -> Transport {
             .on_receive_request(
                 async |request: NewSessionRequest, responder, connection: ConnectionTo<Client>| {
                     let meta = request.meta.unwrap();
-                    assert_eq!(
-                        meta["claudeCode"]["options"]["settingSources"],
-                        json!(["project"])
-                    );
+                    assert_eq!(meta["opened"], true);
                     if request.cwd.ends_with("deslogado") {
                         return responder.respond_with_error(Error::auth_required());
                     }

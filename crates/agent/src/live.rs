@@ -17,21 +17,31 @@ use tokio::sync::mpsc::UnboundedSender;
 use crate::process::lock;
 use crate::questions::Questions;
 use crate::updates::{Translator, Update};
-use crate::{form, tools};
+use crate::{Adapter, form, tools};
 
 /// The sessions of one agent, by identifier.
-#[derive(Default)]
-pub(crate) struct Sessions(Mutex<HashMap<String, Arc<Live>>>);
+pub(crate) struct Sessions {
+    adapter: &'static dyn Adapter,
+    open: Mutex<HashMap<String, Arc<Live>>>,
+}
 
 impl Sessions {
+    pub(crate) fn new(adapter: &'static dyn Adapter) -> Self {
+        Self {
+            adapter,
+            open: Mutex::default(),
+        }
+    }
+
     pub(crate) fn add(&self, id: &str, updates: UnboundedSender<Update>) -> Arc<Live> {
         let live = Arc::new(Live {
             id: id.into(),
-            translator: Mutex::new(Translator::new(updates)),
+            adapter: self.adapter,
+            translator: Mutex::new(Translator::new(self.adapter, updates)),
             questions: Questions::default(),
             reasons: Mutex::default(),
         });
-        if let Some(replaced) = lock(&self.0).insert(id.into(), live.clone()) {
+        if let Some(replaced) = lock(&self.open).insert(id.into(), live.clone()) {
             replaced.close_questions();
         }
         live
@@ -39,7 +49,7 @@ impl Sessions {
 
     /// Does nothing when the session was already resumed by someone else.
     pub(crate) fn remove(&self, live: &Arc<Live>) -> bool {
-        let mut sessions = lock(&self.0);
+        let mut sessions = lock(&self.open);
         let same = sessions
             .get(&live.id)
             .is_some_and(|other| Arc::ptr_eq(other, live));
@@ -50,7 +60,7 @@ impl Sessions {
     }
 
     pub(crate) fn get(&self, id: &str) -> Option<Arc<Live>> {
-        lock(&self.0).get(id).cloned()
+        lock(&self.open).get(id).cloned()
     }
 
     pub(crate) fn update(&self, notification: SessionNotification) {
@@ -62,6 +72,7 @@ impl Sessions {
 
 pub(crate) struct Live {
     pub(crate) id: String,
+    adapter: &'static dyn Adapter,
     pub(crate) translator: Mutex<Translator>,
     pub(crate) questions: Questions,
     /// Why the user will be asked about a call, by its identifier.
@@ -152,7 +163,7 @@ impl Live {
         let mut call = ToolCall::new(request.tool_call.tool_call_id, "");
         call.meta = request.tool_call.meta;
         call.update(request.tool_call.fields);
-        let request = tools::request(&call);
+        let request = tools::request(self.adapter, &call);
         let question = Question {
             id: QuestionId::new(),
             text: match self.reason(&call.tool_call_id.0) {

@@ -9,7 +9,8 @@ use agent_client_protocol::v1::schema::{
 use overworld_core::model::{Model, Question, QuestionId, ToolCall, Usage};
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::tools::{self, Refusal};
+use crate::adapter::{Act, Adapter, Refusal};
+use crate::tools;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Update {
@@ -30,6 +31,7 @@ pub enum Update {
 
 /// Keeps what is needed to turn patches into whole updates.
 pub(crate) struct Translator {
+    adapter: &'static dyn Adapter,
     out: UnboundedSender<Update>,
     /// Message of the last text in this turn. The inner `None` is a text without identifier.
     message: Option<Option<acp::MessageId>>,
@@ -50,8 +52,9 @@ struct Call {
 }
 
 impl Translator {
-    pub(crate) fn new(out: UnboundedSender<Update>) -> Self {
+    pub(crate) fn new(adapter: &'static dyn Adapter, out: UnboundedSender<Update>) -> Self {
         Self {
+            adapter,
             out,
             message: None,
             tools: HashMap::new(),
@@ -119,7 +122,7 @@ impl Translator {
                 }
             }
             SessionUpdate::ToolCall(call) => {
-                let refusal = tools::refusal(call.meta.as_ref());
+                let refusal = self.adapter.refusal(call.meta.as_ref());
                 let id = call.tool_call_id.clone();
                 let sent = self.tools.remove(&id).and_then(|tool| tool.sent);
                 self.tools.insert(
@@ -134,7 +137,7 @@ impl Translator {
             }
             SessionUpdate::ToolCallUpdate(update) => {
                 let id = update.tool_call_id;
-                let refusal = tools::refusal(update.meta.as_ref());
+                let refusal = self.adapter.refusal(update.meta.as_ref());
                 // The end of a call from an earlier turn, without what it was.
                 if !self.tools.contains_key(&id) && update.fields.title.is_none() {
                     return;
@@ -147,7 +150,7 @@ impl Translator {
                 tool.call.update(update.fields);
                 tool.refusal = refusal.or(tool.refusal);
                 if tool.call.name.is_none() {
-                    tool.call.name = tools::name(update.meta.as_ref()).map(Into::into);
+                    tool.call.name = self.adapter.tool_name(update.meta.as_ref()).map(Into::into);
                 }
                 self.tool(&id);
             }
@@ -172,12 +175,11 @@ impl Translator {
     }
 
     fn tool(&mut self, id: &acp::ToolCallId) {
-        let stopping = self.stopping();
+        let (adapter, stopping) = (self.adapter, self.stopping());
         let Some(tool) = self.tools.get_mut(id) else {
             return;
         };
-        // It already arrives as a `Question`.
-        if tool.call.name.as_deref() == Some("AskUserQuestion") {
+        if adapter.act(&tool.call) == Act::AskUser {
             return;
         }
         // The agent reports as refused by the user a command that the interruption killed.
@@ -186,7 +188,7 @@ impl Translator {
             _ if stopping => Some(Refusal::Stopped),
             other => other,
         };
-        let next = tools::translate(&tool.call, refusal);
+        let next = tools::translate(adapter, &tool.call, refusal);
         if tool.sent.as_ref() != Some(&next) {
             tool.sent = Some(next.clone());
             self.send(Update::Tool(next));
@@ -208,7 +210,7 @@ impl Translator {
     }
 }
 
-/// Identifiers of the adapter's session options.
+/// Identifiers of the session options.
 pub(crate) const MODEL: &str = "model";
 pub(crate) const MODE: &str = "mode";
 

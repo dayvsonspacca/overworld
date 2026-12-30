@@ -14,13 +14,11 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, ensure};
-use overworld_agent::gate::{
-    Decision, Gate, Handler, Reply, Request, Scope, decide, hook_settings, run_hook,
-};
+use overworld_agent::gate::{Decision, Gate, Handler, Reply, Request, Scope, decide};
 use overworld_agent::{
-    Agent, Opened, Prompt, Session, SessionOptions, Update, adapter, mcp, process,
+    Guard, Opened, Prompt, Session, SessionOptions, Update, mcp, process, providers,
 };
-use serde_json::json;
+use overworld_core::model::Provider;
 
 struct Args {
     scope: Scope,
@@ -60,7 +58,7 @@ fn args() -> Result<Args> {
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
-        Some("hook") => return run_hook(args),
+        Some("hook") => return providers::run_hook(args),
         Some("mcp") => return mcp::run_mcp(args),
         _ => {}
     }
@@ -79,17 +77,12 @@ fn handler(scope: Scope, session: Arc<OnceLock<Session>>) -> Handler {
         let (scope, session) = (scope.clone(), session.clone());
         Box::pin(async move {
             match request {
-                Request::Tool(input) => {
-                    let decision = decide(&input, &scope);
-                    println!(
-                        "\n# {} {} {} -> {decision:?}",
-                        input["agent_type"].as_str().unwrap_or("main"),
-                        input["tool_name"],
-                        input["tool_input"]
-                    );
+                Request::Act(intent) => {
+                    let decision = decide(&intent, &scope);
+                    println!("\n# {:?} -> {decision:?}", intent.action);
                     if let Decision::Ask(reason) = &decision
                         && let (Some(session), Some(id)) =
-                            (session.get(), input["tool_use_id"].as_str())
+                            (session.get(), &intent.call)
                     {
                         session.explain_next(id, reason);
                     }
@@ -109,24 +102,23 @@ async fn talk() -> Result<()> {
     let args = args()?;
     let data = PathBuf::from(std::env::var_os("HOME").context("No HOME")?)
         .join(".local/share/overworld-ide");
-    let adapter = tokio::task::spawn_blocking(move || adapter::ensure(&data, |_| {})).await??;
-    let agent = Agent::start(&adapter).await?;
+    let agent = providers::backend(Provider::default(), data).start().await?;
 
     let gate = Gate::start()?;
     let session = Arc::new(OnceLock::new());
-    let ticket = gate.register(handler(args.scope.clone(), session.clone()));
+    let ticket = gate.register(agent.adapter(), handler(args.scope.clone(), session.clone()));
     // Never confirms, as if the IDE were frozen.
     let frozen = std::net::TcpListener::bind("127.0.0.1:0")?;
-    let mut settings = hook_settings(&std::env::current_exe()?, &ticket);
+    let mut guard = Guard::new(&std::env::current_exe()?, &ticket);
     if args.mute {
-        let port = frozen.local_addr()?.port().to_string();
-        settings["hooks"]["PreToolUse"][0]["hooks"][0]["args"][2] = port.into();
+        // After `hook --port`.
+        guard.args[2] = frozen.local_addr()?.port().to_string();
     }
 
     let options = SessionOptions {
         cwd: args.scope.worktree.unwrap_or(args.scope.main_dir),
         model: Some(args.model),
-        provider_options: json!({ "settings": settings }),
+        guard: Some(guard),
         mcp_servers: vec![mcp::mcp_server(&std::env::current_exe()?, &ticket)],
     };
     let opened = agent.open(options).await?;

@@ -13,9 +13,9 @@ fn failure(state: ThreadState) -> String {
 }
 
 fn sign_in(ide: &mut Ide) {
-    ide.send(Command::SignIn(Provider::Claude));
+    ide.send(Command::SignIn(Provider::default()));
     ide.expect("the sign in", |event| {
-        (*event == Event::Agent { provider: Provider::Claude, status: AgentStatus::Ready }).then_some(())
+        (*event == Event::Agent { provider: Provider::default(), status: AgentStatus::Ready }).then_some(())
     });
 }
 
@@ -26,7 +26,7 @@ fn signing_in_and_trying_again() {
     let mut ide = world.ide();
     let thread = ide.new_thread("say Hi");
     assert_eq!(failure(ide.rest(thread)), "Connect the agent again to go on.");
-    assert!(ide.log.contains(&Event::Agent { provider: Provider::Claude, status: AgentStatus::SignedOut }));
+    assert!(ide.log.contains(&Event::Agent { provider: Provider::default(), status: AgentStatus::SignedOut }));
     assert!(world.agent.prompts().is_empty());
     sign_in(&mut ide);
     ide.retry(thread);
@@ -44,9 +44,9 @@ fn a_login_that_ends_in_the_middle() {
     // The user closes the page the first time.
     world.agent.hold("browser");
     let from = ide.log.len();
-    ide.send(Command::SignIn(Provider::Claude));
+    ide.send(Command::SignIn(Provider::default()));
     ide.run_nothing();
-    assert!(!ide.log[from..].contains(&Event::Agent { provider: Provider::Claude, status: AgentStatus::Ready }));
+    assert!(!ide.log[from..].contains(&Event::Agent { provider: Provider::default(), status: AgentStatus::Ready }));
     world.agent.release("browser");
     sign_in(&mut ide);
     ide.retry(thread);
@@ -157,7 +157,7 @@ fn an_agent_that_cannot_be_installed() {
     let mut ide = world.ide();
     let thread = ide.new_thread("say Hi");
     assert_eq!(failure(ide.rest(thread)), "No space left");
-    assert!(ide.log.contains(&Event::Agent { provider: Provider::Claude, status: AgentStatus::Unavailable("No space left".into()) }));
+    assert!(ide.log.contains(&Event::Agent { provider: Provider::default(), status: AgentStatus::Unavailable("No space left".into()) }));
     world.agent.break_install(None);
     ide.retry(thread);
     ide.finish(thread);

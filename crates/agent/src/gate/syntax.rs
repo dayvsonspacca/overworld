@@ -6,7 +6,7 @@ mod words;
 const MAX_DEPTH: usize = 40;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Dialect {
+pub enum Dialect {
     Posix,
     /// Also good enough for `cmd`.
     PowerShell,

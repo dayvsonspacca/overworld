@@ -57,11 +57,10 @@ fn options(model: &str) -> Vec<SessionConfigOption> {
 impl Server {
     fn open(&self, id: &str, folder: PathBuf, meta: Option<Meta>) {
         let meta = serde_json::to_value(meta).unwrap();
-        let hook = &meta["claudeCode"]["options"]["settings"]["hooks"]["PreToolUse"][0]["hooks"][0];
         let open = Open {
             id: id.into(),
             folder,
-            hook: Hook::from_args(&hook["args"]),
+            hook: Hook::from_args(&meta["fakeGuard"]),
             model: Mutex::new("opus".into()),
             stop: Mutex::default(),
         };

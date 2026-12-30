@@ -15,8 +15,9 @@ use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 use tokio::time::{sleep, timeout};
 
-use super::Decision;
+use super::{Decision, Intent};
 use super::wire::{Address, MAX_BODY, MAX_HEADER, OPEN_FILES, RECEIVED, TOOL, VERSION};
+use crate::Adapter;
 use crate::process::lock;
 
 /// A client that takes longer than this to send or receive is dropped.
@@ -25,23 +26,29 @@ const TRANSFER_TIMEOUT: Duration = Duration::from_secs(10);
 /// Answers the requests of one thread. Called for several at the same time.
 pub type Handler = Arc<dyn Fn(Request) -> BoxFuture<'static, Reply> + Send + Sync>;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
-    /// What the agent gives to a `PreToolUse` hook. For [`super::decide`].
-    Tool(Value),
+    /// The agent is about to act. For [`super::decide`].
+    Act(Intent),
     /// The agent wants to show files. Relative paths start at the folder of the session.
     OpenFiles(Vec<String>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reply {
-    /// To a tool. `NeedsWorktree` is for the engine to solve, and is a refusal if it gets here.
+    /// To an action. `NeedsWorktree` is for the engine to solve, and is a refusal if it gets here.
     Decision(Decision),
     /// To the opening of files, for the agent to read.
     Text(String),
 }
 
-type Threads = Mutex<HashMap<String, Handler>>;
+type Threads = Mutex<HashMap<String, Thread>>;
+
+#[derive(Clone)]
+struct Thread {
+    adapter: &'static dyn Adapter,
+    handler: Handler,
+}
 
 /// Listens to the hooks and tools that the agent starts. Clones share it, and it ends with the
 /// last one.
@@ -106,10 +113,10 @@ impl Gate {
         })))
     }
 
-    /// Gives a thread its own token.
-    pub fn register(&self, handler: Handler) -> Ticket {
+    /// Gives a thread its own token. `adapter` is the one of its agent.
+    pub fn register(&self, adapter: &'static dyn Adapter, handler: Handler) -> Ticket {
         let token = uuid::Uuid::now_v7().simple().to_string();
-        lock(&self.0.threads).insert(token.clone(), handler);
+        lock(&self.0.threads).insert(token.clone(), Thread { adapter, handler });
         Ticket {
             port: self.0.port,
             token,
@@ -135,7 +142,7 @@ async fn accept(listener: TcpListener, threads: Arc<Threads>) {
 async fn serve(stream: TcpStream, threads: &Threads) -> Option<()> {
     stream.set_nodelay(true).ok()?;
     let mut stream = BufReader::new(stream);
-    let (handler, kind, body) = timeout(TRANSFER_TIMEOUT, receive(&mut stream, threads))
+    let (Thread { adapter, handler }, kind, body) = timeout(TRANSFER_TIMEOUT, receive(&mut stream, threads))
         .await
         .ok()??;
     send(&mut stream, RECEIVED).await?;
@@ -143,7 +150,7 @@ async fn serve(stream: TcpStream, threads: &Threads) -> Option<()> {
     let answer = match kind {
         Kind::Tool => {
             let decision = match serde_json::from_slice(&body) {
-                Ok(input) => match handler(Request::Tool(input)).await {
+                Ok(input) => match handler(Request::Act(adapter.intent(&input))).await {
                     Reply::Decision(decision) => decision,
                     Reply::Text(_) => return None,
                 },
@@ -173,7 +180,7 @@ enum Kind {
 async fn receive(
     stream: &mut BufReader<TcpStream>,
     threads: &Threads,
-) -> Option<(Handler, Kind, Vec<u8>)> {
+) -> Option<(Thread, Kind, Vec<u8>)> {
     let mut header = Vec::new();
     let mut limited = (&mut *stream).take(MAX_HEADER as u64);
     limited.read_until(b'\n', &mut header).await.ok()?;
@@ -189,11 +196,11 @@ async fn receive(
         OPEN_FILES => Kind::OpenFiles,
         _ => return None,
     };
-    let handler = lock(threads).get(token).cloned()?;
+    let thread = lock(threads).get(token).cloned()?;
     let mut body = Vec::new();
     let mut limited = stream.take(length as u64);
     limited.read_to_end(&mut body).await.ok()?;
-    (body.len() == length).then_some((handler, kind, body))
+    (body.len() == length).then_some((thread, kind, body))
 }
 
 async fn send(stream: &mut BufReader<TcpStream>, line: &str) -> Option<()> {

@@ -6,10 +6,9 @@ use std::sync::{Arc, Weak};
 
 use anyhow::Result;
 use futures::FutureExt;
-use overworld_agent::gate::{Decision, Handler, Reply, Request, Scope, decide};
+use overworld_agent::gate::{Decision, Handler, Intent, Reply, Request, Scope, decide};
 use overworld_core::engine::Event;
 use overworld_core::model::{Tool, Worktree};
-use serde_json::Value;
 
 use crate::core::{Core, blocking, lock, words};
 use crate::slot::Slot;
@@ -30,17 +29,17 @@ async fn answer(core: Weak<Core>, slot: Weak<Slot>, folder: PathBuf, request: Re
     let both = both.filter(|(core, slot)| !core.is_quitting() && !slot.is_hidden());
     let Some((core, slot)) = both else {
         return match request {
-            Request::Tool(_) => Reply::Decision(Decision::Deny(GONE.into())),
+            Request::Act(_) => Reply::Decision(Decision::Deny(GONE.into())),
             Request::OpenFiles(_) => Reply::Text(GONE.into()),
         };
     };
     match request {
-        Request::Tool(input) => Reply::Decision(judge(&core, &slot, &folder, input).await),
+        Request::Act(intent) => Reply::Decision(judge(&core, &slot, &folder, intent).await),
         Request::OpenFiles(paths) => Reply::Text(open_files(&core, &slot, &paths)),
     }
 }
 
-async fn judge(core: &Arc<Core>, slot: &Arc<Slot>, folder: &Path, input: Value) -> Decision {
+async fn judge(core: &Arc<Core>, slot: &Arc<Slot>, folder: &Path, intent: Intent) -> Decision {
     let worktree = slot.worktree().map(|worktree| worktree.path);
     // The session is still in the old folder: whatever it does now would be repeated.
     if worktree.as_deref().is_some_and(|worktree| worktree != folder) {
@@ -51,9 +50,9 @@ async fn judge(core: &Arc<Core>, slot: &Arc<Slot>, folder: &Path, input: Value) 
         Err(error) => return Decision::Deny(words(&error)),
     };
     let scope = Scope { main_dir, worktree };
-    let call = input["tool_use_id"].as_str().map(str::to_owned);
+    let call = intent.call.clone();
     // Reads the state of git, so it may block.
-    let decision = blocking(move || Ok(decide(&input, &scope))).await;
+    let decision = blocking(move || Ok(decide(&intent, &scope))).await;
     match decision {
         Ok(Decision::NeedsWorktree) => give_worktree(core, slot, call.as_deref()).await,
         Ok(Decision::Ask(reason)) => {

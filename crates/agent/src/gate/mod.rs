@@ -1,7 +1,7 @@
 //! Decides what the agent may do without asking, and carries the decision to the agent.
 //!
-//! The agent calls a hook before every tool. The hook is this same executable, which asks the
-//! running IDE through a local socket ([`Gate`]). The rules are in [`decide`], and what they
+//! Before every action, the agent starts this same executable, which asks the running IDE through
+//! a local socket ([`Gate`]). The adapter of the agent says what the action is ([`Intent`]). The rules are in [`decide`], and what they
 //! prevent are mistakes: a script can always do what its command line does not show.
 
 mod args;
@@ -22,9 +22,11 @@ pub(crate) mod wire;
 
 use std::path::PathBuf;
 
-pub use decide::decide;
-pub use hook::{hook_settings, run_hook};
+pub use decide::{Action, Intent, decide};
+pub(crate) use hook::{Verdict, consult};
 pub use server::{Gate, Handler, Reply, Request, Ticket};
+pub use syntax::Dialect as Shell;
+pub(crate) use wire::ANSWERED_WITHIN;
 
 /// Where a thread works.
 #[derive(Clone, Debug)]

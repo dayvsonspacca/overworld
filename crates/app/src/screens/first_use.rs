@@ -115,7 +115,7 @@ mod tests {
         s.apply(Event::Projects(Vec::new()));
         assert!(needed(&s));
         let mut s = demo::state();
-        s.apply(Event::Agent { provider: Provider::Claude, status: AgentStatus::SignedOut });
+        s.apply(Event::Agent { provider: Provider::default(), status: AgentStatus::SignedOut });
         assert!(!needed(&s));
     }
 }

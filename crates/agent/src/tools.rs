@@ -1,30 +1,26 @@
-//! Turns the tool calls of the adapter into something to read.
+//! Turns the tool calls of the agent into something to read.
 
 use agent_client_protocol::v1::schema::{
-    self as acp, ContentBlock, Meta, ToolCallContent, ToolCallStatus,
+    self as acp, ContentBlock, ToolCallContent, ToolCallStatus,
 };
-use overworld_core::model::{ToolCall, ToolKind, ToolState};
+use overworld_core::model::{ToolCall, ToolState};
 use serde_json::Value;
+
+use crate::adapter::{Act, Adapter, Refusal};
 
 const MAX_DETAIL: usize = 64 * 1024;
 const CUT: &str = "[… truncated]";
 
-/// Why a failed call did not simply run and fail.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Refusal {
-    User,
-    /// By a rule or hook, which says why.
-    Rule,
-    /// The user stopped the turn.
-    Stopped,
-}
-
-pub(crate) fn translate(call: &acp::ToolCall, refusal: Option<Refusal>) -> ToolCall {
-    let kind = kind(call);
+pub(crate) fn translate(
+    adapter: &dyn Adapter,
+    call: &acp::ToolCall,
+    refusal: Option<Refusal>,
+) -> ToolCall {
+    let act = adapter.act(call);
     ToolCall {
         key: call.tool_call_id.0.to_string(),
-        kind,
-        title: title(call, kind),
+        kind: act.kind(),
+        title: title(adapter, call, &act),
         state: match call.status {
             ToolCallStatus::Completed => ToolState::Done,
             ToolCallStatus::Failed if matches!(refusal, Some(Refusal::User | Refusal::Rule)) => {
@@ -33,58 +29,12 @@ pub(crate) fn translate(call: &acp::ToolCall, refusal: Option<Refusal>) -> ToolC
             ToolCallStatus::Failed => ToolState::Failed,
             _ => ToolState::Running,
         },
-        detail: detail(call, kind, refusal),
+        detail: detail(adapter, call, &act, refusal),
     }
 }
 
-/// Name of the tool as the agent calls it, which the adapter also puts in the metadata.
-pub(crate) fn name(meta: Option<&Meta>) -> Option<&str> {
-    meta?.get("claudeCode")?.get("toolName")?.as_str()
-}
-
-/// What the metadata says about a call that was refused instead of running.
-pub(crate) fn refusal(meta: Option<&Meta>) -> Option<Refusal> {
-    let details = meta?.get("claudeCode")?;
-    match details.get("nonExecutionKind").and_then(Value::as_str) {
-        Some("user-rejected") => Some(Refusal::User),
-        Some("interrupted" | "cancelled") => None,
-        Some(_) => Some(Refusal::Rule),
-        None => details
-            .pointer("/toolResponse/decisionReasonType")
-            .is_some_and(Value::is_string)
-            .then_some(Refusal::Rule),
-    }
-}
-
-fn tool_name(call: &acp::ToolCall) -> &str {
-    call.name
-        .as_deref()
-        .or_else(|| name(call.meta.as_ref()))
-        .unwrap_or_default()
-}
-
-fn kind(call: &acp::ToolCall) -> ToolKind {
-    match tool_name(call) {
-        "Read" => ToolKind::Read,
-        "Edit" | "Write" | "NotebookEdit" => ToolKind::Edit,
-        "Bash" | "PowerShell" | "BashOutput" | "KillShell" => ToolKind::Command,
-        "Glob" | "Grep" | "ToolSearch" => ToolKind::Search,
-        "WebFetch" | "WebSearch" => ToolKind::Web,
-        _ => match call.kind {
-            acp::ToolKind::Read => ToolKind::Read,
-            acp::ToolKind::Edit | acp::ToolKind::Delete | acp::ToolKind::Move => ToolKind::Edit,
-            acp::ToolKind::Execute => ToolKind::Command,
-            acp::ToolKind::Search => ToolKind::Search,
-            acp::ToolKind::Fetch => ToolKind::Web,
-            _ => ToolKind::Other,
-        },
-    }
-}
-
-/// The adapter writes titles such as `Read src/main.rs`. Those without a path or a query are
-/// reworded to match.
-fn title(call: &acp::ToolCall, kind: ToolKind) -> String {
-    if kind == ToolKind::Command {
+fn title(adapter: &dyn Adapter, call: &acp::ToolCall, act: &Act) -> String {
+    if matches!(act, Act::Run { .. }) {
         let mut lines = call.title.trim().lines();
         let first = lines.next().unwrap_or("Terminal");
         return if lines.next().is_some() {
@@ -93,43 +43,38 @@ fn title(call: &acp::ToolCall, kind: ToolKind) -> String {
             first.into()
         };
     }
-    match (tool_name(call), call.title.as_str()) {
-        ("Read", "Read File") => "Read file".into(),
-        ("Write", "Preparing file…") => "Write file".into(),
-        ("WebSearch", "Web search") => "Search the web".into(),
-        (_, title) => title.into(),
-    }
+    adapter.title(call).unwrap_or(&call.title).into()
 }
 
-fn detail(call: &acp::ToolCall, kind: ToolKind, refusal: Option<Refusal>) -> String {
+fn detail(
+    adapter: &dyn Adapter,
+    call: &acp::ToolCall,
+    act: &Act,
+    refusal: Option<Refusal>,
+) -> String {
     let failed = call.status == ToolCallStatus::Failed;
     let finished = failed || call.status == ToolCallStatus::Completed;
     let text = match refusal.filter(|_| failed) {
         // What comes is an instruction for the model.
         Some(Refusal::User) => "Denied by you".into(),
         Some(Refusal::Stopped) => "Stopped".into(),
-        Some(Refusal::Rule) => reason(&text(call)).to_owned(),
+        Some(Refusal::Rule) => adapter.refusal_reason(&text(call)).to_owned(),
         None => text(call),
     };
-    if kind == ToolKind::Command
-        && let Some(command) = input(call, "command")
+    if let Act::Run {
+        command: Some(command),
+        description,
+    } = act
     {
         let command = cut(command, MAX_DETAIL / 2);
         // Until there is output, the content is only a description of the command.
-        if !finished || text.is_empty() || input(call, "description") == Some(text.as_str()) {
+        if !finished || text.is_empty() || description.as_ref() == Some(&text) {
             return format!("$ {command}");
         }
         let room = MAX_DETAIL - command.len() - 4;
         return format!("$ {command}\n\n{}", cut_start(&text, room));
     }
     cut(&text, MAX_DETAIL)
-}
-
-/// What a hook said, without what the agent puts before it.
-fn reason(text: &str) -> &str {
-    text.strip_prefix("PreToolUse:")
-        .and_then(|rest| Some(rest.split_once(" hook error: ")?.1))
-        .unwrap_or(text)
 }
 
 fn text(call: &acp::ToolCall) -> String {
@@ -189,43 +134,32 @@ fn diff(before: &str, after: &str) -> String {
 }
 
 /// Why the agent asks for permission: what is about to run.
-pub(crate) fn request(call: &acp::ToolCall) -> String {
-    let path = || input(call, "file_path").or_else(|| input(call, "notebook_path"));
-    match (kind(call), tool_name(call)) {
-        (ToolKind::Command, _) if input(call, "command").is_some() => {
-            let command = input(call, "command").unwrap_or_default();
-            format!("The agent wants to run:\n\n{}", cut(command, MAX_DETAIL))
+pub(crate) fn request(adapter: &dyn Adapter, call: &acp::ToolCall) -> String {
+    let or_title = |known: Option<String>| known.unwrap_or_else(|| call.title.clone());
+    let text = match adapter.act(call) {
+        Act::Run {
+            command: Some(command),
+            ..
+        } => {
+            return format!("The agent wants to run:\n\n{}", cut(&command, MAX_DETAIL));
         }
-        (ToolKind::Edit, _) => {
-            let path = path().unwrap_or(&call.title);
-            format!(
-                "The agent wants to change {path}\n\n{}",
-                cut(&text(call), MAX_DETAIL)
-            )
-            .trim_end()
-            .into()
+        Act::Edit { path } => format!(
+            "The agent wants to change {}\n\n{}",
+            or_title(path),
+            cut(&text(call), MAX_DETAIL)
+        ),
+        Act::Read { path } => return format!("The agent wants to read {}", or_title(path)),
+        Act::OpenPage { address } => {
+            return format!("The agent wants to open {}", or_title(address));
         }
-        (ToolKind::Read, _) => {
-            format!("The agent wants to read {}", path().unwrap_or(&call.title))
+        Act::SearchWeb { query } => {
+            let query = query.unwrap_or_default();
+            return format!("The agent wants to search the web: {query}");
         }
-        (_, "WebFetch") => {
-            format!(
-                "The agent wants to open {}",
-                input(call, "url").unwrap_or(&call.title)
-            )
-        }
-        (_, "WebSearch") => {
-            format!(
-                "The agent wants to search the web: {}",
-                input(call, "query").unwrap_or_default()
-            )
-        }
-        (_, "ExitPlanMode") => format!(
+        Act::StartPlan { plan } => format!(
             "The agent finished the plan and wants to start.\n\n{}",
-            cut(input(call, "plan").unwrap_or_default(), MAX_DETAIL)
-        )
-        .trim_end()
-        .into(),
+            cut(&plan.unwrap_or_default(), MAX_DETAIL)
+        ),
         _ => {
             let arguments = match &call.raw_input {
                 Some(Value::Object(input)) if !input.is_empty() => {
@@ -233,8 +167,10 @@ pub(crate) fn request(call: &acp::ToolCall) -> String {
                 }
                 _ => String::new(),
             };
+            let name = call.name.as_deref();
             let tool = if call.title.is_empty() {
-                tool_name(call)
+                name.or_else(|| adapter.tool_name(call.meta.as_ref()))
+                    .unwrap_or_default()
             } else {
                 &call.title
             };
@@ -242,14 +178,9 @@ pub(crate) fn request(call: &acp::ToolCall) -> String {
                 "The agent wants to use {tool}\n\n{}",
                 cut(&arguments, MAX_DETAIL)
             )
-            .trim_end()
-            .into()
         }
-    }
-}
-
-fn input<'a>(call: &'a acp::ToolCall, key: &str) -> Option<&'a str> {
-    call.raw_input.as_ref()?.get(key)?.as_str()
+    };
+    text.trim_end().into()
 }
 
 /// Keeps the start.
@@ -276,8 +207,19 @@ fn cut_start(text: &str, max: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use overworld_core::model::{Provider, ToolKind};
     use serde_json::json;
+
+    use super::*;
+    use crate::providers;
+
+    fn translate(call: &acp::ToolCall, refusal: Option<Refusal>) -> ToolCall {
+        super::translate(providers::adapter(Provider::default()), call, refusal)
+    }
+
+    fn request(call: &acp::ToolCall) -> String {
+        super::request(providers::adapter(Provider::default()), call)
+    }
 
     fn call(value: Value) -> acp::ToolCall {
         serde_json::from_value(value).unwrap()
@@ -324,26 +266,6 @@ mod tests {
     }
 
     #[test]
-    fn reads_the_refusal_from_the_metadata() {
-        let read = |details: Value| {
-            let meta = json!({ "claudeCode": details });
-            refusal(Some(&serde_json::from_value(meta).unwrap()))
-        };
-        assert_eq!(
-            read(json!({ "nonExecutionKind": "permission-rule" })),
-            Some(Refusal::Rule)
-        );
-        assert_eq!(
-            read(json!({ "nonExecutionKind": "user-rejected" })),
-            Some(Refusal::User)
-        );
-        assert_eq!(read(json!({ "nonExecutionKind": "interrupted" })), None);
-        let denied = json!({ "toolResponse": { "decisionReasonType": "rule" } });
-        assert_eq!(read(denied), Some(Refusal::Rule));
-        assert_eq!(read(json!({ "toolResponse": "text" })), None);
-    }
-
-    #[test]
     fn cuts_long_output_at_the_start() {
         let detail = translate(&command("completed", &"é".repeat(MAX_DETAIL)), None).detail;
         assert!(detail.len() <= MAX_DETAIL);
@@ -355,7 +277,6 @@ mod tests {
     fn shows_only_what_an_edit_changed() {
         let edit = call(json!({
             "toolCallId": "1", "title": "Edit a.rs", "kind": "edit", "status": "completed",
-            "_meta": { "claudeCode": { "toolName": "Edit" } },
             "content": [{ "type": "diff", "path": "/a.rs",
                 "oldText": "a\nb\nc\n", "newText": "a\nB\nB2\nc\n" }],
         }));

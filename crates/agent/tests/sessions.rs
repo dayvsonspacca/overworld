@@ -5,7 +5,7 @@ mod fake;
 use std::time::Duration;
 
 use overworld_agent::{
-    Agent, Opened, Prompt, PromptError, Session, SessionOptions, StopReason, Update,
+    Agent, Guard, Opened, Prompt, PromptError, Session, SessionOptions, StopReason, Update,
 };
 use overworld_core::model::{Model, Question, ToolKind, ToolState};
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -15,13 +15,13 @@ fn options(cwd: &str) -> SessionOptions {
     SessionOptions {
         cwd: cwd.into(),
         model: None,
-        provider_options: serde_json::Value::Null,
+        guard: None,
         mcp_servers: Vec::new(),
     }
 }
 
 async fn open() -> Opened {
-    let agent = Agent::over(fake::start()).await.unwrap();
+    let agent = Agent::over(fake::start(), &fake::Fake).await.unwrap();
     agent.open(options("/projeto")).await.unwrap()
 }
 
@@ -67,7 +67,7 @@ async fn question(updates: &mut UnboundedReceiver<Update>) -> Question {
 
 #[tokio::test]
 async fn opens_with_models_and_asks_permission_by_itself() {
-    let agent = Agent::over(fake::start()).await.unwrap();
+    let agent = Agent::over(fake::start(), &fake::Fake).await.unwrap();
     let options = SessionOptions {
         model: Some("haiku".into()),
         ..options("/projeto")
@@ -89,6 +89,27 @@ async fn opens_with_models_and_asks_permission_by_itself() {
     assert_eq!(updates.recv().await, Some(Update::Title("Título".into())));
     assert_eq!(updates.recv().await, Some(models("haiku")));
     assert!(session.set_model("inexistente").await.is_err());
+}
+
+#[tokio::test]
+async fn an_agent_that_cannot_wait_for_the_gate_is_not_used_with_it() {
+    let agent = Agent::over(fake::start(), &fake::Fake).await.unwrap();
+    let guarded = || SessionOptions {
+        guard: Some(Guard {
+            exe: "/ide".into(),
+            args: Vec::new(),
+        }),
+        ..options("/projeto")
+    };
+    for opened in [
+        agent.open(guarded()).await,
+        agent.resume("s1", guarded()).await,
+    ] {
+        let Some(PromptError::Failed(reason)) = opened.err() else {
+            panic!("the session was opened");
+        };
+        assert!(reason.contains("cannot be stopped"), "{reason}");
+    }
 }
 
 #[tokio::test]
@@ -263,7 +284,7 @@ async fn errors_come_in_words() {
 
 #[tokio::test]
 async fn opening_signed_out_says_so() {
-    let agent = Agent::over(fake::start()).await.unwrap();
+    let agent = Agent::over(fake::start(), &fake::Fake).await.unwrap();
     let error = agent.open(options("/deslogado")).await.err();
     assert_eq!(error, Some(PromptError::SignedOut));
 }
@@ -280,7 +301,7 @@ async fn unknown_requests_are_refused() {
 
 #[tokio::test]
 async fn resuming_does_not_repeat_the_conversation() {
-    let agent = Agent::over(fake::start()).await.unwrap();
+    let agent = Agent::over(fake::start(), &fake::Fake).await.unwrap();
     let Opened {
         session,
         mut updates,
@@ -352,7 +373,7 @@ fn poll<F: Future>(future: std::pin::Pin<&mut F>) -> std::task::Poll<F::Output> 
 
 #[tokio::test]
 async fn does_not_open_without_the_manual_mode() {
-    let agent = Agent::over(fake::start()).await.unwrap();
+    let agent = Agent::over(fake::start(), &fake::Fake).await.unwrap();
     let error = agent.open(options("/sem-modo")).await.err();
     assert!(matches!(error, Some(PromptError::Failed(_))), "{error:?}");
 }

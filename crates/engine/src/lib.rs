@@ -21,8 +21,9 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use overworld_agent::{gate, mcp};
+use overworld_agent::{mcp, providers};
 use overworld_core::engine::{Engine, Event};
+use overworld_core::model::Provider;
 
 /// Starts the engine. `data_dir` holds everything the IDE writes. `on_event`
 /// is called from background threads and must return quickly.
@@ -30,8 +31,9 @@ pub fn start(
     data_dir: PathBuf,
     on_event: impl Fn(Event) + Send + Sync + 'static,
 ) -> anyhow::Result<Arc<dyn Engine>> {
-    let backend = connector::Real::new(data_dir.clone());
-    commands::start(data_dir, Box::new(on_event), Box::new(backend))
+    let provider = Provider::default();
+    let backend = providers::backend(provider, data_dir.clone());
+    commands::start(data_dir, Box::new(on_event), provider, backend)
 }
 
 /// The agent runs this same executable to consult the gate and to reach the
@@ -44,7 +46,7 @@ pub fn run_hook_if_requested() -> Option<ExitCode> {
         .skip(1)
         .map(|arg| arg.to_string_lossy().into_owned());
     match args.next()?.as_str() {
-        "hook" => Some(gate::run_hook(args)),
+        "hook" => Some(providers::run_hook(args)),
         "mcp" => Some(mcp::run_mcp(args)),
         _ => None,
     }

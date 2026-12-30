@@ -13,10 +13,10 @@ fn notification(session: &str, update: &Value) -> SessionNotification {
     serde_json::from_value(json!({ "sessionId": session, "update": update })).unwrap()
 }
 
-fn ended(call: &str, name: &str, status: &str, text: &str, refusal: Option<&str>) -> Value {
+fn ended(call: &str, status: &str, text: &str, refusal: Option<&str>) -> Value {
     json!({ "sessionUpdate": "tool_call_update", "toolCallId": call, "status": status,
         "content": [{ "type": "content", "content": { "type": "text", "text": text } }],
-        "_meta": { "claudeCode": { "toolName": name, "nonExecutionKind": refusal } } })
+        "_meta": refusal.map(|by| json!({ "fakeRefusal": by })) })
 }
 
 impl Turn {
@@ -33,32 +33,30 @@ impl Turn {
     pub async fn call(&self, step: &Step, hasty: bool) -> Result<Outcome, Error> {
         let id = fresh("call");
         let folder = &self.session.folder;
-        let (name, title, kind, input) = match step {
+        let (title, kind, input, asked) = match step {
             Step::Write { path, content } => {
                 let path = folder.join(path);
-                let input = json!({ "file_path": path, "content": content });
-                ("Write", format!("Write {}", path.display()), "edit", input)
+                let input = json!({ "target": path, "content": content });
+                let asked = json!({ "writes": path, "in": folder, "id": id });
+                (format!("Write {}", path.display()), "edit", input, asked)
             }
             Step::Run(command) => {
-                ("Bash", command.clone(), "execute", json!({ "command": command }))
+                let asked = json!({ "runs": command, "in": folder, "id": id });
+                (command.clone(), "execute", json!({ "command": command }), asked)
             }
             other => panic!("not a tool: {other:?}"),
         };
-        let ended = |status, text: &str, refusal| ended(&id, name, status, text, refusal);
+        let ended = |status, text: &str, refusal| ended(&id, status, text, refusal);
         let shown = json!({ "sessionUpdate": "tool_call", "toolCallId": id, "title": title,
-            "kind": kind, "status": "pending", "rawInput": input,
-            "_meta": { "claudeCode": { "toolName": name } } });
-        let question = json!({ "session_id": self.session.id, "cwd": folder,
-            "hook_event_name": "PreToolUse", "tool_name": name, "tool_input": input,
-            "tool_use_id": id });
+            "kind": kind, "status": "pending", "rawInput": input });
 
         if !hasty {
             self.update(shown.clone())?;
         }
         let verdict = tokio::select! {
-            verdict = self.session.hook.judge(question) => verdict,
+            verdict = self.session.hook.judge(asked) => verdict,
             () = self.stop.cancelled() => {
-                self.update(ended("failed", "Interrupted", Some("interrupted")))?;
+                self.update(ended("failed", "Interrupted", None))?;
                 return Ok(Outcome::Stopped);
             }
         };
@@ -68,8 +66,8 @@ impl Turn {
         match verdict {
             Verdict::Allow => {}
             Verdict::Deny(reason) => {
-                let text = format!("PreToolUse:{name} hook error: {reason}");
-                self.update(ended("failed", &text, Some("hook")))?;
+                let text = format!("Blocked! {reason}");
+                self.update(ended("failed", &text, Some("rule")))?;
                 let moving = reason.contains("moving this conversation");
                 return Ok(if moving { Outcome::Moving } else { Outcome::Next });
             }
@@ -80,11 +78,11 @@ impl Turn {
                 match answer["optionId"].as_str() {
                     Some("yes") => {}
                     Some(_) => {
-                        self.update(ended("failed", "Said no", Some("user-rejected")))?;
+                        self.update(ended("failed", "Said no", Some("user")))?;
                         return Ok(Outcome::Next);
                     }
                     None => {
-                        self.update(ended("failed", "Interrupted", Some("interrupted")))?;
+                        self.update(ended("failed", "Interrupted", None))?;
                         return Ok(Outcome::Stopped);
                     }
                 }
@@ -168,7 +166,7 @@ impl Turn {
         let session = self.session.id.clone();
         tokio::spawn(async move {
             fake.reach("linger").await;
-            let update = ended(&id, "Bash", "completed", "Passed", None);
+            let update = ended(&id, "completed", "Passed", None);
             let _ = client.send_notification(notification(&session, &update));
         });
         Ok(())

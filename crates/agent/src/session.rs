@@ -6,18 +6,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_client_protocol::v1::schema::{
-    self as acp, CancelNotification, CloseSessionRequest, McpServerStdio, Meta, NewSessionRequest,
+    self as acp, CancelNotification, CloseSessionRequest, McpServerStdio, NewSessionRequest,
     NewSessionResponse, PromptRequest, ResumeSessionRequest, ResumeSessionResponse,
     SessionConfigOption, SetSessionConfigOptionRequest,
 };
 use agent_client_protocol::{Error, ErrorCode, JsonRpcRequest, JsonRpcResponse};
 use anyhow::{Context, Result, anyhow, bail};
 use overworld_core::model::QuestionId;
-use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::timeout;
 
-use crate::Agent;
+use crate::{Agent, Guard};
 use crate::live::Live;
 use crate::process::lock;
 use crate::prompt::{Prompt, content};
@@ -31,9 +30,8 @@ pub struct SessionOptions {
     pub cwd: PathBuf,
     /// One of `Update::Models::available`.
     pub model: Option<String>,
-    /// Options of the provider's SDK, merged over ours. `settings` must be an object, because a
-    /// path to a file would replace ours.
-    pub provider_options: Value,
+    /// Without it, the agent acts without asking the gate.
+    pub guard: Option<Guard>,
     pub mcp_servers: Vec<McpServer>,
 }
 
@@ -86,19 +84,30 @@ pub struct Session {
 
 impl Agent {
     pub async fn open(&self, options: SessionOptions) -> Result<Opened, PromptError> {
+        self.check_guard(&options)?;
         let request = NewSessionRequest::new(&options.cwd)
             .mcp_servers(mcp_servers(&options.mcp_servers))
-            .meta(provider_meta(&options.provider_options));
+            .meta(self.adapter().opening(options.guard.as_ref()));
         self.set_up(None, request, options.model).await
     }
 
     /// Continues a conversation, also from another folder. What was said does not come again.
     pub async fn resume(&self, id: &str, options: SessionOptions) -> Result<Opened, PromptError> {
+        self.check_guard(&options)?;
         let request = ResumeSessionRequest::new(id.to_owned(), &options.cwd)
             .mcp_servers(mcp_servers(&options.mcp_servers))
-            .meta(provider_meta(&options.provider_options));
+            .meta(self.adapter().opening(options.guard.as_ref()));
         self.set_up(Some(id.to_owned()), request, options.model)
             .await
+    }
+
+    fn check_guard(&self, options: &SessionOptions) -> Result<(), PromptError> {
+        if options.guard.is_some() && !self.adapter().can_block() {
+            return Err(PromptError::Failed(
+                "This agent cannot be stopped before it acts, so it was not started.".into(),
+            ));
+        }
+        Ok(())
     }
 
     async fn set_up<R>(
@@ -239,14 +248,14 @@ impl Session {
 
     /// Makes sure of the mode and of the model before the first message.
     async fn prepare(&self, options: &[SessionConfigOption], model: Option<String>) -> Result<()> {
-        // It may come from the user's own settings, and could skip the permission requests.
-        const MANUAL: &str = "default";
-
-        let manual = |options: &[SessionConfigOption]| {
-            select(options, MODE).is_some_and(|(mode, _)| mode == MANUAL)
-        };
-        if !manual(options) && !manual(&self.set(MODE, MANUAL).await?) {
-            bail!("The agent did not accept asking for permission before acting.");
+        // The mode may come from the user's own settings, and could skip the permission requests.
+        if let Some(wanted) = self.agent.adapter().asking_mode() {
+            let asks = |options: &[SessionConfigOption]| {
+                select(options, MODE).is_some_and(|(mode, _)| mode == wanted)
+            };
+            if !asks(options) && !asks(&self.set(MODE, wanted).await?) {
+                bail!("The agent did not accept asking for permission before acting.");
+            }
         }
         if let Some(model) = model
             && select(options, MODEL).is_none_or(|(current, _)| current != model)
@@ -303,57 +312,4 @@ fn mcp_servers(servers: &[McpServer]) -> Vec<acp::McpServer> {
         )
     });
     servers.collect()
-}
-
-/// Our options for the agent, with those of the caller on top. Lists are replaced, not joined.
-fn provider_meta(options: &Value) -> Meta {
-    let mut merged = json!({
-        // Only the instructions of the project, and nothing installed on the machine.
-        "settingSources": ["project"],
-        "strictMcpConfig": true,
-        "allowDangerouslySkipPermissions": false,
-        "settings": {
-            "autoMemoryEnabled": false,
-            // The other sessions of the user: neither seen nor heard. `SendMessage`
-            // stays, because subagents need it too.
-            "permissions": { "deny": ["ListAgents"] },
-            "crossSessionInbound": "refuse",
-        },
-    });
-    merge(&mut merged, options);
-    let mut meta = Meta::new();
-    meta.insert("claudeCode".into(), json!({ "options": merged }));
-    meta
-}
-
-fn merge(into: &mut Value, from: &Value) {
-    match (into, from) {
-        (_, Value::Null) => {}
-        (Value::Object(into), Value::Object(from)) => {
-            for (key, value) in from {
-                merge(into.entry(key.clone()).or_insert(Value::Null), value);
-            }
-        }
-        (into, from) => *into = from.clone(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn keeps_our_options_under_those_of_the_caller() {
-        let meta =
-            provider_meta(&json!({ "settingSources": [], "settings": { "hooks": { "a": 1 } } }));
-        let options = &meta["claudeCode"]["options"];
-        assert_eq!(options["settingSources"], json!([]));
-        assert_eq!(options["settings"]["hooks"], json!({ "a": 1 }));
-        assert_eq!(options["settings"]["autoMemoryEnabled"], json!(false));
-        assert_eq!(options["allowDangerouslySkipPermissions"], json!(false));
-        assert_eq!(
-            provider_meta(&Value::Null)["claudeCode"]["options"]["settingSources"],
-            json!(["project"])
-        );
-    }
 }

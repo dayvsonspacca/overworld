@@ -6,13 +6,14 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use overworld_agent::gate::Gate;
 use overworld_agent::process;
+use overworld_agent::providers::Backend;
 use overworld_core::engine::{Command, Engine, Event};
-use overworld_core::model::ThreadId;
+use overworld_core::model::{Provider, ThreadId};
 use overworld_store::Store;
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc;
 
-use crate::connector::{Backend, Connector};
+use crate::connector::Connector;
 use crate::core::{Core, Emit, blocking, lock};
 use crate::delivery::{Step, remote_branches};
 use crate::slot::Slot;
@@ -27,6 +28,7 @@ struct Running {
 pub(crate) fn start(
     data_dir: PathBuf,
     emit: Emit,
+    provider: Provider,
     backend: Box<dyn Backend>,
 ) -> Result<Arc<dyn Engine>> {
     std::fs::create_dir_all(&data_dir)
@@ -43,7 +45,7 @@ pub(crate) fn start(
         let _inside = runtime.enter();
         Gate::start()?
     };
-    let core = Arc::new(Core::new(data_dir, store, Connector::new(backend), gate, emit)?);
+    let core = Arc::new(Core::new(data_dir, store, Connector::new(provider, backend), gate, emit)?);
     for thread in threads {
         core.add_slot(thread).recover(&core);
     }

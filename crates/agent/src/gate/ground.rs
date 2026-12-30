@@ -29,12 +29,9 @@ pub(super) enum Change {
 }
 
 impl<'a> Ground<'a> {
-    pub(super) fn new(machine: &'a Machine, scope: &Scope, scratchpad: Option<&str>) -> Self {
+    pub(super) fn new(machine: &'a Machine, scope: &Scope, drafts: &[String]) -> Self {
         let place = |path: &str| machine.place(path, &machine.root());
-        let mut drafts: Vec<_> = machine.temp.iter().map(|path| place(path)).collect();
-        drafts.extend(scratchpad.map(place));
-        // Where the agent is told to write its plans.
-        drafts.push(place("~/.claude/plans"));
+        let drafts = machine.temp.iter().chain(drafts);
         Self {
             machine,
             main: place(&scope.main_dir.to_string_lossy()),
@@ -42,7 +39,7 @@ impl<'a> Ground<'a> {
                 .worktree
                 .as_ref()
                 .map(|path| place(&path.to_string_lossy())),
-            drafts,
+            drafts: drafts.map(|path| place(path)).collect(),
         }
     }
 

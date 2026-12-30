@@ -8,7 +8,7 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
-use crate::McpServer;
+use crate::{McpServer, providers};
 use crate::gate::Ticket;
 use crate::gate::wire::{Address, OPEN_FILES};
 
@@ -24,7 +24,7 @@ const INVALID_PARAMS: i64 = -32602;
 /// For `SessionOptions::mcp_servers`. `exe` is called as `exe mcp --port N --token T`.
 pub fn mcp_server(exe: &Path, ticket: &Ticket) -> McpServer {
     McpServer {
-        // The gate trusts the tools that start with `mcp__overworld__`.
+        // The adapters let the tools of a server with this name go through the gate.
         name: "overworld".into(),
         command: exe.into(),
         args: ticket.args("mcp"),
@@ -148,8 +148,7 @@ fn open_files() -> Value {
             },
             "required": ["paths"],
         },
-        // Otherwise the agent only finds it through a search, and does not think of it.
-        "_meta": { "anthropic/alwaysLoad": true },
+        "_meta": providers::tool_hints(),
         "annotations": { "readOnlyHint": true, "openWorldHint": false },
     })
 }
