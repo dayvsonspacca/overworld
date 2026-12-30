@@ -8,6 +8,8 @@ mod command;
 mod deliver;
 mod diff;
 mod files;
+mod pull_request;
+mod remote;
 mod repo;
 mod worktree;
 
@@ -15,4 +17,6 @@ pub use cleanup::{WorktreeStatus, dir_size};
 pub use deliver::{MergeOutcome, commit_all};
 pub use diff::diff;
 pub use files::{list_files, read_file};
+pub use pull_request::{PullRequest, compose_url, open_pull_request};
+pub use remote::{PullOutcome, PushOutcome, pull, push};
 pub use repo::{Repo, normalize_remote};

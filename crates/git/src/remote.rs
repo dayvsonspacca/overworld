@@ -1,0 +1,224 @@
+//! Exchanges branches with `origin`.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::Path;
+
+use anyhow::{Context, Result, bail};
+
+use crate::command::{git, git_network, is_ancestor, records, resolve, to_path};
+use crate::deliver::unmerged;
+use crate::files::uncommitted;
+use crate::repo::{Repo, current_branch, origin_url};
+use crate::worktree::fetch_branch;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PushOutcome {
+    Pushed,
+    UpToDate,
+    /// The remote has commits that this machine does not.
+    Diverged,
+    /// Refused for another reason, explained to the user.
+    Rejected(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PullOutcome {
+    UpToDate,
+    Merged,
+    /// The merge was undone.
+    Conflict {
+        files: Vec<String>,
+    },
+}
+
+/// Sends a branch to `origin`, never replacing what is there.
+pub fn push(dir: &Path, branch: &str) -> Result<PushOutcome> {
+    let name = format!("refs/heads/{branch}");
+    if resolve(dir, &name)?.is_none() {
+        bail!("A branch {branch} não existe neste PC.");
+    }
+    if origin_url(dir)?.is_none() {
+        return Ok(PushOutcome::Rejected(
+            "O projeto não tem um remoto chamado origin.".into(),
+        ));
+    }
+    let pushed = git_network(dir)?
+        .args(["push", "--porcelain", "--no-force", "--set-upstream"])
+        .args(["--", "origin", &format!("{name}:{name}")])
+        .run()?;
+    let outcome = parse_push(&pushed.text(), &name);
+    Ok(match outcome {
+        Some(PushOutcome::Rejected(reason)) => {
+            PushOutcome::Rejected(with_remote_words(&reason, &pushed.stderr))
+        }
+        Some(outcome) if pushed.ok() || outcome == PushOutcome::Diverged => outcome,
+        _ => PushOutcome::Rejected(pushed.explain()),
+    })
+}
+
+/// Reads the line `<flag>\t<from>:<to>\t<summary> (<reason>)` of the branch.
+fn parse_push(output: &str, name: &str) -> Option<PushOutcome> {
+    let refs = format!("{name}:{name}");
+    output.lines().find_map(|line| {
+        let mut fields = line.splitn(3, '\t');
+        let flag = fields.next()?;
+        if fields.next()? != refs {
+            return None;
+        }
+        let summary = fields.next().unwrap_or_default();
+        Some(match flag {
+            "=" => PushOutcome::UpToDate,
+            // The words "[remote rejected]" mean a decision of the server.
+            "!" if summary.starts_with("[rejected]")
+                && ["(fetch first)", "(non-fast-forward)"]
+                    .iter()
+                    .any(|reason| summary.ends_with(reason)) =>
+            {
+                PushOutcome::Diverged
+            }
+            "!" => PushOutcome::Rejected(summary.to_owned()),
+            _ => PushOutcome::Pushed,
+        })
+    })
+}
+
+/// Servers explain a refusal, such as a protected branch, in `remote:` lines.
+fn with_remote_words(reason: &str, stderr: &str) -> String {
+    let words: Vec<&str> = stderr
+        .lines()
+        .filter_map(|line| line.strip_prefix("remote:"))
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    let mut text = format!("O remoto recusou o envio: {reason}");
+    if !words.is_empty() {
+        text = format!("{text}\n\n{}", words.join("\n"));
+    }
+    text
+}
+
+/// Merges the remote copy of the branch into the checkout at `dir`.
+pub fn pull(dir: &Path, branch: &str) -> Result<PullOutcome> {
+    if current_branch(dir)?.as_deref() != Some(branch) {
+        bail!("A pasta {} não está na branch {branch}.", dir.display());
+    }
+    if !uncommitted(dir)?.is_empty() {
+        bail!("Há mudanças sem commit. Faça o commit antes de trazer as do remoto.");
+    }
+    if resolve(dir, "MERGE_HEAD")?.is_some() {
+        bail!(
+            "Há um merge em andamento. Conclua com um commit antes de trazer as mudanças do remoto."
+        );
+    }
+    fetch_branch(dir, branch)?;
+    let remote = format!("refs/remotes/origin/{branch}");
+    let theirs = resolve(dir, &remote)?
+        .with_context(|| format!("A branch {branch} não existe no remoto."))?;
+    if is_ancestor(dir, &theirs, "HEAD")? {
+        return Ok(PullOutcome::UpToDate);
+    }
+    refuse_overwrite(dir, &theirs)?;
+
+    let merged = git(dir)
+        .args(["merge", "--ff", "--no-edit", "--quiet", "--no-squash"])
+        .args(["--commit", "--no-rerere-autoupdate", &remote])
+        .run()?;
+    if merged.ok() {
+        return Ok(PullOutcome::Merged);
+    }
+    let files: Vec<String> = unmerged(dir)?
+        .iter()
+        .map(|path| String::from_utf8_lossy(path).into_owned())
+        .collect();
+    if resolve(dir, "MERGE_HEAD")?.is_some() {
+        git(dir).args(["merge", "--abort"]).output()?;
+    }
+    if files.is_empty() {
+        bail!(merged.explain());
+    }
+    Ok(PullOutcome::Conflict { files })
+}
+
+/// Git replaces ignored files without a word when a merge brings a tracked one
+/// with the same name. A local `.env` would be lost.
+fn refuse_overwrite(dir: &Path, theirs: &str) -> Result<()> {
+    let added = |range: &[&str]| -> Result<BTreeSet<Vec<u8>>> {
+        let output = git(dir)
+            .args(["diff", "--name-only", "--diff-filter=A", "-z"])
+            .args(["--no-renames", "--no-ext-diff", "--no-relative"])
+            .args(range)
+            .arg("--")
+            .output()?;
+        Ok(records(&output).map(<[u8]>::to_vec).collect())
+    };
+    let since_fork = added(&[&format!("HEAD...{theirs}")])?;
+    let missing_here = added(&["HEAD", theirs])?;
+    let files: Vec<String> = since_fork
+        .intersection(&missing_here)
+        .filter(|path| fs::symlink_metadata(dir.join(to_path(path))).is_ok())
+        .map(|path| String::from_utf8_lossy(path).into_owned())
+        .collect();
+    if !files.is_empty() {
+        bail!(
+            "As mudanças do remoto sobrescreveriam arquivos que ainda não estão no git: {}. Mova ou apague esses arquivos e tente de novo.",
+            files.join(", ")
+        );
+    }
+    Ok(())
+}
+
+impl Repo {
+    pub fn push_default_branch(&self) -> Result<PushOutcome> {
+        push(&self.root, &self.default_branch()?)
+    }
+
+    /// Branches of `origin` other than the default, most recent first.
+    pub fn remote_branches(&self) -> Result<Vec<String>> {
+        const PREFIX: &str = "refs/remotes/origin/";
+        if self.remote_url().is_none() {
+            bail!("O projeto não tem um remoto chamado origin.");
+        }
+        git_network(&self.root)?
+            .args(["fetch", "--prune", "--no-recurse-submodules"])
+            .args(["--no-write-fetch-head", "--", "origin"])
+            .arg("+refs/heads/*:refs/remotes/origin/*")
+            .output()?;
+        let default = self.default_branch()?;
+        let refs = git(&self.root)
+            .args(["for-each-ref", "--sort=-committerdate"])
+            .args(["--format=%(refname)", PREFIX])
+            .text()?;
+        Ok(refs
+            .lines()
+            .filter_map(|name| name.strip_prefix(PREFIX))
+            .filter(|name| *name != "HEAD" && *name != default)
+            .map(str::to_owned)
+            .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(line: &str) -> Option<PushOutcome> {
+        parse_push(&format!("To /tmp/x\n{line}\nDone"), "refs/heads/a")
+    }
+
+    #[test]
+    fn push_results_are_told_apart() {
+        let refs = "refs/heads/a:refs/heads/a";
+        let case = |flag: &str, summary: &str| parse(&format!("{flag}\t{refs}\t{summary}"));
+        assert_eq!(case("*", "[new branch]"), Some(PushOutcome::Pushed));
+        assert_eq!(case(" ", "123..456"), Some(PushOutcome::Pushed));
+        assert_eq!(case("=", "[up to date]"), Some(PushOutcome::UpToDate));
+        for reason in ["(fetch first)", "(non-fast-forward)"] {
+            let summary = format!("[rejected] {reason}");
+            assert_eq!(case("!", &summary), Some(PushOutcome::Diverged));
+        }
+        let hook = "[remote rejected] (pre-receive hook declined)";
+        assert_eq!(case("!", hook), Some(PushOutcome::Rejected(hook.into())));
+        assert_eq!(parse("*\trefs/heads/b:refs/heads/b\t[new branch]"), None);
+    }
+}
