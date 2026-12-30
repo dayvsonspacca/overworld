@@ -1,6 +1,6 @@
 //! Downloads, checks and finds the Claude adapter, which brings Claude Code with it.
 
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
@@ -175,10 +175,18 @@ fn install(archive: &Path, destination: &Path, staging: &Path) -> Result<()> {
         .context("Não foi possível extrair o agente do Claude")
         .and_then(|()| {
             for name in [ACP, CLAUDE] {
+                let path = staging.join(name);
+                if !path.is_file() {
+                    bail!("O pacote do agente do Claude veio sem `{name}`");
+                }
                 // On disk before the rename, or a power cut could leave empty executables behind.
-                File::open(staging.join(name))
+                // Windows only syncs what is open for writing.
+                OpenOptions::new()
+                    .read(true)
+                    .write(cfg!(windows))
+                    .open(path)
                     .and_then(|file| file.sync_all())
-                    .with_context(|| format!("O pacote do agente do Claude veio sem `{name}`"))?;
+                    .with_context(|| format!("Não foi possível gravar `{name}`"))?;
             }
             // Only an incomplete install can be there: a complete one was returned earlier.
             remove_dir(destination)?;
