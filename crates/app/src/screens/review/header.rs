@@ -2,7 +2,7 @@
 
 use overworld_core::model::{Thread, ThreadId, ThreadState};
 use rune::{Cursor, El, TextEdit, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Placement, Popover, SegmentedControl, TextInput, popover};
+use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Placement, Popover, SegmentedControl, TextInput, popover};
 
 use super::handoff::{self, Action};
 use super::{Fit, diff};
@@ -67,16 +67,22 @@ fn send(s: &State, t: Look, thread: &Thread, fit: Fit) -> El {
         (true, Some(why)) => why.to_owned(),
         (true, None) => format!("Envia {branch} para continuar em outro PC"),
     };
+    let off = !remote || busy.is_some();
     if fit.tight {
-        return icon_button(t, &icons::UPLOAD, "Subir para continuar em outro PC", move |s, _| {
-            handoff::run(s, id, Action::Push);
-        });
+        return IconButton::new(&icons::UPLOAD)
+            .variant(IconButtonVariant::GhostMuted)
+            .control_size(ControlSize::Small)
+            .disabled(off)
+            .help(format!("Subir. {help}"))
+            .on_press(move |s: &mut State| handoff::run(s, id, Action::Push))
+            .build(t)
+            .key("push");
     }
     Button::new("Subir")
         .variant(ButtonVariant::GhostMuted)
         .control_size(ControlSize::Small)
         .leading_with(|ink| icon(&icons::UPLOAD, 14.0).color(ink))
-        .disabled(!remote || busy.is_some())
+        .disabled(off)
         .on_press(move |s: &mut State| handoff::run(s, id, Action::Push))
         .build(t)
         .key("push")
@@ -111,6 +117,8 @@ fn deliver(s: &State, t: Look, thread: &Thread) -> El {
         .on_press(move |s: &mut State| if open { handoff::close(s, id) } else { handoff::open(s, id) })
         .build(t)
         .key("deliver-again")
+        // As wide as the other one, so nothing moves when they trade places.
+        .min_w(82.0)
 }
 
 /// The files, as a list to jump from.

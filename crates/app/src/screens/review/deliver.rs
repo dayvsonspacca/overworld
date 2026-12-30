@@ -1,9 +1,10 @@
 //! The panel under the diff: how to deliver, what is running, and how it ended.
 
 use overworld_core::model::{Delivery, ThreadId, ThreadState};
-use rune::{Cursor, El, Key, Transition, Tx, col, el, icon, row, text};
+use rune::{Cursor, El, Key, KeyEvent, Transition, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, CopyButton, TextArea};
 
+use super::diff;
 use super::handoff::{self, Action, Stage};
 use crate::components::{icon_button, state_mark, turn_button};
 use crate::icons;
@@ -69,13 +70,15 @@ fn form(s: &State, t: Look, thread: ThreadId, error: Option<&str>) -> El {
         .label("Mensagem do commit")
         .placeholder("O que esta entrega muda")
         .on_edit(move |s: &mut State| &mut s.review.of(thread).handoff.message)
-        .on_submit(move |s: &mut State, _: &mut Tx| handoff::deliver(s, thread))
+        // The field would only let go of the keyboard.
+        .on_key_preview(move |s: &mut State, event, tx| on_key(s, thread, event, tx))
+        .on_submit(move |s: &mut State, tx: &mut Tx| leave(s, thread, tx, handoff::deliver))
         .build(t)
         .key("commit-message");
 
     let ready = !state.message.text.trim().is_empty();
     let mut foot = row().w_full().gap(8.0).center_y().child(
-        text("O que falta entra no commit antes. Ctrl+Enter entrega.")
+        text("O que está sem commit entra junto. Ctrl+Enter entrega.")
             .font(t.ty.text_xsmall)
             .color(t.c.text_muted)
             .grow(1.0)
@@ -85,7 +88,7 @@ fn form(s: &State, t: Look, thread: ThreadId, error: Option<&str>) -> El {
     if let Some(error) = error.filter(|e| handoff::is_conflict(e)) {
         foot = foot.child(resolve(t, thread, Action::Deliver(how), error));
     }
-    let foot = foot.child(turn_button(t, action, ready, move |s, _| handoff::deliver(s, thread)));
+    let foot = foot.child(turn_button(t, action, ready, move |s, tx| leave(s, thread, tx, handoff::deliver)));
 
     let mut body = col()
         .key("form")
@@ -96,13 +99,7 @@ fn form(s: &State, t: Look, thread: ThreadId, error: Option<&str>) -> El {
         .pt(8.0)
         .pb(12.0)
         .gap(8.0)
-        .on_key(move |s: &mut State, event, _| {
-            let leaves = event.key == Key::Escape;
-            if leaves {
-                handoff::close(s, thread);
-            }
-            leaves
-        })
+        .on_key(move |s: &mut State, event, tx| on_key(s, thread, event, tx))
         .child(head(t, thread, "Entregar"));
     if let Some(error) = error {
         body = body.child(problem(t, error).px(8.0));
@@ -114,19 +111,34 @@ fn form(s: &State, t: Look, thread: ThreadId, error: Option<&str>) -> El {
             .gap(6.0)
             .child(text(label).font(t.ty.text_small).color(t.c.text_muted))
             .child(field)
-            .child(foot.pt(2.0)),
+            .child(foot.pt(6.0)),
     )
+}
+
+/// What takes the form away gives the keyboard to the diff, or the next key would press
+/// whichever button is left near.
+fn leave(s: &mut State, thread: ThreadId, tx: &mut Tx, act: fn(&mut State, ThreadId)) {
+    act(s, thread);
+    tx.focus(diff::key(thread), false);
+}
+
+fn on_key(s: &mut State, thread: ThreadId, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let leaves = event.key == Key::Escape;
+    if leaves {
+        leave(s, thread, tx, handoff::close);
+    }
+    leaves
 }
 
 fn option(t: Look, thread: ThreadId, this: Delivery, chosen: Delivery, enabled: bool, label: &str, detail: &str) -> El {
     let on = this == chosen;
-    let ring = if on { t.turn } else { t.c.text_faint };
+    let ring = if on { t.c.text_base } else { t.c.text_faint };
     let mark = row()
         .size(16.0, 16.0)
         .center()
         .radius(8.0)
         .border(1.5, ring)
-        .children(on.then(|| el().size(8.0, 8.0).radius(4.0).fill(t.turn)));
+        .children(on.then(|| el().size(8.0, 8.0).radius(4.0).fill(t.c.text_base)));
     let line = row()
         .key(label.to_owned())
         .role("radio")
@@ -163,7 +175,7 @@ fn head(t: Look, thread: ThreadId, title: &str) -> El {
         .center_y()
         .justify_between()
         .child(text(title.to_owned()).font(t.ty.ui_medium).color(t.c.text_base))
-        .child(icon_button(t, &icons::CLOSE, "Fechar (Esc)", move |s, _| handoff::close(s, thread)))
+        .child(icon_button(t, &icons::CLOSE, "Fechar (Esc)", move |s, tx| leave(s, thread, tx, handoff::close)))
 }
 
 fn running(s: &State, t: Look, thread: ThreadId, action: Action) -> El {
@@ -313,7 +325,7 @@ fn outcome(t: Look, thread: ThreadId, mark: El, words: El) -> El {
             .gap(10.0)
             .child(row().h(28.0).center_y().child(mark))
             .child(words)
-            .child(icon_button(t, &icons::CLOSE, "Dispensar", move |s, _| handoff::close(s, thread))),
+            .child(icon_button(t, &icons::CLOSE, "Dispensar", move |s, tx| leave(s, thread, tx, handoff::close))),
     )
 }
 

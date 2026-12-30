@@ -262,7 +262,7 @@ pub fn view(s: &State, t: Look, _: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         _ if thread.worktree.is_none() => empty(
             t,
             "Nada mudou ainda",
-            "Quando o agente editar arquivos, as mudanças aparecem aqui. Você comenta as linhas que quer diferentes e entrega o trabalho por aqui.",
+            "O que o agente editar aparece aqui, para você comentar as linhas que quer diferentes e entregar o trabalho.",
         ),
         (Some(changes), _) if !changes.files().is_empty() => {
             let stale = error.map(|e| {
@@ -274,7 +274,7 @@ pub fn view(s: &State, t: Look, _: &mut Cx<State>, layer: &mut Vec<El>) -> El {
             });
             col().w_full().grow(1.0).min_h(0.0).children(stale).child(diff::view(s, t, id, fit)).children(return_to(review, id))
         }
-        (_, Some(error)) => empty(t, "Não deu para ler as mudanças", error).child(
+        (_, Some(error)) => empty(t, "Não deu para ler as mudanças", error).child(row().pt(4.0).child(
             Button::new("Tentar de novo")
                 .control_size(ControlSize::Small)
                 .on_press(move |s: &mut State| {
@@ -283,7 +283,7 @@ pub fn view(s: &State, t: Look, _: &mut Cx<State>, layer: &mut Vec<El>) -> El {
                 })
                 .build(t)
                 .key("retry"),
-        ),
+        )),
         (Some(_), None) => empty(
             t,
             "Nada mudou ainda",

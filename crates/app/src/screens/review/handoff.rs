@@ -106,11 +106,14 @@ pub fn open(s: &mut State, thread: ThreadId) {
     if handoff.message.text.trim().is_empty() {
         handoff.message = TextEdit::new(&title);
     }
+    handoff.message.focused = true;
     handoff.stage = Stage::Form;
 }
 
 pub fn close(s: &mut State, thread: ThreadId) {
-    s.review.of(thread).handoff.stage = Stage::Closed;
+    let handoff = &mut s.review.of(thread).handoff;
+    handoff.message.focused = false;
+    handoff.stage = Stage::Closed;
 }
 
 /// The thread's title as the first line of a commit.
