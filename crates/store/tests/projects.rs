@@ -133,7 +133,7 @@ fn a_removed_project_takes_its_threads_and_brings_them_back() {
     // What the thread was still saving does not bring it back.
     gone.updated_at += 1;
     fixture.store.save_thread(&gone).unwrap();
-    assert_eq!(fixture.store.threads().unwrap(), [kept.clone()]);
+    assert_eq!(fixture.store.threads().unwrap(), std::slice::from_ref(&kept));
 
     fixture.store.save_project(&project_gone).unwrap();
     assert_eq!(fixture.store.projects().unwrap(), [project_gone, stays]);
