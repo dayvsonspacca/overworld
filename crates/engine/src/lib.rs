@@ -10,6 +10,8 @@ mod gatekeeper;
 mod note;
 mod projects;
 mod slot;
+#[cfg(test)]
+mod tests;
 mod transcript;
 mod turn;
 mod worktrees;
