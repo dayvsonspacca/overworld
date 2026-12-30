@@ -158,6 +158,29 @@ async fn permission_is_answered() {
 }
 
 #[tokio::test]
+async fn a_question_says_why_it_is_asked() {
+    let Opened {
+        session,
+        mut updates,
+    } = open().await;
+    session.explain_next("outra", "Não é esta.");
+    session.explain_next("t1", "O agente vai enviar a branch x.");
+    for expected in [
+        "O agente vai enviar a branch x.\n\nO agente quer executar:\n\ngit push",
+        "O agente quer executar:\n\ngit push",
+    ] {
+        let turn = tokio::spawn({
+            let session = session.clone();
+            async move { prompt(&session, "permissão").await }
+        });
+        let question = question(&mut updates).await;
+        assert_eq!(question.text, expected);
+        session.answer(question.id, "sim".into()).await.unwrap();
+        turn.await.unwrap().unwrap();
+    }
+}
+
+#[tokio::test]
 async fn cancelling_closes_the_open_question() {
     let Opened {
         session,

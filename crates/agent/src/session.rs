@@ -215,6 +215,13 @@ impl Session {
         self.live.questions.answer(question, answer)
     }
 
+    /// Says why the user will be asked about a tool call, which the agent does not pass on. Comes
+    /// before the question: the hook has the identifier in `tool_use_id`, so call this before
+    /// answering it with [`Decision::Ask`](crate::gate::Decision::Ask).
+    pub fn explain_next(&self, tool_use_id: &str, reason: &str) {
+        self.live.explain(tool_use_id.into(), reason.into());
+    }
+
     /// Frees the memory of the session. It can still be resumed.
     pub async fn close(&self) {
         self.live.stop();

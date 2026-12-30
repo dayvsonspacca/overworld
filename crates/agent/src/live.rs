@@ -1,6 +1,6 @@
 //! Sessions in progress, and what the agent asks of them.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
 use agent_client_protocol::v1::schema::{
@@ -29,6 +29,7 @@ impl Sessions {
             id: id.into(),
             translator: Mutex::new(Translator::new(updates)),
             questions: Questions::default(),
+            reasons: Mutex::default(),
         });
         if let Some(replaced) = lock(&self.0).insert(id.into(), live.clone()) {
             replaced.close_questions();
@@ -63,6 +64,8 @@ pub(crate) struct Live {
     pub(crate) id: String,
     pub(crate) translator: Mutex<Translator>,
     pub(crate) questions: Questions,
+    /// Why the user will be asked about a call, by its identifier.
+    reasons: Mutex<VecDeque<(String, String)>>,
 }
 
 impl Live {
@@ -79,6 +82,20 @@ impl Live {
     pub(crate) fn stop(&self) {
         lock(&self.translator).stop_turns();
         self.close_questions();
+    }
+
+    /// Only the last ones are kept, because a call may never reach the user.
+    pub(crate) fn explain(&self, call: String, reason: String) {
+        const MAX: usize = 64;
+        let mut reasons = lock(&self.reasons);
+        reasons.truncate(MAX - 1);
+        reasons.push_front((call, reason));
+    }
+
+    fn reason(&self, call: &str) -> Option<String> {
+        let mut reasons = lock(&self.reasons);
+        let at = reasons.iter().position(|(id, _)| id == call)?;
+        Some(reasons.remove(at)?.1)
     }
 
     fn close_questions(&self) {
@@ -135,9 +152,13 @@ impl Live {
         let mut call = ToolCall::new(request.tool_call.tool_call_id, "");
         call.meta = request.tool_call.meta;
         call.update(request.tool_call.fields);
+        let request = tools::request(&call);
         let question = Question {
             id: QuestionId::new(),
-            text: tools::request(&call),
+            text: match self.reason(&call.tool_call_id.0) {
+                Some(reason) => format!("{reason}\n\n{request}"),
+                None => request,
+            },
             options: options.clone(),
             free_text: false,
             answer: None,
