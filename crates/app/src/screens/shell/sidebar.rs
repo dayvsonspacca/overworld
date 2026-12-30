@@ -189,7 +189,7 @@ fn footer(s: &State, t: Look, layer: &mut Vec<El>) -> El {
         .trigger(icon_button(t, &icons::MORE, "Mais opções", |s, _| s.shell.menu_open = !s.shell.menu_open))
         .open(s.shell.menu_open)
         .on_close(|s: &mut State| s.shell.menu_open = false)
-        .item(MenuItem::new("Tema claro ou escuro").on_select(|s: &mut State| {
+        .item(MenuItem::new(if s.appearance == Appearance::Light { "Usar tema escuro" } else { "Usar tema claro" }).on_select(|s: &mut State| {
             s.appearance = if s.appearance == Appearance::Light { Appearance::Dark } else { Appearance::Light };
             if let Some(prefs) = &mut s.desktop.prefs {
                 prefs.save_appearance(s.appearance);

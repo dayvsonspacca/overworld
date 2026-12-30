@@ -50,17 +50,23 @@ pub fn icon_button(
         .key(help.to_owned())
 }
 
-/// A labelled toggle for the tools beside the chat, with an optional detail after the label.
+/// A toggle for the tools beside the chat, with an optional detail at the end. Without room for
+/// its name (`named`), the tooltip says it.
 pub fn icon_toggle(
     t: &Theme,
     glyph: &'static Icon,
     label: &str,
+    named: bool,
     on: bool,
     detail: Option<El>,
     f: impl Fn(&mut State, &mut Tx) + 'static,
 ) -> El {
     let ink = if on { t.c.text_base } else { t.c.text_muted };
-    row()
+    let mut toggle = row();
+    if !named {
+        toggle = toggle.help(label.to_owned());
+    }
+    toggle
         .key(label.to_owned())
         .role("button")
         .label(label.to_owned())
@@ -77,6 +83,6 @@ pub fn icon_toggle(
         .focus_ring(2.0, 0.0, t.c.border_focus)
         .on_press(f)
         .child(icon(glyph, 16.0).color(ink))
-        .child(text(label.to_owned()).font(t.ty.text_small_medium).color(ink))
+        .children(named.then(|| text(label.to_owned()).font(t.ty.text_small_medium).color(ink)))
         .children(detail)
 }

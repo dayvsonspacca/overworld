@@ -10,8 +10,12 @@ use crate::state::State;
 use crate::theme::Look;
 
 pub const HEIGHT: f32 = 48.0;
+/// Narrower than this, the thread's title needs the room of the tools' names.
+const NAMED: f32 = 560.0;
+const WITH_BRANCH: f32 = 720.0;
 
-pub fn view(s: &State, t: Look, thread: &Thread) -> El {
+pub fn view(s: &State, t: Look, thread: &Thread, width: f32) -> El {
+    let named = width >= NAMED;
     let project = s.project(thread.project).map(|p| p.name.clone()).unwrap_or_default();
     let place = row()
         .grow(1.0)
@@ -19,9 +23,9 @@ pub fn view(s: &State, t: Look, thread: &Thread) -> El {
         .gap(8.0)
         .center_y()
         .child(text(thread.title.clone()).font(t.ty.ui_medium).color(t.c.text_base).truncate())
-        .child(text(project).font(t.ty.text_small).color(t.c.text_faint));
+        .children(named.then(|| text(project).font(t.ty.text_small).color(t.c.text_faint)));
     let place = match &thread.worktree {
-        Some(w) if s.open_tool().is_none() => place.child(
+        Some(w) if s.open_tool().is_none() && width >= WITH_BRANCH => place.child(
             row()
                 .gap(4.0)
                 .center_y()
@@ -33,7 +37,7 @@ pub fn view(s: &State, t: Look, thread: &Thread) -> El {
     };
     let open = s.open_tool();
     let toggle = |glyph, label, tool, detail| {
-        icon_toggle(t, glyph, label, open == Some(tool), detail, move |s, _| toggle_tool(s, tool))
+        icon_toggle(t, glyph, label, named, open == Some(tool), detail, move |s, _| toggle_tool(s, tool))
     };
     let changes = s.review.totals(thread.id).map(|(a, r)| diff_stat(t, a, r));
     row()

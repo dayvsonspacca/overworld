@@ -144,6 +144,12 @@ pub fn view(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         .child(col().key("main").grow(1.0).min_w(0.0).h_full().child(main_area(s, t, cx, layer)))
 }
 
+/// Close to what the layout will give the chat, for deciding what fits in its header.
+fn chat_width(s: &State, window: f32) -> f32 {
+    let main = window - if s.shell.sidebar_open { SIDEBAR } else { RAIL };
+    if s.open_tool().is_some() { (main * s.shell.split).max(MIN_CHAT) } else { main }
+}
+
 fn main_area(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
     let Some(thread) = s.current() else {
         return match s.route {
@@ -155,7 +161,7 @@ fn main_area(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El 
         .key("chat-pane")
         .w_full()
         .h_full()
-        .child(header::view(s, t, thread))
+        .child(header::view(s, t, thread, chat_width(s, cx.window_width())))
         .children(s.error.as_deref().map(|error| {
             row().key("error").w_full().px(16.0).pt(8.0).child(problem(t, error, |s| s.error = None))
         }))
