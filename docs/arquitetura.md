@@ -32,7 +32,7 @@ Um arquivo por assunto: `repo`, `worktree`, `cleanup`, `diff`, `files`, `deliver
 
 ## `store`
 
-SQLite em `<dados>/overworld.db`. Toda linha tem `changed_at`. O caminho do projeto é por PC, e a thread registra o PC dono. As tabelas estão descritas em `crates/store/src/migrations/1.sql`.
+SQLite em `<dados>/overworld.db`. Toda linha tem `changed_at`. O caminho do projeto é por PC, e a thread registra o PC dono. As tabelas estão descritas em `crates/store/src/migrations`.
 
 ## `agent`
 

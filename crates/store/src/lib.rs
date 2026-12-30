@@ -1,7 +1,7 @@
 //! Local persistence in SQLite.
 //!
 //! Everything here is synchronous. Rows are ready to be synced between
-//! machines later; `migrations/1.sql` describes them.
+//! machines later; the files in `migrations` describe them.
 
 mod messages;
 mod open;

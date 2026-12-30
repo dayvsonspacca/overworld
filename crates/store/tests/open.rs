@@ -43,6 +43,33 @@ fn migrates_an_empty_file() {
 }
 
 #[test]
+fn keeps_what_the_first_version_saved() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("overworld.db");
+    let old = raw(&path);
+    old.execute_batch(include_str!("../src/migrations/1.sql"))
+        .unwrap();
+    old.execute_batch(
+        "INSERT INTO machines VALUES (x'00000000000000000000000000000001', 1);
+         INSERT INTO this_machine VALUES (1, x'00000000000000000000000000000001', 1);
+         INSERT INTO projects VALUES (x'00000000000000000000000000000002', 'shop', NULL, 1);
+         INSERT INTO project_paths VALUES (x'00000000000000000000000000000002',
+             x'00000000000000000000000000000001', '/shop', 1);
+         INSERT INTO threads (id, project_id, machine_id, title, state, updated_at, changed_at)
+             VALUES (x'00000000000000000000000000000003', x'00000000000000000000000000000002',
+                 x'00000000000000000000000000000001', 'Old', '\"Idle\"', 1, 1);
+         PRAGMA user_version = 1;",
+    )
+    .unwrap();
+    drop(old);
+
+    let store = Store::open(&path).unwrap();
+    assert_eq!(store.machine().as_u128(), 1);
+    assert_eq!(store.projects().unwrap()[0].name, "shop");
+    assert_eq!(store.threads().unwrap()[0].title, "Old");
+}
+
+#[test]
 fn uses_wal() {
     let fixture = Fixture::new();
     let mode: String = fixture

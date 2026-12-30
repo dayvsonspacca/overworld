@@ -6,7 +6,8 @@ use uuid::Uuid;
 use crate::{Store, now, path_text};
 
 impl Store {
-    /// The threads that belong to this machine, last updated first.
+    /// The threads that belong to this machine, last updated first. Without those of a removed
+    /// project.
     pub fn threads(&self) -> Result<Vec<Thread>> {
         self.read_threads().context("Could not read the threads")
     }
@@ -16,7 +17,13 @@ impl Store {
         let mut statement = connection.prepare_cached(
             "SELECT id, project_id, parent_id, title, state, model, worktree_path,
                     worktree_branch, worktree_base, updated_at, usage
-             FROM threads WHERE machine_id = ?1 ORDER BY updated_at DESC, id DESC",
+             FROM threads
+             WHERE machine_id = ?1 AND NOT EXISTS (
+                 SELECT 1 FROM project_paths
+                 WHERE project_paths.project_id = threads.project_id
+                     AND project_paths.machine_id = threads.machine_id
+                     AND removed)
+             ORDER BY updated_at DESC, id DESC",
         )?;
         let rows = statement.query_map([self.machine.as_bytes()], read)?;
         rows.collect()

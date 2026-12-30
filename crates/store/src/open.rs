@@ -15,7 +15,10 @@ use uuid::Uuid;
 use crate::now;
 
 /// `user_version` counts how many of these ran. Never change one that shipped.
-const MIGRATIONS: &[&str] = &[include_str!("migrations/1.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("migrations/1.sql"),
+    include_str!("migrations/2.sql"),
+];
 
 /// How long to wait for another process that is writing.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);

@@ -2,7 +2,7 @@ mod common;
 
 use std::path::PathBuf;
 
-use common::{Fixture, project};
+use common::{Fixture, agent, project, thread};
 use overworld_core::model::{Project, ProjectId};
 use uuid::Uuid;
 
@@ -106,6 +106,55 @@ fn knows_projects_of_other_machines_only_by_remote() {
         .query_row("SELECT count(*) FROM project_paths", [], |row| row.get(0))
         .unwrap();
     assert_eq!(paths, 2);
+}
+
+#[test]
+fn a_removed_project_takes_its_threads_and_brings_them_back() {
+    let fixture = Fixture::new();
+    let mut gone = fixture.saved_thread();
+    gone.title = "With messages".into();
+    fixture.store.save_thread(&gone).unwrap();
+    let said = agent("Hi");
+    fixture.store.save_message(gone.id, &said).unwrap();
+    let project_gone = fixture.store.projects().unwrap().remove(0);
+    let stays = project("Stays");
+    fixture.store.save_project(&stays).unwrap();
+    let kept = thread(stays.id);
+    fixture.store.save_thread(&kept).unwrap();
+    assert!(fixture.store.removed_projects().unwrap().is_empty());
+
+    fixture.store.remove_project(project_gone.id).unwrap();
+    for store in [&fixture.store, &fixture.reopen()] {
+        assert_eq!(store.projects().unwrap(), std::slice::from_ref(&stays));
+        assert_eq!(store.threads().unwrap(), std::slice::from_ref(&kept));
+        assert_eq!(store.removed_projects().unwrap(), std::slice::from_ref(&project_gone));
+    }
+
+    // What the thread was still saving does not bring it back.
+    gone.updated_at += 1;
+    fixture.store.save_thread(&gone).unwrap();
+    assert_eq!(fixture.store.threads().unwrap(), [kept.clone()]);
+
+    fixture.store.save_project(&project_gone).unwrap();
+    assert_eq!(fixture.store.projects().unwrap(), [project_gone, stays]);
+    assert_eq!(fixture.store.threads().unwrap(), [gone.clone(), kept]);
+    assert_eq!(fixture.store.messages(gone.id).unwrap(), [said]);
+    assert!(fixture.store.removed_projects().unwrap().is_empty());
+}
+
+#[test]
+fn removing_bumps_the_row_once() {
+    let fixture = Fixture::new();
+    let project = fixture.saved_project();
+    let before = changed_at(&fixture, "project_paths");
+    fixture.store.remove_project(project.id).unwrap();
+    let removed = changed_at(&fixture, "project_paths");
+    assert!(removed > before);
+    assert!(fixture.store.remove_project(project.id).is_err());
+    assert_eq!(changed_at(&fixture, "project_paths"), removed);
+    fixture.store.save_project(&project).unwrap();
+    assert!(changed_at(&fixture, "project_paths") > removed);
+    assert!(fixture.store.remove_project(ProjectId::new()).is_err());
 }
 
 #[cfg(unix)]
