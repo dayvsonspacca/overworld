@@ -107,30 +107,44 @@ fn push_never_sends_an_env() {
 fn push_accepts_an_env_that_the_remote_already_has() {
     let sandbox = Sandbox::with_origin();
     let main = sandbox.main();
-    git(&main, &["switch", "-qc", "tarefa"]);
+    git(&main, &["switch", "-qc", "task"]);
     commit(&main, "a", "a");
 
-    let other = sandbox.clone("casa");
+    let other = sandbox.clone("other");
     commit_env(&other, ".env", "KEY=1");
     commit_env(&other, "app/.env", "KEY=2");
     git(&other, &["push", "-q", "origin", "main"]);
 
     git(&main, &["fetch", "-q"]);
     git(&main, &["merge", "-q", "--no-edit", "origin/main"]);
-    assert_eq!(push(&main, "tarefa").unwrap(), PushOutcome::Pushed);
+    assert_eq!(push(&main, "task").unwrap(), PushOutcome::Pushed);
     commit(&main, "a", "b");
-    assert_eq!(push(&main, "tarefa").unwrap(), PushOutcome::Pushed);
+    assert_eq!(push(&main, "task").unwrap(), PushOutcome::Pushed);
     // Removing it sends nothing, not even as part of a merge.
     git(&main, &["rm", "-q", ".env"]);
     git(&main, &["commit", "-qm", "remove"]);
-    assert_eq!(push(&main, "tarefa").unwrap(), PushOutcome::Pushed);
+    assert_eq!(push(&main, "task").unwrap(), PushOutcome::Pushed);
     commit(&other, "b", "b");
     git(&other, &["push", "-q", "origin", "main"]);
     git(&main, &["fetch", "-q"]);
     git(&main, &["merge", "-q", "--no-commit", "origin/main"]);
     git(&main, &["rm", "-q", "app/.env"]);
     git(&main, &["commit", "-qm", "merge"]);
-    assert_eq!(push(&main, "tarefa").unwrap(), PushOutcome::Pushed);
+    assert_eq!(push(&main, "task").unwrap(), PushOutcome::Pushed);
+
+    // The same content in a new commit, as a squash makes it.
+    git(&other, &["switch", "-qc", "feature"]);
+    commit_env(&other, ".env", "KEY=3");
+    git(&other, &["push", "-q", "origin", "feature"]);
+    git(&main, &["fetch", "-q"]);
+    git(&main, &["switch", "-q", "main"]);
+    git(&main, &["merge", "-q", "--ff-only", "origin/main"]);
+    git(&main, &["merge", "-q", "--squash", "origin/feature"]);
+    git(&main, &["commit", "-qm", "squash"]);
+    assert_eq!(push(&main, "main").unwrap(), PushOutcome::Pushed);
+    commit_env(&main, ".env", "KEY=4");
+    let outcome = push(&main, "main").unwrap();
+    assert!(matches!(outcome, PushOutcome::Rejected(_)), "{outcome:?}");
 }
 
 #[test]

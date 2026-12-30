@@ -52,6 +52,8 @@ pub fn push(dir: &Path, branch: &str) -> Result<PushOutcome> {
     }
     let pushed = git_network(dir)?
         .args(["push", "--porcelain", "--no-force", "--set-upstream"])
+        // The commits of a submodule were not checked for a `.env`.
+        .arg("--no-recurse-submodules")
         .args(["--", "origin", &format!("{name}:{name}")])
         .run()?;
     let outcome = parse_push(&pushed.text(), &name);
@@ -70,15 +72,43 @@ fn unpushed_env(dir: &Path, name: &str) -> Result<BTreeSet<String>> {
     // remote is left out, and what was slipped into the merge itself is not. The user's settings
     // can hide the files of the first commit, hence `--root`.
     let changed = git(dir)
-        .args(["log", "--format=", "--name-only", "-z", "-c", "--root"])
-        .args(["--diff-filter=d", "--no-renames", "--no-ext-diff"])
-        .args(["--no-relative", "--no-show-signature"])
+        .args(["log", "--format=", "--raw", "--no-abbrev", "-z", "-c"])
+        .args(["--root", "--diff-filter=d", "--no-renames"])
+        .args(["--no-ext-diff", "--no-relative", "--no-show-signature"])
         .args([name, "--not", "--remotes", "--"])
         .output()?;
-    Ok(records(&changed)
-        .filter(|path| is_env(path))
-        .map(|path| String::from_utf8_lossy(path).into_owned())
-        .collect())
+    let mut found = BTreeSet::new();
+    let mut changed = records(&changed);
+    while let (Some(change), Some(path)) = (changed.next(), changed.next()) {
+        if is_env(path) && !remote_has_env(dir, &new_object(change)?)? {
+            found.insert(String::from_utf8_lossy(path).into_owned());
+        }
+    }
+    Ok(found)
+}
+
+/// Reads `:<modes> <objects> <status>`. There is one colon for each parent, and the new version
+/// comes after those of the parents.
+fn new_object(change: &[u8]) -> Result<String> {
+    let change = String::from_utf8_lossy(change);
+    let fields = change.trim_start_matches(':');
+    let parents = change.len() - fields.len();
+    let object = fields.split(' ').nth(2 * parents + 1);
+    Ok(object
+        .context("Git returned an incomplete list of changes.")?
+        .to_owned())
+}
+
+/// Whether some `.env` of a remote already had this content. A squash or a cherry-pick repeats it
+/// in a new commit, which reveals nothing.
+fn remote_has_env(dir: &Path, object: &str) -> Result<bool> {
+    let found = git(dir)
+        .args(["log", "--format=", "--name-only", "-1", "-c", "--root"])
+        .args(["--full-history", "--no-show-signature"])
+        .args([&format!("--find-object={object}"), "--remotes", "--"])
+        .args([":(top,glob)**/.env", ":(top,glob)**/.env/**"])
+        .text()?;
+    Ok(!found.is_empty())
 }
 
 /// Reads the line `<flag>\t<from>:<to>\t<summary> (<reason>)` of the branch.
