@@ -18,6 +18,7 @@ use crate::now;
 const MIGRATIONS: &[&str] = &[
     include_str!("migrations/1.sql"),
     include_str!("migrations/2.sql"),
+    include_str!("migrations/3.sql"),
 ];
 
 /// How long to wait for another process that is writing.

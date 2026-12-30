@@ -186,3 +186,15 @@ fn survives_a_state_from_a_newer_version() {
     };
     assert_eq!(fixture.store.threads().unwrap(), [expected]);
 }
+
+#[test]
+fn remembers_that_the_model_was_picked() {
+    let fixture = Fixture::new();
+    let mut thread = fixture.saved_thread();
+    assert!(!fixture.store.model_picked(thread.id).unwrap());
+    fixture.store.set_model_picked(thread.id).unwrap();
+    thread.model = Some("opus".into());
+    fixture.store.save_thread(&thread).unwrap();
+    assert!(fixture.reopen().model_picked(thread.id).unwrap());
+    assert_eq!(fixture.store.threads().unwrap(), [thread]);
+}

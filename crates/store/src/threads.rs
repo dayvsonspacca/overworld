@@ -109,6 +109,30 @@ impl Store {
         ensure!(found == 1, "The thread of the session does not exist.");
         Ok(())
     }
+
+    /// Whether the user picked the model of this thread. See [`Store::set_model_picked`].
+    pub fn model_picked(&self, thread: ThreadId) -> Result<bool> {
+        let find = || {
+            self.connection()
+                .prepare_cached("SELECT model_picked FROM threads WHERE id = ?1")?
+                .query_row([thread.0.as_bytes()], |row| row.get(0))
+                .optional()
+        };
+        let picked = find().context("Could not read where the model of the thread came from")?;
+        Ok(picked.unwrap_or_default())
+    }
+
+    /// Records that the user picked the model of this thread. Saving the thread keeps it.
+    pub fn set_model_picked(&self, thread: ThreadId) -> Result<()> {
+        self.connection()
+            .prepare_cached(
+                "UPDATE threads SET model_picked = 1, changed_at = max(?2, changed_at + 1)
+                 WHERE id = ?1 AND NOT model_picked",
+            )
+            .and_then(|mut update| update.execute((thread.0.as_bytes(), now())))
+            .context("Could not save where the model of the thread came from")?;
+        Ok(())
+    }
 }
 
 fn read(row: &Row) -> rusqlite::Result<Thread> {
