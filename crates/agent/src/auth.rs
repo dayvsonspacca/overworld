@@ -22,10 +22,10 @@ pub async fn signed_in(adapter: &Adapter) -> Result<bool> {
         .stdout(Stdio::piped())
         .output()
         .await
-        .context("Não foi possível consultar o login do Claude")?;
+        .context("Could not check the Claude sign-in")?;
     // The exit code is not zero when signed out, so only the content tells.
     let Ok(status) = serde_json::from_slice::<Status>(&output.stdout) else {
-        bail!("O Claude Code não informou se há um login");
+        bail!("Claude Code did not say whether you are signed in.");
     };
     Ok(status.logged_in)
 }
@@ -37,9 +37,9 @@ pub async fn sign_in(adapter: &Adapter) -> Result<()> {
         .stdout(Stdio::null())
         .status()
         .await
-        .context("Não foi possível abrir o login do Claude")?;
+        .context("Could not open the Claude sign-in")?;
     if !status.success() {
-        bail!("O login do Claude não foi concluído");
+        bail!("The Claude sign-in was not completed. Try again.");
     }
     Ok(())
 }

@@ -113,7 +113,7 @@ fn refuses_what_is_not_the_pinned_archive() {
     let error = ensure_from(data.path(), &server.release, |_| ())
         .unwrap_err()
         .to_string();
-    assert!(error.contains("defeito"), "{error}");
+    assert!(error.contains("damaged"), "{error}");
     assert_eq!(
         std::fs::read_dir(data.path().join("adapter"))
             .unwrap()
@@ -146,7 +146,7 @@ fn refuses_an_archive_without_claude() {
     let server = complete(&["claude-agent-acp"]);
     let error = ensure_from(data.path(), &server.release, |_| ()).unwrap_err();
     assert!(
-        format!("{error:#}").contains("veio sem `claude`"),
+        format!("{error:#}").contains("came without `claude`"),
         "{error:#}"
     );
     assert_eq!(

@@ -25,7 +25,7 @@ use crate::updates::{MODE, MODEL, Update, select};
 
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(120);
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(10);
-const TOO_SLOW: &str = "O agente demorou demais para responder";
+const TOO_SLOW: &str = "The agent took too long to respond.";
 
 pub struct SessionOptions {
     pub cwd: PathBuf,
@@ -66,7 +66,7 @@ pub enum PromptError {
 impl fmt::Display for PromptError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::SignedOut => f.write_str("É preciso entrar na sua conta do Claude"),
+            Self::SignedOut => f.write_str("Sign in to your Claude account to continue."),
             Self::Failed(reason) => f.write_str(reason),
         }
     }
@@ -133,7 +133,7 @@ impl Agent {
         let (session, options) = match timeout(RESPONSE_TIMEOUT, opened).await {
             Ok(Ok(Ok(opened))) => opened,
             Ok(Ok(Err(error))) => return Err(self.prompt_error(&error).await),
-            Ok(Err(_)) => return Err(PromptError::Failed("O agente parou de responder".into())),
+            Ok(Err(_)) => return Err(PromptError::Failed("The agent stopped responding.".into())),
             Err(_) => {
                 return Err(PromptError::Failed(TOO_SLOW.into()));
             }
@@ -181,15 +181,13 @@ impl Session {
                 acp::StopReason::EndTurn => StopReason::EndTurn,
                 acp::StopReason::Cancelled => StopReason::Cancelled,
                 acp::StopReason::MaxTokens => {
-                    StopReason::Other("A resposta passou do tamanho máximo".into())
+                    StopReason::Other("The answer went over the maximum size.".into())
                 }
                 acp::StopReason::MaxTurnRequests => {
-                    StopReason::Other("O agente chegou ao limite de passos deste turno".into())
+                    StopReason::Other("The agent reached the limit of steps for this turn.".into())
                 }
-                acp::StopReason::Refusal => {
-                    StopReason::Other("O Claude se recusou a continuar".into())
-                }
-                other => StopReason::Other(format!("O turno terminou por outro motivo: {other:?}")),
+                acp::StopReason::Refusal => StopReason::Other("Claude refused to continue.".into()),
+                other => StopReason::Other(format!("The turn ended for another reason: {other:?}")),
             }),
             Err(error) => Err(self.agent.prompt_error(&error).await),
         }
@@ -206,7 +204,7 @@ impl Session {
         self.set(MODEL, id)
             .await
             .map(drop)
-            .with_context(|| format!("Não foi possível usar o modelo {id}"))
+            .with_context(|| format!("Could not use the model {id}"))
     }
 
     /// Answers with the key of an option or with free text. An answer that does not fit is
@@ -241,7 +239,7 @@ impl Session {
             select(options, MODE).is_some_and(|(mode, _)| mode == MANUAL)
         };
         if !manual(options) && !manual(&self.set(MODE, MANUAL).await?) {
-            bail!("O agente não aceitou pedir permissão antes de agir");
+            bail!("The agent did not accept asking for permission before acting.");
         }
         if let Some(model) = model
             && select(options, MODEL).is_none_or(|(current, _)| current != model)

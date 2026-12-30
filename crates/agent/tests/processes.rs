@@ -68,7 +68,7 @@ async fn a_dead_agent_explains_itself_and_leaves_nothing_behind() {
         panic!("a dead agent cannot end a turn");
     };
     assert!(
-        reason.contains("código 7") && reason.contains("falta memória"),
+        reason.contains("code 7") && reason.contains("falta memória"),
         "{reason}"
     );
     assert!(!agent.is_alive());
@@ -99,7 +99,7 @@ async fn an_agent_that_does_not_start_says_why() {
         .unwrap()
         .to_string();
     assert!(
-        error.contains("código 3") && error.contains("versão antiga"),
+        error.contains("code 3") && error.contains("versão antiga"),
         "{error}"
     );
 }

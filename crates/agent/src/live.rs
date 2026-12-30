@@ -166,7 +166,7 @@ impl Live {
         let check = move |answer: &str| {
             ensure!(
                 options.iter().any(|option| option.key == answer),
-                "Escolha uma das opções"
+                "Choose one of the options."
             );
             Ok(())
         };
@@ -237,14 +237,14 @@ impl Live {
         let question = Question {
             id: QuestionId::new(),
             text: message,
-            options: vec![option("accept", "Confirmar"), option("decline", "Recusar")],
+            options: vec![option("accept", "Confirm"), option("decline", "Decline")],
             free_text: false,
             answer: None,
         };
         let check = |answer: &str| {
             ensure!(
                 ["accept", "decline"].contains(&answer),
-                "Escolha uma das opções"
+                "Choose one of the options."
             );
             Ok(())
         };
@@ -291,8 +291,8 @@ pub(crate) fn elicitation_session(request: &CreateElicitationRequest) -> Option<
 /// Without the persistent ones: rules are up to the gate, and not to Claude Code.
 fn permission_options(options: &[PermissionOption]) -> Vec<QuestionOption> {
     let label = |kind| match kind {
-        PermissionOptionKind::AllowOnce => Some("Permitir"),
-        PermissionOptionKind::RejectOnce => Some("Recusar"),
+        PermissionOptionKind::AllowOnce => Some("Allow"),
+        PermissionOptionKind::RejectOnce => Some("Deny"),
         _ => None,
     };
     let once: Vec<_> = options

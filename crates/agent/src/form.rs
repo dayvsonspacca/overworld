@@ -119,7 +119,7 @@ fn read_property(property: &Property) -> Option<(Kind, Option<String>, Vec<Quest
             Vec::new(),
         ),
         Property::Boolean(choice) => {
-            let options = vec![plain_option("true", "Sim"), plain_option("false", "Não")];
+            let options = vec![plain_option("true", "Yes"), plain_option("false", "No")];
             (
                 Kind::Boolean,
                 label(&choice.title, &choice.description),
@@ -172,7 +172,7 @@ impl Field {
     pub(crate) fn question(&self) -> Question {
         let text = if self.kind == Kind::Many {
             format!(
-                "{}\n\nVocê pode escolher mais de uma opção: separe as respostas por vírgula.",
+                "{}\n\nYou can choose more than one option: separate the answers with commas.",
                 self.text
             )
         } else {
@@ -192,7 +192,7 @@ impl Field {
         let answer = answer.trim();
         if answer.is_empty() {
             if self.required {
-                bail!("Esta pergunta precisa de uma resposta");
+                bail!("This question needs an answer.");
             }
             return Ok(());
         }
@@ -200,15 +200,15 @@ impl Field {
             Kind::Text => Value::String(answer.into()),
             Kind::Integer => match answer.parse() {
                 Ok(number) => Value::Integer(number),
-                Err(_) => bail!("Responda com um número inteiro"),
+                Err(_) => bail!("Answer with a whole number."),
             },
             Kind::Number => match answer.replace(',', ".").parse::<f64>() {
                 Ok(number) if number.is_finite() => Value::Number(number),
-                _ => bail!("Responda com um número"),
+                _ => bail!("Answer with a number."),
             },
             Kind::Boolean => match self.option(answer) {
                 Some(key) => Value::Boolean(key == "true"),
-                None => bail!("Responda com Sim ou Não"),
+                None => bail!("Answer with Yes or No."),
             },
             Kind::One => match (self.option(answer), &self.custom) {
                 (Some(key), _) => Value::String(key.into()),
@@ -216,7 +216,7 @@ impl Field {
                     content.insert(custom.clone(), Value::String(answer.into()));
                     return Ok(());
                 }
-                (None, None) => bail!("Escolha uma das opções"),
+                (None, None) => bail!("Choose one of the options."),
             },
             Kind::Many => {
                 let (picked, other) = self.split(answer);
@@ -225,7 +225,7 @@ impl Field {
                     (Some(custom), false) => {
                         content.insert(custom.clone(), Value::String(other.join(", ")));
                     }
-                    (None, false) => bail!("Não há a opção “{}”", other.join(", ")),
+                    (None, false) => bail!("There is no option “{}”.", other.join(", ")),
                 }
                 if picked.is_empty() {
                     return Ok(());
@@ -249,7 +249,7 @@ impl Field {
             .map(|option| option.key.as_str())
     }
 
-    /// Splits by commas, except inside options that have one: `Redis, em memória, Postgres`.
+    /// Splits by commas, except inside options that have one: `Redis, in memory, Postgres`.
     fn split(&self, answer: &str) -> (Vec<String>, Vec<String>) {
         let (mut picked, mut other) = (Vec::new(), Vec::new());
         let parts: Vec<&str> = answer.split(',').collect();
@@ -343,7 +343,7 @@ mod tests {
     #[test]
     fn splits_several_answers() {
         let fields = ask_user();
-        assert!(fields[1].question().text.contains("vírgula"));
+        assert!(fields[1].question().text.contains("commas"));
         assert_eq!(
             answered(&fields[1], "Postgres, Redis, em memória, SQLite"),
             json!({ "question_1": ["Postgres", "Redis, em memória"], "question_1_custom": "SQLite" })
@@ -361,7 +361,7 @@ mod tests {
         );
         let fields = fields("Seus dados", &form).unwrap();
         assert_eq!(fields[0].question().text, "Seus dados\n\nativo");
-        assert_eq!(answered(&fields[0], "sim"), json!({ "ativo": true }));
+        assert_eq!(answered(&fields[0], "yes"), json!({ "ativo": true }));
         assert_eq!(answered(&fields[1], "42"), json!({ "idade": 42 }));
         assert!(!fields[2].question().free_text);
 

@@ -25,7 +25,7 @@ pub(crate) fn content(prompt: Prompt) -> Result<Vec<ContentBlock>> {
 
 fn image(path: &Path) -> Result<ImageContent> {
     let bytes = std::fs::read(path)
-        .with_context(|| format!("Não foi possível ler a imagem {}", path.display()))?;
+        .with_context(|| format!("Could not read the image {}", path.display()))?;
     // The content tells better than the name.
     let kind = match bytes.as_slice() {
         [0x89, b'P', b'N', b'G', ..] => "image/png",
@@ -46,7 +46,7 @@ fn image(path: &Path) -> Result<ImageContent> {
             b'P',
             ..,
         ] => "image/webp",
-        _ => bail!("{} não é uma imagem PNG, JPEG, GIF ou WebP", path.display()),
+        _ => bail!("{} is not a PNG, JPEG, GIF or WebP image.", path.display()),
     };
     Ok(ImageContent::new(
         base64::engine::general_purpose::STANDARD.encode(bytes),
@@ -69,7 +69,7 @@ mod tests {
             image(&path)
                 .unwrap_err()
                 .to_string()
-                .contains("não é uma imagem")
+                .contains("is not a PNG")
         );
     }
 }

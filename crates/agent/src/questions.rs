@@ -50,7 +50,7 @@ impl Questions {
 
     /// An answer that does not fit leaves the question open.
     pub(crate) fn answer(&self, id: QuestionId, answer: String) -> Result<()> {
-        const GONE: &str = "Esta pergunta não está mais aberta";
+        const GONE: &str = "This question is no longer open.";
 
         let mut state = lock(&self.0);
         let Some(open) = state.open.get(&id) else {

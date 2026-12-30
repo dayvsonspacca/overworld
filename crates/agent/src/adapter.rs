@@ -49,7 +49,7 @@ impl Release {
                 "feb1396b8a1d9db2b535350752d8f5529fd6f2da94f3d5b719b9f4b9e2522f6f",
             )
         } else {
-            bail!("O agente do Claude só está disponível para Linux e Windows de 64 bits (x86-64)");
+            bail!("The Claude agent is only available for 64-bit Linux and Windows (x86-64).");
         };
         Ok(Self {
             url: format!(
@@ -85,7 +85,7 @@ pub fn ensure_from(
     }
     let root = data_dir.join("adapter");
     fs::create_dir_all(&root)
-        .with_context(|| format!("Não foi possível criar a pasta {}", root.display()))?;
+        .with_context(|| format!("Could not create the folder {}", root.display()))?;
 
     let archive = root.join(format!("{VERSION}.partial"));
     let downloaded = download(release, &archive, &on_progress).and_then(|()| {
@@ -99,7 +99,7 @@ pub fn ensure_from(
     downloaded?;
 
     on_progress(100);
-    installed(data_dir).context("A instalação do agente do Claude ficou incompleta")
+    installed(data_dir).context("The Claude agent was not completely installed. Try again.")
 }
 
 fn installed(data_dir: &Path) -> Option<Adapter> {
@@ -113,7 +113,7 @@ fn installed(data_dir: &Path) -> Option<Adapter> {
 
 /// Writes the archive to `to`, hashing on the way. The file only survives if the hash matches.
 fn download(release: &Release, to: &Path, on_progress: &impl Fn(u8)) -> Result<()> {
-    const FAILED: &str = "Não foi possível baixar o agente do Claude";
+    const FAILED: &str = "Could not download the Claude agent";
 
     // No limit on the whole download, which is large: only on silence.
     let http: ureq::Agent = ureq::Agent::config_builder()
@@ -130,8 +130,8 @@ fn download(release: &Release, to: &Path, on_progress: &impl Fn(u8)) -> Result<(
         .filter(|total| *total > 0);
 
     let mut body = response.into_body().into_reader();
-    let mut file = File::create(to)
-        .with_context(|| format!("Não foi possível escrever em {}", to.display()))?;
+    let mut file =
+        File::create(to).with_context(|| format!("Could not write to {}", to.display()))?;
     let mut hasher = Sha256::new();
     let mut buffer = vec![0; 128 * 1024];
     let mut received = 0_u64;
@@ -144,7 +144,7 @@ fn download(release: &Release, to: &Path, on_progress: &impl Fn(u8)) -> Result<(
         }
         hasher.update(&buffer[..read]);
         file.write_all(&buffer[..read])
-            .with_context(|| format!("Não foi possível escrever em {}", to.display()))?;
+            .with_context(|| format!("Could not write to {}", to.display()))?;
         received += read as u64;
         // 100 is only reached once installed.
         let percent = total.map_or(0, |total| (received * 100 / total).min(99) as u8);
@@ -161,7 +161,7 @@ fn download(release: &Release, to: &Path, on_progress: &impl Fn(u8)) -> Result<(
         .collect();
     if !actual.eq_ignore_ascii_case(&release.sha256) {
         bail!(
-            "O agente do Claude foi baixado com defeito e descartado. Tente de novo (esperado {}, recebido {actual})",
+            "The download of the Claude agent was damaged and discarded. Try again (expected {}, received {actual}).",
             release.sha256
         );
     }
@@ -172,12 +172,12 @@ fn download(release: &Release, to: &Path, on_progress: &impl Fn(u8)) -> Result<(
 fn install(archive: &Path, destination: &Path, staging: &Path) -> Result<()> {
     remove_dir(staging)?;
     let extracted = extract(archive, staging)
-        .context("Não foi possível extrair o agente do Claude")
+        .context("Could not extract the Claude agent")
         .and_then(|()| {
             for name in [ACP, CLAUDE] {
                 let path = staging.join(name);
                 if !path.is_file() {
-                    bail!("O pacote do agente do Claude veio sem `{name}`");
+                    bail!("The package of the Claude agent came without `{name}`.");
                 }
                 // On disk before the rename, or a power cut could leave empty executables behind.
                 // Windows only syncs what is open for writing.
@@ -186,12 +186,11 @@ fn install(archive: &Path, destination: &Path, staging: &Path) -> Result<()> {
                     .write(cfg!(windows))
                     .open(path)
                     .and_then(|file| file.sync_all())
-                    .with_context(|| format!("Não foi possível gravar `{name}`"))?;
+                    .with_context(|| format!("Could not save `{name}`"))?;
             }
             // Only an incomplete install can be there: a complete one was returned earlier.
             remove_dir(destination)?;
-            fs::rename(staging, destination)
-                .context("Não foi possível concluir a instalação do agente do Claude")
+            fs::rename(staging, destination).context("Could not finish installing the Claude agent")
         });
     if extracted.is_err() {
         let _ = fs::remove_dir_all(staging);
@@ -202,7 +201,7 @@ fn install(archive: &Path, destination: &Path, staging: &Path) -> Result<()> {
 fn remove_dir(path: &Path) -> Result<()> {
     match fs::remove_dir_all(path) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-            Err(error).with_context(|| format!("Não foi possível limpar {}", path.display()))
+            Err(error).with_context(|| format!("Could not clear {}", path.display()))
         }
         _ => Ok(()),
     }

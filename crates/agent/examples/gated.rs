@@ -156,7 +156,7 @@ async fn follow(opened: Opened, allow: bool, start: Instant) {
             Update::Text(text) => print!("{text}"),
             Update::Question(question) => {
                 println!("\n? {}\n  {:?}", question.text, question.options);
-                let wanted = if allow { "Permitir" } else { "Recusar" };
+                let wanted = if allow { "Allow" } else { "Deny" };
                 let mut options = question.options.iter();
                 let option = options
                     .find(|option| option.label == wanted)

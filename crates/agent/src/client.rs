@@ -59,12 +59,12 @@ impl Agent {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let process = Process::spawn(command).context("Não foi possível iniciar o agente")?;
+        let process = Process::spawn(command).context("Could not start the agent")?;
         let (Some(stdin), Some(stdout), Some(stderr)) =
             (process.stdin(), process.stdout(), process.stderr())
         else {
             process.kill();
-            bail!("Não foi possível conversar com o agente");
+            bail!("Could not talk to the agent.");
         };
         let transport = ByteStreams::new(stdin.compat_write(), stdout.compat());
         Self::connect(transport, Some((process, stderr))).await
@@ -91,7 +91,7 @@ impl Agent {
                 Some((process, stderr)) => supervise(process, stderr, driver, kill).await,
                 None => {
                     let _ = driver.await;
-                    "O agente encerrou a conexão".into()
+                    "The agent closed the connection.".into()
                 }
             };
             ended_sender.send_replace(Some(cause));
@@ -118,10 +118,10 @@ impl Agent {
             agent.connection().send_request(request).block_task(),
         )
         .await
-        .context("O agente não respondeu ao iniciar")?;
+        .context("The agent did not respond when it started")?;
         match response {
             Ok(response) if response.protocol_version == ProtocolVersion::V1 => Ok(agent),
-            Ok(_) => bail!("O agente usa uma versão do protocolo que a IDE não conhece"),
+            Ok(_) => bail!("The agent uses a version of the protocol that the IDE does not know."),
             Err(error) => Err(anyhow!(agent.explain(&error).await)),
         }
     }
@@ -163,7 +163,7 @@ async fn cause(mut ended: watch::Receiver<Option<String>>) -> String {
     let known = ended.wait_for(Option::is_some);
     let cause = timeout(Duration::from_secs(5), known).await;
     let cause = cause.ok().and_then(|ended| ended.ok()?.clone());
-    cause.unwrap_or_else(|| "O agente parou de responder".into())
+    cause.unwrap_or_else(|| "The agent stopped responding.".into())
 }
 
 /// Runs the connection until the agent closes it or one of the signals arrives.
@@ -279,12 +279,12 @@ async fn supervise(
 
     let _ = timeout(Duration::from_millis(300), reader).await;
     let mut cause = match status.and_then(|status| status.code()) {
-        Some(code) => format!("O agente parou de funcionar (código {code})"),
-        None => "O agente parou de funcionar".into(),
+        Some(code) => format!("The agent stopped working (code {code})."),
+        None => "The agent stopped working.".into(),
     };
     let lines = lock(&lines);
     if !lines.is_empty() {
-        cause.push_str(". Últimas mensagens:");
+        cause.push_str(" Last messages:");
         for line in lines.iter() {
             cause.push('\n');
             cause.push_str(line);

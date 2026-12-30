@@ -142,13 +142,13 @@ async fn permission_is_answered() {
         async move { prompt(&session, "permissão").await }
     });
     let question = question(&mut updates).await;
-    assert_eq!(question.text, "O agente quer executar:\n\ngit push");
+    assert_eq!(question.text, "The agent wants to run:\n\ngit push");
     let labels: Vec<_> = question
         .options
         .iter()
         .map(|option| option.label.as_str())
         .collect();
-    assert_eq!(labels, ["Permitir", "Recusar"]);
+    assert_eq!(labels, ["Allow", "Deny"]);
 
     assert!(session.answer(question.id, "sempre".into()).await.is_err());
     session.answer(question.id, "sim".into()).await.unwrap();
@@ -163,11 +163,11 @@ async fn a_question_says_why_it_is_asked() {
         session,
         mut updates,
     } = open().await;
-    session.explain_next("outra", "Não é esta.");
-    session.explain_next("t1", "O agente vai enviar a branch x.");
+    session.explain_next("outra", "Not this one.");
+    session.explain_next("t1", "The agent is about to push the branch x.");
     for expected in [
-        "O agente vai enviar a branch x.\n\nO agente quer executar:\n\ngit push",
-        "O agente quer executar:\n\ngit push",
+        "The agent is about to push the branch x.\n\nThe agent wants to run:\n\ngit push",
+        "The agent wants to run:\n\ngit push",
     ] {
         let turn = tokio::spawn({
             let session = session.clone();
@@ -301,7 +301,7 @@ async fn a_form_without_fields_is_confirmed_by_the_user() {
         session,
         mut updates,
     } = open().await;
-    for (label, action) in [("Confirmar", "accept"), ("Recusar", "decline")] {
+    for (label, action) in [("Confirm", "accept"), ("Decline", "decline")] {
         let turn = tokio::spawn({
             let session = session.clone();
             async move { prompt(&session, "confirmação").await }

@@ -162,7 +162,7 @@ async fn choose(question: Question, allow: bool) -> String {
         && let Some(option) = question
             .options
             .iter()
-            .find(|option| option.label == "Permitir")
+            .find(|option| option.label == "Allow")
     {
         return option.key.clone();
     }
