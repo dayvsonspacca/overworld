@@ -1,4 +1,4 @@
-//! Nova thread: project, first message, or a remote branch to continue.
+//! New thread: project, first message, or a remote branch to continue.
 
 mod branches;
 mod composer;
@@ -18,7 +18,7 @@ use crate::icons;
 use crate::state::{Route, State};
 use crate::theme::Look;
 
-/// Key of the field for the first message, on this screen and on Início.
+/// Key of the field for the first message, on this screen and on Home.
 pub const PROMPT: &str = "prompt";
 
 #[derive(Default)]
@@ -50,7 +50,7 @@ enum AddProject {
 
 pub fn on_event(s: &mut State, event: &Event) {
     match event {
-        // Without threads there is only one thing to do on Início: write.
+        // Without threads there is only one thing to do on Home: write.
         Event::Projects(_) if !s.loaded => s.new_thread.draft.focused = s.threads.is_empty(),
         Event::Projects(projects) => project_added(s, projects),
         Event::ThreadChanged(thread) if is_created(s, thread) => {
@@ -157,15 +157,15 @@ pub fn add_project(s: &mut State, tx: &mut Tx) {
         return;
     }
     let options = FileDialogOptions {
-        title: "Escolha a pasta do projeto".into(),
-        confirm_label: Some("Adicionar".into()),
+        title: "Choose the project folder".into(),
+        confirm_label: Some("Add".into()),
         ..FileDialogOptions::default()
     };
     tx.open_folder(options, |s: &mut State, answer, _| match answer {
         Ok(Some(path)) => add_folder(s, path),
         Ok(None) => {}
         Err(error) => {
-            s.new_thread.add = AddProject::Failed(format!("Não deu para abrir a janela de pastas: {error}"));
+            s.new_thread.add = AddProject::Failed(format!("Could not open the folder picker: {error}"));
         }
     });
 }
@@ -206,7 +206,7 @@ pub fn view(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
     let body = col()
         .w_full()
         .gap(16.0)
-        .child(text("Nova thread").role("heading").font(t.title).color(t.c.text_base).px(12.0))
+        .child(text("New thread").role("heading").font(t.title).color(t.c.text_base).px(12.0))
         .child(composer(s, t, layer, 4))
         .child(
             col()
@@ -215,8 +215,8 @@ pub fn view(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
                 .child(option(
                     t,
                     &icons::BRANCH,
-                    "Continuar de uma branch",
-                    "Retoma o que você subiu de outro PC",
+                    "Continue from a branch",
+                    "Pick up what you pushed from another computer",
                     Some(s.new_thread.branches.is_open()),
                     branches::toggle,
                 ))
@@ -224,8 +224,8 @@ pub fn view(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
                 .child(option(
                     t,
                     &icons::FILES,
-                    "Adicionar projeto",
-                    "Uma pasta com repositório git",
+                    "Add project",
+                    "A folder with a Git repository",
                     None,
                     add_project,
                 ))
@@ -286,12 +286,12 @@ mod tests {
         let mut s = demo::state();
         let project = s.projects[3].id;
         start(&mut s, Some(project));
-        write(&mut s, "  Trocar o logo\n");
+        write(&mut s, "  Change the logo\n");
         create(&mut s, &mut Tx::default());
         assert!(!can_create(&s), "a second Enter must not create another");
         s.pump();
         let thread = s.current().unwrap();
-        assert_eq!((thread.project, thread.title.as_str()), (project, "Trocar o logo"));
+        assert_eq!((thread.project, thread.title.as_str()), (project, "Change the logo"));
         assert!(s.new_thread.draft.text.is_empty());
     }
 
@@ -299,7 +299,7 @@ mod tests {
     fn a_thread_that_arrives_after_the_user_left_does_not_pull_them_back() {
         let mut s = demo::state();
         let other = s.threads[4].id;
-        write(&mut s, "Oi");
+        write(&mut s, "Hi");
         create(&mut s, &mut Tx::default());
         s.open_thread(other);
         s.pump();
@@ -321,11 +321,11 @@ mod tests {
     #[test]
     fn a_failure_keeps_the_text_and_shows_only_by_the_field() {
         let mut s = demo::state();
-        write(&mut s, "Oi");
+        write(&mut s, "Hi");
         let project = chosen(&s).unwrap().id;
-        wait_for_thread(&mut s, project, Some("Oi".into()));
-        s.apply(Event::Error("sem disco".into()));
-        assert!(shows(&s, "sem disco"));
+        wait_for_thread(&mut s, project, Some("Hi".into()));
+        s.apply(Event::Error("no disk".into()));
+        assert!(shows(&s, "no disk"));
         assert!(can_create(&s));
         dismiss(&mut s);
         assert_eq!(s.error, None);
@@ -354,13 +354,13 @@ mod tests {
     #[test]
     fn continuing_a_branch_keeps_the_message_not_sent() {
         let mut s = demo::state();
-        write(&mut s, "Oi");
+        write(&mut s, "Hi");
         let project = chosen(&s).unwrap().id;
         wait_for_thread(&mut s, project, None);
-        s.send(Command::ContinueBranch { project, branch: "feature/cupom".into() });
+        s.send(Command::ContinueBranch { project, branch: "feature/coupon".into() });
         s.pump();
-        assert_eq!(s.current().unwrap().title, "feature/cupom");
-        assert_eq!(s.new_thread.draft.text, "Oi");
+        assert_eq!(s.current().unwrap().title, "feature/coupon");
+        assert_eq!(s.new_thread.draft.text, "Hi");
     }
 
     #[test]
@@ -378,18 +378,18 @@ mod tests {
     #[test]
     fn an_added_project_comes_chosen() {
         let mut s = demo::state();
-        add_folder(&mut s, "/home/dayvson/Projetos/novo".into());
+        add_folder(&mut s, "/home/ana/Projects/fresh".into());
         s.pump();
-        assert_eq!(chosen(&s).unwrap().name, "novo");
+        assert_eq!(chosen(&s).unwrap().name, "fresh");
         assert_eq!(adding(&s), None);
     }
 
     #[test]
     fn a_refused_folder_says_why() {
         let mut s = demo::state();
-        add_folder(&mut s, "/home/dayvson/Downloads".into());
+        add_folder(&mut s, "/home/ana/Downloads".into());
         s.pump();
-        assert!(matches!(&s.new_thread.add, AddProject::Failed(e) if e.starts_with("Downloads não é")));
+        assert!(matches!(&s.new_thread.add, AddProject::Failed(e) if e.starts_with("Downloads is not")));
         assert_eq!(s.projects.len(), 4);
     }
 

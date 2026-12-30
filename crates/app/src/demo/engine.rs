@@ -147,7 +147,7 @@ impl Engine for Demo {
                 let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 // One folder that is refused, to see how it looks.
                 if name == "Downloads" {
-                    emit(Event::Error("Downloads não é um repositório git. Escolha outra pasta ou rode git init nela.".into()));
+                    emit(Event::Error("Downloads is not a Git repository. Choose another folder or run `git init` in it.".into()));
                     return;
                 }
                 let projects = {
@@ -177,7 +177,7 @@ impl Engine for Demo {
             }
             Command::Cancel { thread } => {
                 self.change(thread, |t| t.state = ThreadState::Idle);
-                self.put(thread, MessageBody::Notice { text: "Você interrompeu o turno.".into() });
+                self.put(thread, MessageBody::Notice { text: "You stopped the turn.".into() });
             }
             Command::Retry { thread } => self.turn(thread),
             Command::SetModel { thread, model } => self.change(thread, |t| t.model = Some(model)),
@@ -219,28 +219,28 @@ impl Engine for Demo {
                 emit(Event::Diff { thread, files });
             }
             Command::CommentLine { thread, path, line, text } => {
-                self.put(thread, MessageBody::User { text: format!("Em `{path}`, linha {line}:\n\n{text}") });
+                self.put(thread, MessageBody::User { text: format!("In `{path}`, line {line}:\n\n{text}") });
                 self.turn(thread);
             }
             Command::Deliver { thread, how, message: _ } => {
                 let done = match how {
-                    Delivery::PullRequest => "https://github.com/dayvson/loja-web/pull/42",
-                    Delivery::Merge => "Tudo em um commit na main: 9c41e7a",
+                    Delivery::PullRequest => "https://github.com/ana/web-shop/pull/42",
+                    Delivery::Merge => "Everything is in one commit on main: 9c41e7a",
                 };
                 emit(Event::Delivered { thread, result: Ok(done.into()) });
             }
-            Command::Push { thread } => emit(Event::Pushed { thread, result: Ok("overworld/tela-de-login".into()) }),
+            Command::Push { thread } => emit(Event::Pushed { thread, result: Ok("overworld/login-screen".into()) }),
             Command::PullBranch { thread } => {
-                emit(Event::Pushed { thread, result: Ok("overworld/tela-de-login".into()) });
+                emit(Event::Pushed { thread, result: Ok("overworld/login-screen".into()) });
             }
             Command::PushMain { thread } => emit(Event::Pushed { thread, result: Ok("main".into()) }),
             Command::ListRemoteBranches { project } => {
-                let branches = ["overworld/tela-de-login", "overworld/vite", "feature/cupom", "main"];
+                let branches = ["overworld/login-screen", "overworld/vite", "feature/coupon", "main"];
                 emit(Event::RemoteBranches { project, branches: branches.map(String::from).to_vec() });
             }
             Command::ContinueBranch { project, branch } => {
                 let id = self.new_thread(project, &branch);
-                self.put(id, MessageBody::Notice { text: format!("Continuando de `{branch}`.") });
+                self.put(id, MessageBody::Notice { text: format!("Continuing from `{branch}`.") });
                 self.turn(id);
             }
             Command::SignIn => self.sign_in(),

@@ -65,7 +65,7 @@ pub fn stays_visible<'a>(call: &ToolCall, mut later: impl Iterator<Item = &'a To
     }
 }
 
-/// "Leu 3 arquivos, editou 2 e rodou 1 comando", in the order things first happened. `None` while
+/// "Read 3 files, edited 2 and ran 1 command", in the order things first happened. `None` while
 /// nothing has finished. A command that failed did run; a refused call did nothing.
 #[must_use]
 pub fn summary<'a>(calls: impl Iterator<Item = &'a ToolCall>) -> Option<String> {
@@ -94,50 +94,50 @@ pub fn summary<'a>(calls: impl Iterator<Item = &'a ToolCall>) -> Option<String> 
     for (kind, titles) in &groups {
         let n = titles.len();
         let files = |verb: &str| {
-            if files_named { format!("{verb} {n}") } else { format!("{verb} {}", count(n, "arquivo", "arquivos")) }
+            if files_named { format!("{verb} {n}") } else { format!("{verb} {}", count(n, "file", "files")) }
         };
         parts.push(match kind {
-            ToolKind::Read => files("leu"),
-            ToolKind::Edit => files("editou"),
-            ToolKind::Command => format!("rodou {}", count(n, "comando", "comandos")),
-            ToolKind::Search => format!("fez {}", count(n, "busca", "buscas")),
-            ToolKind::Web => format!("consultou {}", count(n, "página", "páginas")),
-            ToolKind::Other => format!("usou {}", count(n, "ferramenta", "ferramentas")),
+            ToolKind::Read => files("read"),
+            ToolKind::Edit => files("edited"),
+            ToolKind::Command => format!("ran {}", count(n, "command", "commands")),
+            ToolKind::Search => if n == 1 { "searched once".into() } else { format!("searched {n} times") },
+            ToolKind::Web => format!("visited {}", count(n, "page", "pages")),
+            ToolKind::Other => format!("used {}", count(n, "tool", "tools")),
         });
         files_named = matches!(kind, ToolKind::Read | ToolKind::Edit);
     }
     let last = parts.pop()?;
-    let sentence = if parts.is_empty() { last } else { format!("{} e {last}", parts.join(", ")) };
+    let sentence = if parts.is_empty() { last } else { format!("{} and {last}", parts.join(", ")) };
     Some(capitalised(&sentence))
 }
 
-/// What a running call is doing: "Lendo", "Rodando".
+/// What a running call is doing: "Reading", "Running".
 #[must_use]
 pub fn doing(kind: ToolKind) -> &'static str {
     match kind {
-        ToolKind::Read => "Lendo",
-        ToolKind::Edit => "Editando",
-        ToolKind::Command => "Rodando",
-        ToolKind::Search => "Buscando",
-        ToolKind::Web => "Consultando",
-        ToolKind::Other => "Usando",
+        ToolKind::Read => "Reading",
+        ToolKind::Edit => "Editing",
+        ToolKind::Command => "Running",
+        ToolKind::Search => "Searching",
+        ToolKind::Web => "Visiting",
+        ToolKind::Other => "Using",
     }
 }
 
-/// The title without the verb some calls bring, since the icon already says it: "Ler src/main.rs".
+/// The title without the verb some calls bring, since the icon already says it: "Read src/main.rs".
 #[must_use]
 pub fn subject(call: &ToolCall) -> &str {
     let verbs: &[&str] = match call.kind {
-        ToolKind::Read => &["Ler "],
-        ToolKind::Edit => &["Editar ", "Escrever "],
-        ToolKind::Web => &["Acessar ", "Pesquisar "],
+        ToolKind::Read => &["Read "],
+        ToolKind::Edit => &["Edit ", "Write "],
+        ToolKind::Web => &["Fetch ", "Search "],
         ToolKind::Command | ToolKind::Search | ToolKind::Other => &[],
     };
     let title = call.title.trim();
     verbs
         .iter()
         .find_map(|verb| title.strip_prefix(verb))
-        .filter(|rest| !rest.starts_with("arquivo"))
+        .filter(|rest| !rest.starts_with("file"))
         .unwrap_or(title)
 }
 
@@ -192,7 +192,7 @@ mod tests {
     fn consecutive_calls_share_a_row() {
         let tool = || message(MessageBody::Tool(call(Read, "a.rs", Done)));
         let agent = |text: &str| message(MessageBody::Agent { text: text.into() });
-        let list = [message(MessageBody::User { text: "oi".into() }), tool(), agent(""), tool(), agent("Pronto"), tool()];
+        let list = [message(MessageBody::User { text: "hi".into() }), tool(), agent(""), tool(), agent("Done"), tool()];
         let kinds: Vec<_> = rows(&list).iter().map(|r| (r.kind, r.first, r.end)).collect();
         assert_eq!(kinds, [(Kind::User, 0, 1), (Kind::Tools, 1, 4), (Kind::Prose, 4, 5), (Kind::Tools, 5, 6)]);
         assert_eq!(calls(&list[1..4]).count(), 2);
@@ -203,20 +203,20 @@ mod tests {
         let done = |kind, title| call(kind, title, Done);
         assert_eq!(
             said(&[done(Read, "a"), done(Read, "b"), done(Read, "c"), done(Edit, "a"), done(Edit, "b"), done(Command, "x")]),
-            "Leu 3 arquivos, editou 2 e rodou 1 comando"
+            "Read 3 files, edited 2 and ran 1 command"
         );
-        assert_eq!(said(&[done(Search, "x"), done(Read, "a")]), "Fez 1 busca e leu 1 arquivo");
+        assert_eq!(said(&[done(Search, "x"), done(Read, "a")]), "Searched once and read 1 file");
         assert_eq!(
             said(&[done(Read, "a"), done(Command, "x"), done(Edit, "a")]),
-            "Leu 1 arquivo, rodou 1 comando e editou 1 arquivo"
+            "Read 1 file, ran 1 command and edited 1 file"
         );
-        assert_eq!(said(&[done(Command, "x"), done(Command, "x")]), "Rodou 2 comandos");
+        assert_eq!(said(&[done(Command, "x"), done(Command, "x")]), "Ran 2 commands");
     }
 
     #[test]
     fn the_summary_counts_what_happened() {
-        assert_eq!(said(&[call(Read, "a", Done), call(Read, "a", Done)]), "Leu 1 arquivo");
-        assert_eq!(said(&[call(Command, "x", Failed), call(Edit, "a", Failed)]), "Rodou 1 comando");
+        assert_eq!(said(&[call(Read, "a", Done), call(Read, "a", Done)]), "Read 1 file");
+        assert_eq!(said(&[call(Command, "x", Failed), call(Edit, "a", Failed)]), "Ran 1 command");
         assert_eq!(summary([call(Command, "x", Running), call(Command, "y", Denied)].iter()), None);
     }
 
@@ -232,9 +232,9 @@ mod tests {
 
     #[test]
     fn titles_and_details_do_not_repeat_themselves() {
-        assert_eq!(subject(&call(Read, "Ler src/main.rs", Done)), "src/main.rs");
-        assert_eq!(subject(&call(Read, "Ler arquivo", Done)), "Ler arquivo");
-        assert_eq!(subject(&call(Command, "Ler x", Done)), "Ler x");
+        assert_eq!(subject(&call(Read, "Read src/main.rs", Done)), "src/main.rs");
+        assert_eq!(subject(&call(Read, "Read file", Done)), "Read file");
+        assert_eq!(subject(&call(Command, "Read x", Done)), "Read x");
         let mut ls = call(Command, "ls", Done);
         ls.detail = "$ ls".into();
         assert_eq!(detail(&ls), "");

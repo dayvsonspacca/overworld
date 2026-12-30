@@ -41,9 +41,9 @@ impl Comment {
     fn request(&self) -> String {
         let words = self.edit.text.trim();
         let about = match (&self.removed, self.first < self.at.line) {
-            (Some(code), false) => format!("Sobre a linha que você removeu: {code}\n\n"),
-            (Some(_), true) => format!("Sobre as linhas {} a {} da versão anterior.\n\n", self.first, self.at.line),
-            (None, true) => format!("Sobre as linhas {} a {}.\n\n", self.first, self.at.line),
+            (Some(code), false) => format!("About the line you removed: {code}\n\n"),
+            (Some(_), true) => format!("About lines {} to {} of the previous version.\n\n", self.first, self.at.line),
+            (None, true) => format!("About lines {} to {}.\n\n", self.first, self.at.line),
             (None, false) => String::new(),
         };
         format!("{about}{words}")
@@ -51,11 +51,11 @@ impl Comment {
 
     fn place(&self) -> String {
         let lines = if self.first < self.at.line {
-            format!("Linhas {} a {}", self.first, self.at.line)
+            format!("Lines {} to {}", self.first, self.at.line)
         } else {
-            format!("Linha {}", self.at.line)
+            format!("Line {}", self.at.line)
         };
-        if self.removed.is_some() { format!("{lines} da versão anterior") } else { lines }
+        if self.removed.is_some() { format!("{lines} of the previous version") } else { lines }
     }
 }
 
@@ -173,13 +173,13 @@ fn editor(t: Look, thread: ThreadId, comment: &Comment) -> El {
         .plain()
         .width(None)
         .auto_grow(2, 10)
-        .label(format!("Comentário: {}", comment.place()))
-        .placeholder("O que mudar aqui?")
+        .label(format!("Comment: {}", comment.place()))
+        .placeholder("What should change here?")
         .on_edit(move |s: &mut State| s.review.comment_edit(thread, id))
         .on_key_preview(move |s: &mut State, event, tx| on_key(s, thread, id, event, tx))
         .on_submit(move |s: &mut State, tx: &mut Tx| send(s, thread, id, tx))
         .build(t);
-    let cancel = Button::new("Descartar")
+    let cancel = Button::new("Discard")
         .variant(ButtonVariant::GhostMuted)
         .control_size(ControlSize::Small)
         .on_press(move |s: &mut State| remove(s, thread, id))
@@ -189,7 +189,7 @@ fn editor(t: Look, thread: ThreadId, comment: &Comment) -> El {
         .variant(IconButtonVariant::Contrast)
         .control_size(ControlSize::Small)
         .disabled(comment.is_blank())
-        .help("Enviar (Enter)")
+        .help("Send (Enter)")
         .on_press(move |s: &mut State, tx: &mut Tx| send(s, thread, id, tx))
         .build(t)
         .key("send-comment");
@@ -199,7 +199,7 @@ fn editor(t: Look, thread: ThreadId, comment: &Comment) -> El {
         .gap(8.0)
         .center_y()
         .child(
-            text(format!("{}. Vai para o agente como pedido no chat.", comment.place()))
+            text(format!("{}. The agent gets it as a request in the chat.", comment.place()))
                 .font(t.ty.text_xsmall)
                 .color(t.c.text_muted)
                 .grow(1.0)
@@ -250,12 +250,12 @@ fn sent(s: &State, t: Look, thread: ThreadId, comment: &Comment, at: Timestamp) 
                         .selectable(true),
                 )
                 .child(
-                    text(format!("Enviado ao agente {}", ago_long(s.now, at)))
+                    text(format!("Sent to the agent {}", ago_long(s.now, at)))
                         .font(t.ty.text_xsmall)
                         .color(t.c.text_muted),
                 ),
         )
-        .child(icon_button(t, &icons::CLOSE, "Tirar daqui", move |s, _| remove(s, thread, id)).group_opacity(0.0, 1.0))
+        .child(icon_button(t, &icons::CLOSE, "Remove from here", move |s, _| remove(s, thread, id)).group_opacity(0.0, 1.0))
 }
 
 /// The editor of a draft whose file left the diff.
@@ -265,7 +265,7 @@ pub fn stray(s: &State, t: Look, thread: ThreadId, id: u64, path: &str) -> El {
         .w_full()
         .pt(8.0)
         .child(
-            text(format!("{path} não está mais entre as mudanças."))
+            text(format!("{path} is no longer among the changes."))
                 .font(t.ty.text_small)
                 .color(t.c.text_muted)
                 .px(16.0)
@@ -295,7 +295,7 @@ mod tests {
     use super::*;
 
     fn changes(after: &str) -> Changes {
-        let file = FileDiff { path: "a.rs".into(), before: "um\ndois\n".into(), after: after.into(), added: 1, removed: 1 };
+        let file = FileDiff { path: "a.rs".into(), before: "one\ntwo\n".into(), after: after.into(), added: 1, removed: 1 };
         Changes::new(vec![file], DiffMode::Unified)
     }
 
@@ -305,51 +305,51 @@ mod tests {
 
     #[test]
     fn one_editor_per_line_and_blank_ones_go_away() {
-        let changes = changes("um\nDOIS\ntrês\n");
+        let changes = changes("one\nTWO\nthree\n");
         let mut comments = Comments::default();
         comments.start(&changes, range(Side::New, 1, 1));
         comments.start(&changes, range(Side::New, 2, 2));
         assert_eq!(comments.list.len(), 1, "the blank one left");
-        comments.list[0].edit = TextEdit::new("por quê?");
+        comments.list[0].edit = TextEdit::new("why?");
         comments.start(&changes, range(Side::New, 3, 3));
         comments.start(&changes, range(Side::New, 2, 2));
         assert_eq!(comments.list.len(), 1);
         assert!(comments.list[0].edit.focused);
-        assert_eq!(comments.list[0].edit.text, "por quê?");
+        assert_eq!(comments.list[0].edit.text, "why?");
     }
 
     #[test]
     fn the_request_says_what_the_line_number_cannot() {
-        let changes = changes("um\nDOIS\n");
+        let changes = changes("one\nTWO\n");
         let request = |lines| {
             let mut comments = Comments::default();
             comments.start(&changes, lines);
-            comments.list[0].edit = TextEdit::new(" volta isto ");
+            comments.list[0].edit = TextEdit::new(" undo this ");
             comments.list[0].request()
         };
-        assert_eq!(request(range(Side::New, 2, 2)), "volta isto");
-        assert_eq!(request(range(Side::Old, 2, 2)), "Sobre a linha que você removeu: dois\n\nvolta isto");
-        assert_eq!(request(range(Side::New, 2, 1)), "Sobre as linhas 1 a 2.\n\nvolta isto");
+        assert_eq!(request(range(Side::New, 2, 2)), "undo this");
+        assert_eq!(request(range(Side::Old, 2, 2)), "About the line you removed: two\n\nundo this");
+        assert_eq!(request(range(Side::New, 2, 1)), "About lines 1 to 2.\n\nundo this");
     }
 
     #[test]
     fn an_unchanged_line_is_the_one_the_agent_has() {
-        let changes = changes("zero\num\n");
+        let changes = changes("zero\none\n");
         let mut comments = Comments::default();
         comments.start(&changes, range(Side::Old, 1, 1));
         assert_eq!(comments.list[0].at, LineRef::new(Side::New, 2));
         assert!(comments.list[0].removed.is_none());
         comments.start(&changes, range(Side::Old, 2, 2));
         assert_eq!(comments.list[0].at, LineRef::new(Side::Old, 2));
-        assert_eq!(comments.list[0].removed.as_deref(), Some("dois"));
+        assert_eq!(comments.list[0].removed.as_deref(), Some("two"));
     }
 
     #[test]
     fn a_draft_outlives_its_file() {
-        let mut changes = changes("um\nDOIS\n");
+        let mut changes = changes("one\nTWO\n");
         let mut comments = Comments::default();
         comments.start(&changes, range(Side::New, 2, 2));
-        comments.list[0].edit = TextEdit::new("espera");
+        comments.list[0].edit = TextEdit::new("wait");
         let other = FileDiff { path: "b.rs".into(), before: String::new(), after: "x\n".into(), added: 1, removed: 0 };
         let moves = changes.refresh(vec![other]).unwrap();
         comments.follow(&moves, &mut changes);

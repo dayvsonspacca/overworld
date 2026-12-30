@@ -5,26 +5,26 @@ use overworld_core::model::{
     ToolCall, ToolKind, ToolState,
 };
 
-pub const REPLY: &str = "Feito. O formulário agora valida o e-mail antes de enviar e mostra o erro \
-embaixo do campo, sem limpar o que já foi digitado.\n\nTrês detalhes:\n\n\
-- O botão **Entrar** fica desligado enquanto a resposta não chega, então dois cliques não abrem \
-duas sessões.\n- A mensagem de senha errada não diz qual dos dois campos está errado.\n- O teste \
-novo cobre os dois casos:\n\n```rust\n#[tokio::test]\nasync fn senha_errada_nao_abre_sessao() {\n    \
-let app = App::de_teste().await;\n    let resposta = app.entrar(\"ana@loja.com\", \"errada\").await;\n    \
-assert_eq!(resposta.status(), StatusCode::UNAUTHORIZED);\n}\n```\n\nQuer que eu trate também o \
-bloqueio depois de cinco tentativas?";
+pub const REPLY: &str = "Done. The form now checks the email before sending and shows the error \
+under the field, without clearing what was typed.\n\nThree details:\n\n\
+- The **Sign in** button stays off until the answer arrives, so two clicks do not open two \
+sessions.\n- The wrong password message does not say which of the two fields is wrong.\n- The new \
+test covers both cases:\n\n```rust\n#[tokio::test]\nasync fn wrong_password_opens_no_session() {\n    \
+let app = App::for_tests().await;\n    let answer = app.sign_in(\"ana@shop.com\", \"wrong\").await;\n    \
+assert_eq!(answer.status(), StatusCode::UNAUTHORIZED);\n}\n```\n\nShould I also handle the \
+lockout after five attempts?";
 
-const EXPLANATION: &str = "O login hoje guarda a sessão em memória, em `sessao.rs`. Funciona com um \
-processo só, mas cai toda vez que o servidor reinicia.\n\n### O que eu faria\n\n1. Mover a sessão \
-para o Redis, que já está no `compose.yml`\n2. Guardar no cookie só o identificador, assinado\n3. \
-Renovar a validade a cada acesso, com limite de **30 dias**\n\n| Onde fica | Reinício derruba | Dá para \
-encerrar de longe |\n|---|---|---|\n| Memória | Sim | Não |\n| Cookie assinado | Não | Não |\n| \
-Redis | Não | Sim |\n\nA mudança principal fica pequena:\n\n```rust\npub async fn login(\n    \
+const EXPLANATION: &str = "Login keeps the session in memory today, in `session.rs`. That works with a \
+single process, but every restart of the server signs everyone out.\n\n### What I would do\n\n1. Move \
+the session to Redis, which is already in `compose.yml`\n2. Keep only the signed identifier in the \
+cookie\n3. Renew the session on each visit, up to **30 days**\n\n| Where it lives | Restart ends it | Can \
+be ended remotely |\n|---|---|---|\n| Memory | Yes | No |\n| Signed cookie | No | No |\n| \
+Redis | No | Yes |\n\nThe main change is small:\n\n```rust\npub async fn login(\n    \
 State(app): State<App>,\n    Form(form): Form<LoginForm>,\n) -> Result<(CookieJar, Redirect), \
-LoginError> {\n    let usuario = app.usuarios.autenticar(&form.email, &form.senha).await?;\n    let \
-sessao = app.sessoes.abrir(usuario.id, VALIDADE).await?;\n\n    Ok((cookie_de(&sessao), \
-Redirect::to(\"/conta\")))\n}\n```\n\nO resto do código continua chamando `Sessao::atual()` e não \
-precisa mudar.";
+LoginError> {\n    let user = app.users.authenticate(&form.email, &form.password).await?;\n    let \
+session = app.sessions.open(user.id, LIFETIME).await?;\n\n    Ok((cookie_for(&session), \
+Redirect::to(\"/account\")))\n}\n```\n\nThe rest of the code keeps calling `Session::current()` and does \
+not need to change.";
 
 fn tool(kind: ToolKind, title: &str, state: ToolState, detail: &str) -> ToolCall {
     ToolCall { key: format!("{kind:?}-{title}"), kind, title: title.into(), state, detail: detail.into() }
@@ -33,8 +33,8 @@ fn tool(kind: ToolKind, title: &str, state: ToolState, detail: &str) -> ToolCall
 /// Tool calls made before `REPLY`.
 pub fn reply_tools() -> Vec<ToolCall> {
     vec![
-        tool(ToolKind::Read, "src/telas/login.rs", ToolState::Done, "84 linhas"),
-        tool(ToolKind::Edit, "src/telas/login.rs", ToolState::Done, "+18 \u{2212}4"),
+        tool(ToolKind::Read, "src/screens/login.rs", ToolState::Done, "84 lines"),
+        tool(ToolKind::Edit, "src/screens/login.rs", ToolState::Done, "+18 \u{2212}4"),
         tool(ToolKind::Command, "cargo test login", ToolState::Done, "running 6 tests\ntest result: ok. 6 passed; 0 failed"),
     ]
 }
@@ -47,11 +47,11 @@ fn question() -> Question {
     };
     Question {
         id: QuestionId::new(),
-        text: "Por quanto tempo a pessoa continua conectada?".into(),
+        text: "How long should people stay signed in?".into(),
         options: vec![
-            option("30d", "30 dias, renovando a cada acesso", "Quem compra toda semana nunca precisa entrar de novo"),
-            option("sessao", "Até fechar o navegador", "Mais seguro em computador compartilhado"),
-            option("escolha", "A pessoa escolhe", "Uma caixa \u{201c}Continuar conectado\u{201d} no formulário"),
+            option("30d", "30 days, renewed on each visit", "Weekly shoppers never have to sign in again"),
+            option("session", "Until the browser closes", "Safer on shared computers"),
+            option("choice", "Let each person choose", "A \u{201c}Keep me signed in\u{201d} box on the form"),
         ],
         free_text: true,
         answer: None,
@@ -87,52 +87,52 @@ pub fn conversation(title: &str, end: Timestamp) -> Vec<Message> {
     use ToolState::{Denied, Done, Failed, Running};
     let mut s = Script { at: end - 180_000, messages: Vec::new() };
     match title {
-        "Tela de login" => {
-            s.user("O login cai toda vez que eu reinicio o servidor. Descobre por quê e me diz o que você faria, sem mexer em nada ainda.")
-                .agent("Vou olhar como a sessão é guardada.")
-                .tool(Search, "Sessao::", Done, "src/sessao.rs:12\nsrc/sessao.rs:41\nsrc/telas/login.rs:23\nsrc/telas/conta.rs:9")
-                .tool(Read, "src/sessao.rs", Done, "112 linhas")
-                .tool(Read, "src/telas/login.rs", Done, "84 linhas")
-                .tool(Read, "compose.yml", Done, "31 linhas")
+        "Login screen" => {
+            s.user("Everyone gets signed out whenever I restart the server. Find out why and tell me what you would do, without changing anything yet.")
+                .agent("Let me look at how the session is stored.")
+                .tool(Search, "Session::", Done, "src/session.rs:12\nsrc/session.rs:41\nsrc/screens/login.rs:23\nsrc/screens/account.rs:9")
+                .tool(Read, "src/session.rs", Done, "112 lines")
+                .tool(Read, "src/screens/login.rs", Done, "84 lines")
+                .tool(Read, "compose.yml", Done, "31 lines")
                 .agent(EXPLANATION)
-                .user("Boa, pode ir com o Redis.")
-                .say(MessageBody::Notice { text: "Worktree criada em overworld/tela-de-login. O .env foi copiado.".into() })
-                .tool(Edit, "src/sessao.rs", Done, "@@ -12,9 +12,14 @@\n-    abertas: Mutex<HashMap<Id, Sessao>>,\n+    redis: redis::aio::ConnectionManager,\n+    validade: Duration,")
-                .tool(Edit, "src/telas/login.rs", Done, "@@ -21,4 +21,6 @@\n-    let sessao = Sessao::nova(usuario.id);\n+    let sessao = app.sessoes.abrir(usuario.id, VALIDADE).await?;")
-                .tool(Command, "git worktree add ../teste-sessao", Denied, "O Overworld cuida das worktrees. Continue em overworld/tela-de-login.")
-                .tool(Command, "cargo test sessao", Failed, "error[E0433]: failed to resolve: use of undeclared crate or module `redis`\n --> src/sessao.rs:3:5")
+                .user("Good, go with Redis.")
+                .say(MessageBody::Notice { text: "Worktree created at overworld/login-screen. The .env was copied.".into() })
+                .tool(Edit, "src/session.rs", Done, "@@ -12,9 +12,14 @@\n-    open: Mutex<HashMap<Id, Session>>,\n+    redis: redis::aio::ConnectionManager,\n+    lifetime: Duration,")
+                .tool(Edit, "src/screens/login.rs", Done, "@@ -21,4 +21,6 @@\n-    let session = Session::new(user.id);\n+    let session = app.sessions.open(user.id, LIFETIME).await?;")
+                .tool(Command, "git worktree add ../session-test", Denied, "Overworld takes care of worktrees. Keep working in overworld/login-screen.")
+                .tool(Command, "cargo test session", Failed, "error[E0433]: failed to resolve: use of undeclared crate or module `redis`\n --> src/session.rs:3:5")
                 .tool(Edit, "Cargo.toml", Done, "@@ -14,3 +14,4 @@\n+redis = { version = \"0.32\", features = [\"tokio-comp\"] }")
-                .tool(Command, "cargo test sessao", Done, "running 9 tests\ntest sessao::expira ... ok\ntest sessao::renova ... ok\n\ntest result: ok. 9 passed; 0 failed")
-                .agent("A sessão já sobrevive ao reinício e os 9 testes passam. Antes de fechar a validade, preciso de uma decisão sua.")
+                .tool(Command, "cargo test session", Done, "running 9 tests\ntest session::expires ... ok\ntest session::renews ... ok\n\ntest result: ok. 9 passed; 0 failed")
+                .agent("The session now survives a restart and all 9 tests pass. Before I settle how long it lasts, I need a decision from you.")
                 .say(MessageBody::Question(question()));
         }
-        "Carrinho perde itens ao recarregar" => {
-            s.user("Se eu recarrego a página com 3 itens no carrinho, às vezes volta com 2. Consegue reproduzir?")
-                .tool(Read, "web/carrinho.ts", Done, "146 linhas")
-                .tool(Command, "npm run test -- carrinho", Done, "Tests  1 failed | 11 passed (12)")
-                .agent("Consegui. Duas gravações saem quase juntas, e a segunda parte de uma cópia antiga do carrinho:\n\n```ts\nconst atual = carrinho.value\nawait salvar({ ...atual, itens: [...atual.itens, item] })\n```\n\nEnquanto `salvar` espera o servidor, outro clique lê o mesmo `atual`. Vou enfileirar as gravações")
-                .tool(Edit, "web/carrinho.ts", Done, "+22 \u{2212}7")
-                .tool(Command, "npm run test -- carrinho", Running, "");
+        "Cart loses items on reload" => {
+            s.user("If I reload the page with 3 items in the cart, it sometimes comes back with 2. Can you reproduce it?")
+                .tool(Read, "web/cart.ts", Done, "146 lines")
+                .tool(Command, "npm run test -- cart", Done, "Tests  1 failed | 11 passed (12)")
+                .agent("Yes. Two saves go out almost together, and the second one starts from an old copy of the cart:\n\n```ts\nconst current = cart.value\nawait save({ ...current, items: [...current.items, item] })\n```\n\nWhile `save` waits for the server, another click reads the same `current`. I will queue the saves")
+                .tool(Edit, "web/cart.ts", Done, "+22 \u{2212}7")
+                .tool(Command, "npm run test -- cart", Running, "");
         }
-        "Portão recusa worktree criada pelo agente" => {
-            s.user("O portão precisa recusar `git worktree add` e explicar o motivo pro agente.")
-                .tool(Read, "crates/agent/src/gate.rs", Done, "203 linhas")
+        "Gate refuses worktrees made by the agent" => {
+            s.user("The gate has to refuse `git worktree add` and tell the agent why.")
+                .tool(Read, "crates/agent/src/gate.rs", Done, "203 lines")
                 .tool(Edit, "crates/agent/src/gate.rs", Done, "+61 \u{2212}8")
                 .tool(Command, "scripts/cargo.sh test -p overworld-agent", Done, "test result: ok. 31 passed; 0 failed")
-                .agent("Pronto. O portão recusa `git worktree add` mesmo com `cd` antes ou dentro de `sh -c`, e devolve ao agente o caminho da worktree certa.\n\nO que ele **não** pega: um script do projeto que crie a worktree por dentro. Isso aparece na tela de Worktree.");
+                .agent("Done. The gate refuses `git worktree add` even after a `cd` or inside `sh -c`, and gives the agent the path of the right worktree.\n\nWhat it does **not** catch: a project script that creates a worktree on its own. Those show up in Worktrees.");
         }
-        "Webhook do Pix chega duplicado" => {
-            s.user("O banco manda o mesmo webhook duas vezes e a gente credita em dobro. Preciso que o segundo não faça nada.")
-                .tool(Search, "webhook", Done, "src/pix/webhook.rs\nsrc/pix/credito.rs")
-                .tool(Web, "Pix: idempotência em webhooks", Done, "bcb.gov.br")
-                .agent("O identificador que não se repete é o `endToEndId`. Vou gravar um índice único com ele e");
+        "Pix webhook arrives twice" => {
+            s.user("The bank sends the same webhook twice and we credit the customer twice. The second one must do nothing.")
+                .tool(Search, "webhook", Done, "src/pix/webhook.rs\nsrc/pix/credit.rs")
+                .tool(Web, "Pix: idempotent webhooks", Done, "bcb.gov.br")
+                .agent("The identifier that never repeats is `endToEndId`. I will add a unique index on it and");
         }
-        "Como o Rune desenha texto?" => {
-            s.user("Como o Rune desenha texto? Me explica por cima.")
-                .agent("Em três passos:\n\n1. **Forma:** escolhe a fonte e transforma as letras em glifos\n2. **Linhas:** quebra o parágrafo na largura disponível\n3. **Pintura:** a GPU cobre cada glifo a partir do contorno, sem guardar imagem de letra\n\nOs dois primeiros ficam em cache. Por isso, mudar a largura da janela só refaz a quebra.");
+        "How does Rune draw text?" => {
+            s.user("How does Rune draw text? Just the outline.")
+                .agent("In three steps:\n\n1. **Shaping:** picks the font and turns letters into glyphs\n2. **Lines:** breaks the paragraph to the width it has\n3. **Painting:** the GPU fills each glyph from its outline, with no stored letter images\n\nThe first two are cached, so resizing the window only breaks the lines again.");
         }
         _ => {
-            s.user(title).tool(Read, "README.md", Done, "58 linhas").agent(REPLY);
+            s.user(title).tool(Read, "README.md", Done, "58 lines").agent(REPLY);
         }
     }
     s.messages

@@ -60,32 +60,32 @@ impl Loss {
         self == Self::default()
     }
 
-    /// "4 arquivos e 2 commits".
+    /// "4 files and 2 commits".
     #[must_use]
     pub fn words(self) -> String {
-        let files = count(self.files, "arquivo", "arquivos");
+        let files = count(self.files, "file", "files");
         let commits = count(self.commits, "commit", "commits");
         match (self.files, self.commits) {
             (_, 0) => files,
             (0, _) => commits,
-            _ => format!("{files} e {commits}"),
+            _ => format!("{files} and {commits}"),
         }
     }
 }
 
-/// "Apagar 3 worktrees e perder 4 arquivos".
+/// "Delete 3 worktrees and lose 4 files".
 #[must_use]
 pub fn delete_label(n: usize, loss: Loss) -> String {
-    let what = if n == 1 { "Apagar worktree".to_owned() } else { format!("Apagar {n} worktrees") };
-    if loss.is_none() { what } else { format!("{what} e perder {}", loss.words()) }
+    let what = if n == 1 { "Delete worktree".to_owned() } else { format!("Delete {n} worktrees") };
+    if loss.is_none() { what } else { format!("{what} and lose {}", loss.words()) }
 }
 
 #[must_use]
 pub fn reason(reason: CleanupReason) -> String {
     match reason {
-        CleanupReason::Merged => "Branch já integrada".into(),
+        CleanupReason::Merged => "Branch already merged".into(),
         CleanupReason::Abandoned { days } => {
-            format!("Parada há {}", count(usize::try_from(days).unwrap_or(usize::MAX), "dia", "dias"))
+            format!("Idle for {}", count(usize::try_from(days).unwrap_or(usize::MAX), "day", "days"))
         }
     }
 }
@@ -221,8 +221,8 @@ pub fn listed(cleaning: &mut Cleaning, rows: &[WorktreeInfo]) {
         cleaning.done = Some((running.paths.len(), running.bytes));
         cleaning.running = None;
     } else if running.answers == 0 {
-        let what = count(left, "worktree continua", "worktrees continuam");
-        cleaning.error = Some(format!("{what} no disco. Tente apagar de novo."));
+        let what = count(left, "worktree is still", "worktrees are still");
+        cleaning.error = Some(format!("{what} on disk. Try deleting again."));
         cleaning.running = None;
     }
 }
@@ -292,16 +292,16 @@ mod tests {
 
     #[test]
     fn nothing_is_lost_without_asking_and_only_what_was_shown() {
-        let (mut s, spy) = state(vec![info("limpa", 0, 0, None), info("suja", 4, 0, None)]);
-        toggle(&mut s, Path::new("limpa"));
-        toggle(&mut s, Path::new("suja"));
+        let (mut s, spy) = state(vec![info("clean", 0, 0, None), info("dirty", 4, 0, None)]);
+        toggle(&mut s, Path::new("clean"));
+        toggle(&mut s, Path::new("dirty"));
         delete_selected(&mut s);
         assert!(removals(&spy).is_empty(), "asks first");
         delete_asked(&mut s);
         assert!(removals(&spy).is_empty(), "waits for what is there now");
-        s.apply(Event::Worktrees(vec![info("limpa", 0, 0, None), info("suja", 5, 0, None)]));
+        s.apply(Event::Worktrees(vec![info("clean", 0, 0, None), info("dirty", 5, 0, None)]));
         delete_asked(&mut s);
-        assert_eq!(removals(&spy), [(vec!["limpa".into()], false), (vec!["suja".into()], true)]);
+        assert_eq!(removals(&spy), [(vec!["clean".into()], false), (vec!["dirty".into()], true)]);
     }
 
     #[test]
@@ -343,9 +343,9 @@ mod tests {
 
     #[test]
     fn a_failed_check_deletes_nothing() {
-        let (mut s, spy) = state(vec![info("suja", 4, 0, None)]);
-        ask(&mut s, vec!["suja".into()]);
-        s.apply(Event::Error("O disco sumiu.".into()));
+        let (mut s, spy) = state(vec![info("dirty", 4, 0, None)]);
+        ask(&mut s, vec!["dirty".into()]);
+        s.apply(Event::Error("The disk is gone.".into()));
         delete_asked(&mut s);
         assert!(s.worktree.cleaning.asking.is_none() && removals(&spy).is_empty());
     }
@@ -358,13 +358,13 @@ mod tests {
         delete_selected(&mut s);
         s.apply(Event::Worktrees(vec![info("b", 0, 0, None)]));
         assert!(s.worktree.cleaning.running.is_none());
-        assert_eq!(s.worktree.cleaning.error.as_deref(), Some("1 worktree continua no disco. Tente apagar de novo."));
+        assert_eq!(s.worktree.cleaning.error.as_deref(), Some("1 worktree is still on disk. Try deleting again."));
     }
 
     #[test]
     fn the_button_says_what_is_lost() {
-        assert_eq!(delete_label(3, Loss { files: 4, commits: 0 }), "Apagar 3 worktrees e perder 4 arquivos");
-        assert_eq!(delete_label(1, Loss { files: 1, commits: 2 }), "Apagar worktree e perder 1 arquivo e 2 commits");
-        assert_eq!(delete_label(2, Loss::default()), "Apagar 2 worktrees");
+        assert_eq!(delete_label(3, Loss { files: 4, commits: 0 }), "Delete 3 worktrees and lose 4 files");
+        assert_eq!(delete_label(1, Loss { files: 1, commits: 2 }), "Delete worktree and lose 1 file and 2 commits");
+        assert_eq!(delete_label(2, Loss::default()), "Delete 2 worktrees");
     }
 }

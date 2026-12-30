@@ -188,9 +188,9 @@ impl State {
         let on_screen = self.focused && self.route == Route::Thread(thread.id);
         if before.as_ref() != Some(&thread.state) {
             let body = match &thread.state {
-                ThreadState::WaitingForUser => Some("Esperando sua resposta".to_owned()),
-                ThreadState::Finished => Some("Terminou".to_owned()),
-                ThreadState::Failed(reason) => Some(format!("Falhou: {reason}")),
+                ThreadState::WaitingForUser => Some("Waiting for you".to_owned()),
+                ThreadState::Finished => Some("Finished".to_owned()),
+                ThreadState::Failed(reason) => Some(format!("Failed: {reason}")),
                 ThreadState::Working | ThreadState::Idle => None,
             };
             match body {
@@ -262,11 +262,11 @@ mod tests {
         s.open_thread(id);
         s.pump();
         let message = overworld_core::model::MessageId::new();
-        for text in ["Olá", ", mundo"] {
+        for text in ["Hello", ", world"] {
             s.apply(Event::MessageDelta { thread: id, message, text: text.into() });
         }
         let last = s.messages[&id].last().map(|m| m.body.clone());
-        assert_eq!(last, Some(MessageBody::Agent { text: "Olá, mundo".into() }));
+        assert_eq!(last, Some(MessageBody::Agent { text: "Hello, world".into() }));
     }
 
     #[test]
@@ -275,6 +275,6 @@ mod tests {
         let mut t = s.threads.iter().find(|t| t.state == ThreadState::Working).cloned().expect("a working thread");
         t.state = ThreadState::Finished;
         s.apply(Event::ThreadChanged(t.clone()));
-        assert_eq!(s.effects, [Effect::Notify { thread: t.id, title: t.title, body: "Terminou".into() }]);
+        assert_eq!(s.effects, [Effect::Notify { thread: t.id, title: t.title, body: "Finished".into() }]);
     }
 }

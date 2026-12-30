@@ -32,8 +32,8 @@ fn working(s: &State, t: Look, cx: &Cx<State>, thread: ThreadId) -> El {
     let writing = matches!(messages.last(), Some(Message { body: MessageBody::Agent { text }, .. }) if !text.is_empty());
     let (doing, what) = match running {
         Some(call) => (turns::doing(call.kind), Some(turns::subject(call))),
-        None if writing => ("Escrevendo", None),
-        None => ("Pensando", None),
+        None if writing => ("Writing", None),
+        None => ("Thinking", None),
     };
     let mut line = row()
         .key("working")
@@ -70,13 +70,13 @@ fn clock(ms: i64) -> String {
 }
 
 fn failed(t: Look, thread: ThreadId, reason: &str) -> El {
-    let retry = Button::new("Tentar de novo")
+    let retry = Button::new("Try again")
         .variant(ButtonVariant::Neutral)
         .control_size(ControlSize::Small)
         .leading_with(|ink| icon(&icons::RETRY, 14.0).color(ink))
         .on_press(move |s: &mut State| s.send(Command::Retry { thread }))
         .build(t);
-    let words = format!("O turno parou: {}", reason.trim_end_matches('.'));
+    let words = format!("The turn stopped: {}", reason.trim_end_matches('.'));
     row()
         .key("failed")
         .role("alert")
@@ -99,17 +99,17 @@ fn failed(t: Look, thread: ThreadId, reason: &str) -> El {
 
 fn offer(t: Look, thread: ThreadId, tool: Tool) -> El {
     let (name, glyph) = match tool {
-        Tool::Explorer => ("os arquivos", &icons::FILES),
-        Tool::Worktree => ("a worktree", &icons::BRANCH),
-        Tool::Review => ("a review", &icons::REVIEW),
+        Tool::Explorer => ("the files", &icons::FILES),
+        Tool::Worktree => ("the worktrees", &icons::BRANCH),
+        Tool::Review => ("the review", &icons::REVIEW),
     };
-    let show = Button::new(format!("O agente quer mostrar {name}"))
+    let show = Button::new(format!("The agent wants to show {name}"))
         .variant(ButtonVariant::Neutral)
         .control_size(ControlSize::Small)
         .leading_with(move |ink| icon(glyph, 14.0).color(ink))
         .on_press(move |s: &mut State| shell::show_tool(s, tool))
         .build(t);
-    row().key("offer").w_full().gap(4.0).center_y().child(show).child(icon_button(t, &icons::CLOSE, "Agora não", move |s, _| {
+    row().key("offer").w_full().gap(4.0).center_y().child(show).child(icon_button(t, &icons::CLOSE, "Not now", move |s, _| {
         s.shell.offered.remove(&thread);
     }))
 }

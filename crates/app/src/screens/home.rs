@@ -1,4 +1,4 @@
-//! Início: the threads worked on last, and a place to start another.
+//! Home: the threads worked on last, and a place to start another.
 
 use overworld_core::engine::Event;
 use overworld_core::model::{MessageBody, Thread, ThreadState};
@@ -61,7 +61,7 @@ pub fn view(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
             list = list.children(others.into_iter().map(|x| thread_row(s, t, x, false)));
         }
     }
-    let threads = col().w_full().gap(12.0).child(heading(t, "Últimas threads")).child(list);
+    let threads = col().w_full().gap(12.0).child(heading(t, "Recent threads")).child(list);
     page(cx, "home", body.child(threads).child(start(layer, 1)))
 }
 
@@ -73,11 +73,11 @@ fn first_thread(t: Look) -> El {
     col()
         .w_full()
         .gap(8.0)
-        .child(heading(t, "Comece a primeira thread"))
+        .child(heading(t, "Start your first thread"))
         .child(
             text(
-                "Escreva o que precisa. O Claude lê o projeto, trabalha em uma cópia separada do \
-                 código e deixa as mudanças prontas para você rever.",
+                "Write what you need. Claude reads the project, works on a separate copy of the \
+                 code and leaves the changes ready for you to review.",
             )
             .font(t.ty.body)
             .color(t.c.text_muted)
@@ -164,9 +164,9 @@ fn thread_row(s: &State, t: Look, x: &Thread, lit: bool) -> El {
 /// How many threads wait outside the list: opens the only one, or lists them.
 fn others_row(s: &State, t: Look, others: &[&Thread]) -> El {
     let (label, glyph) = match others {
-        [only] => (format!("Mais uma espera você: {}", only.title), &icons::ARROW_RIGHT),
-        _ if s.home.others_open => (format!("Mais {} esperam você", others.len()), &icons::CHEVRON_DOWN),
-        _ => (format!("Mais {} esperam você", others.len()), &icons::CHEVRON_RIGHT),
+        [only] => (format!("One more is waiting for you: {}", only.title), &icons::ARROW_RIGHT),
+        _ if s.home.others_open => (format!("{} more are waiting for you", others.len()), &icons::CHEVRON_DOWN),
+        _ => (format!("{} more are waiting for you", others.len()), &icons::CHEVRON_RIGHT),
     };
     let only = if let [only] = others { Some(only.id) } else { None };
     let mut line = row()
@@ -226,8 +226,8 @@ fn loading(t: Look) -> El {
     col()
         .w_full()
         .gap(12.0)
-        .label("Carregando as threads")
-        .child(heading(t, "Últimas threads"))
+        .label("Loading threads")
+        .child(heading(t, "Recent threads"))
         .child(col().w_full().gap(2.0).children((0..SHOWN).map(row_at)))
 }
 

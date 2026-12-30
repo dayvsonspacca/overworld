@@ -45,5 +45,5 @@ pub fn problem(t: &Theme, message: &str, dismiss: fn(&mut State)) -> El {
                 .wrap_anywhere()
                 .selectable(true),
         )
-        .child(icon_button(t, &icons::CLOSE, "Dispensar aviso", move |s, _| dismiss(s)))
+        .child(icon_button(t, &icons::CLOSE, "Dismiss", move |s, _| dismiss(s)))
 }

@@ -1,4 +1,4 @@
-//! "Continuar de uma branch": the project's remote branches, to pick one.
+//! "Continue from a branch": the project's remote branches, to pick one.
 
 use overworld_core::engine::Command;
 use overworld_core::model::{ProjectId, Thread};
@@ -114,12 +114,12 @@ pub fn view(s: &State, t: Look) -> Option<El> {
     let body = match &ui.list {
         List::Closed => return None,
         List::NoRemote => note(t, format!(
-            "{name} não tem repositório remoto, e é por ele que uma branch chega de outro PC. \
-             Adicione um com git remote add e tente de novo."
+            "{name} has no remote repository, and that is how a branch gets here from another \
+             computer. Add one with `git remote add` and try again."
         )),
         List::Loading(_) => col().w_full().child(filter(ui, t)).child(loading(t)),
         List::Failed(error) => col().w_full().gap(8.0).child(note(t, error.clone())).child(
-            Button::new("Tentar de novo")
+            Button::new("Try again")
                 .control_size(ControlSize::Small)
                 .on_press(|s: &mut State| load(s))
                 .build(t)
@@ -127,12 +127,12 @@ pub fn view(s: &State, t: Look) -> Option<El> {
                 .self_start(),
         ),
         List::Ready(_, all) if all.is_empty() => {
-            note(t, format!("O remoto de {name} ainda não tem branches. Use \u{201c}Subir\u{201d} em uma thread para enviar a dela."))
+            note(t, format!("The remote of {name} has no branches yet. Use Push in a thread to send its branch."))
         }
         List::Ready(project, _) => {
             let found = ui.matches();
             let list = if found.is_empty() {
-                note(t, format!("Nenhuma branch com \u{201c}{}\u{201d}.", ui.filter.text.trim())).py(6.0)
+                note(t, format!("No branch matches \u{201c}{}\u{201d}.", ui.filter.text.trim())).py(6.0)
             } else {
                 branch_list(s, t, *project, &found)
             };
@@ -148,8 +148,8 @@ fn note(t: Look, message: String) -> El {
 
 fn filter(ui: &Ui, t: Look) -> El {
     TextInput::new(&ui.filter)
-        .placeholder("Filtrar branches")
-        .label("Filtrar branches")
+        .placeholder("Filter branches")
+        .label("Filter branches")
         .width(None)
         .on_edit(|s: &mut State| &mut s.new_thread.branches.filter)
         .on_submit(pick_only)
@@ -198,7 +198,7 @@ fn branch_row(s: &State, t: Look, project: ProjectId, branch: &str) -> El {
         );
     match taken {
         Some(x) => line.child(
-            text(format!("Aberta em \u{201c}{}\u{201d}", x.title))
+            text(format!("Open in \u{201c}{}\u{201d}", x.title))
                 .font(t.ty.small)
                 .color(t.c.text_faint)
                 .max_w(240.0)
@@ -214,5 +214,5 @@ fn loading(t: Look) -> El {
             Skeleton::new().size(w, 12.0).radius(t.radius.sm).color(t.c.layer_02).build(t),
         )
     };
-    col().w_full().pt(4.0).label("Buscando as branches").children([190.0, 140.0, 220.0].map(bar))
+    col().w_full().pt(4.0).label("Fetching branches").children([190.0, 140.0, 220.0].map(bar))
 }

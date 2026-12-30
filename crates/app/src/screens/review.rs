@@ -269,12 +269,12 @@ pub fn view(s: &State, t: Look, _: &mut Cx<State>, layer: &mut Vec<El>) -> El {
     let body = match (changes, error) {
         _ if thread.worktree.is_none() => empty(
             t,
-            "Nada mudou ainda",
-            "O que o agente editar aparece aqui, para você comentar as linhas que quer diferentes e entregar o trabalho.",
+            "Nothing changed yet",
+            "What the agent edits shows up here, so you can comment on lines and deliver the work.",
         ),
         (Some(changes), _) if !changes.files().is_empty() => {
             let stale = error.map(|e| {
-                row().w_full().padding(8.0).child(problem(t, &format!("As mudanças podem estar desatualizadas. {e}"), |s| {
+                row().w_full().padding(8.0).child(problem(t, &format!("These changes may be out of date. {e}"), |s| {
                     if let Route::Thread(id) = s.route {
                         s.review.of(id).error = None;
                     }
@@ -282,8 +282,8 @@ pub fn view(s: &State, t: Look, _: &mut Cx<State>, layer: &mut Vec<El>) -> El {
             });
             col().w_full().grow(1.0).min_h(0.0).children(stale).child(diff::view(s, t, id, fit)).children(return_to(review, id))
         }
-        (_, Some(error)) => empty(t, "Não deu para ler as mudanças", error).child(row().pt(4.0).child(
-            Button::new("Tentar de novo")
+        (_, Some(error)) => empty(t, "Could not read the changes", error).child(row().pt(4.0).child(
+            Button::new("Try again")
                 .control_size(ControlSize::Small)
                 .on_press(move |s: &mut State| {
                     s.review.of(id).error = None;
@@ -294,8 +294,8 @@ pub fn view(s: &State, t: Look, _: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         )),
         (Some(_), None) => empty(
             t,
-            "Nada mudou ainda",
-            "A worktree desta thread está igual ao ponto de onde a branch saiu. O que o agente editar aparece aqui.",
+            "Nothing changed yet",
+            "This thread\u{2019}s worktree is the same as where its branch started. What the agent edits shows up here.",
         ),
         (None, None) => diff::loading(t),
     };
@@ -336,7 +336,7 @@ mod tests {
 
     fn login() -> (State, ThreadId) {
         let mut s = demo::state();
-        let id = demo::thread_named(&s, "Tela de login").unwrap();
+        let id = demo::thread_named(&s, "Login screen").unwrap();
         s.open_thread(id);
         s.pump();
         (s, id)
@@ -355,7 +355,7 @@ mod tests {
     #[test]
     fn a_thread_without_a_worktree_is_not_asked_for() {
         let mut s = demo::state();
-        let id = demo::thread_named(&s, "Como o Rune").unwrap();
+        let id = demo::thread_named(&s, "How does Rune").unwrap();
         s.open_thread(id);
         shell::show_tool(&mut s, Tool::Review);
         s.pump();
@@ -383,12 +383,12 @@ mod tests {
         shell::show_tool(&mut s, Tool::Review);
         s.pump();
         s.review.of(id).asked = true;
-        s.apply(Event::Error("O disco está cheio.".into()));
+        s.apply(Event::Error("The disk is full.".into()));
         let review = s.review.get(id).unwrap();
         assert!(review.changes.is_some() && review.error.is_some() && !review.asked);
 
         (s.review.of(id).asked, s.review.of(id).again) = (true, true);
-        s.apply(Event::Error("O agente não respondeu.".into()));
+        s.apply(Event::Error("The agent did not answer.".into()));
         assert!(s.pump(), "what changed meanwhile is still asked for");
         assert!(s.review.get(id).unwrap().error.is_none());
     }

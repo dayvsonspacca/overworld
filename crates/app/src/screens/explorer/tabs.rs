@@ -29,7 +29,7 @@ pub fn view(s: &State, t: Look, cx: &mut Cx<State>, id: ThreadId) -> El {
         TabItem::new(path.clone(), title.clone())
             .icon(&icons::FILE)
             .help(path.clone())
-            .close_label(format!("Fechar {title}"))
+            .close_label(format!("Close {title}"))
             .on_secondary_press(move |s: &mut State, at, _| {
                 s.explorer.menu = Some(Menu { thread: id, path: path.clone(), place: Place::Tab, at });
             })

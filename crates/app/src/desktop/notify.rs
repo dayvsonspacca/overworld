@@ -30,11 +30,11 @@ pub fn withdraw(thread: ThreadId) {
 
 pub fn still_running(in_tray: bool) {
     let body = if in_tray {
-        "Os agentes seguem trabalhando. Volte pelo ícone na bandeja, que também tem “Sair”."
+        "Agents keep working. Come back from the tray icon, which also has Quit."
     } else {
-        "Os agentes seguem trabalhando. Para voltar, abra o Overworld de novo ou clique aqui. “Sair” fica no menu da sidebar."
+        "Agents keep working. To come back, open Overworld again or click here. Quit is in the sidebar menu."
     };
-    rune_notify::post(&Notification::new("closed", "O Overworld continua aberto").body(body));
+    rune_notify::post(&Notification::new("closed", "Overworld is still running").body(body));
 }
 
 pub fn on_click(handle: AppHandle<State>) {

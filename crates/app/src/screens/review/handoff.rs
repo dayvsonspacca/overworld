@@ -1,6 +1,6 @@
 //! Handing the work over: which step it is at, and what may be done next.
 
-use overworld_core::engine::Command;
+use overworld_core::engine::{Command, HandoffError};
 use overworld_core::model::{Delivery, Thread, ThreadId, ThreadState};
 use rune::TextEdit;
 
@@ -25,7 +25,7 @@ pub enum Stage {
     Form,
     Running(Action),
     Done(Action, String),
-    Failed(Action, String),
+    Failed(Action, HandoffError),
 }
 
 #[derive(Default)]
@@ -50,7 +50,7 @@ impl Handoff {
         matches!(self.stage, Stage::Form | Stage::Failed(Action::Deliver(_), _))
     }
 
-    pub fn delivered(&mut self, result: &Result<String, String>) {
+    pub fn delivered(&mut self, result: &Result<String, HandoffError>) {
         let how = match self.stage {
             Stage::Running(Action::Deliver(how)) => how,
             _ => self.how.unwrap_or(Delivery::PullRequest),
@@ -63,7 +63,7 @@ impl Handoff {
         self.settle(Action::Deliver(how), result);
     }
 
-    pub fn pushed(&mut self, result: &Result<String, String>) {
+    pub fn pushed(&mut self, result: &Result<String, HandoffError>) {
         let action = match self.stage {
             Stage::Running(action @ (Action::Push | Action::Pull | Action::PushMain)) => action,
             _ => Action::Push,
@@ -71,7 +71,7 @@ impl Handoff {
         self.settle(action, result);
     }
 
-    fn settle(&mut self, action: Action, result: &Result<String, String>) {
+    fn settle(&mut self, action: Action, result: &Result<String, HandoffError>) {
         self.stage = match result {
             Ok(done) => Stage::Done(action, done.clone()),
             Err(error) => Stage::Failed(action, error.clone()),
@@ -128,9 +128,9 @@ fn default_message(thread: &Thread) -> String {
 #[must_use]
 pub fn busy(s: &State, thread: ThreadId) -> Option<&'static str> {
     if s.thread(thread).is_some_and(|t| t.state == ThreadState::Working) {
-        return Some("Espere o agente terminar o turno");
+        return Some("Wait for the agent to finish its turn");
     }
-    s.review.get(thread).is_some_and(|r| r.handoff.is_running()).then_some("Espere a entrega em andamento")
+    s.review.get(thread).is_some_and(|r| r.handoff.is_running()).then_some("Wait for the delivery in progress")
 }
 
 pub fn deliver(s: &mut State, thread: ThreadId) {
@@ -168,36 +168,20 @@ pub fn run(s: &mut State, thread: ThreadId, action: Action) {
     s.send(command);
 }
 
-/// The contract carries errors as text, so these read it. Unsure, they say no, and the text
-/// alone tells the user what to do.
-#[must_use]
-pub fn is_conflict(error: &str) -> bool {
-    error.to_lowercase().contains("conflit")
-}
-
-/// Both machines changed the branch.
-#[must_use]
-pub fn is_diverged(error: &str) -> bool {
-    let error = error.to_lowercase();
-    ["dois pcs", "outro pc", "diverg", "mudanças do remoto", "não estão neste pc", "non-fast-forward", "fetch first"]
-        .iter()
-        .any(|words| error.contains(words))
-}
-
 /// Asks the agent to solve a conflict in its own folder, where nothing else is at risk.
 pub fn ask_to_resolve(s: &mut State, thread: ThreadId, action: Action, error: &str) {
     let branch = s.thread(thread).and_then(|t| t.worktree.as_ref()).map(|w| w.branch.clone()).unwrap_or_default();
     let (what, bring) = match action {
         Action::Pull | Action::Push => {
-            ("Trazer as mudanças do remoto deu conflito", format!("Traga `origin/{branch}` para esta branch"))
+            ("Pulling the remote changes caused a conflict", format!("Merge `origin/{branch}` into this branch"))
         }
         Action::Deliver(_) | Action::PushMain => {
-            ("O merge na `main` deu conflito", "Traga a `main` para esta branch".to_owned())
+            ("Merging into `main` caused a conflict", "Merge `main` into this branch".to_owned())
         }
     };
     let text = format!(
-        "{what}:\n\n{}\n\n{bring}, resolva os conflitos mantendo a intenção dos dois lados e rode os testes. \
-         Não mexa na `main` e não envie nada: eu entrego depois.",
+        "{what}:\n\n{}\n\n{bring}, resolve the conflicts keeping the intent of both sides, and run the tests. \
+         Do not touch `main` and do not push anything: I will deliver it afterwards.",
         error.trim()
     );
     close(s, thread);
@@ -207,7 +191,7 @@ pub fn ask_to_resolve(s: &mut State, thread: ThreadId, action: Action, error: &s
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use overworld_core::engine::Event;
+    use overworld_core::engine::{Event, HandoffErrorKind};
     use overworld_core::model::MessageBody;
 
     use super::*;
@@ -215,7 +199,7 @@ mod tests {
 
     fn login() -> (State, ThreadId) {
         let mut s = demo::state();
-        let id = demo::thread_named(&s, "Tela de login").unwrap();
+        let id = demo::thread_named(&s, "Login screen").unwrap();
         s.open_thread(id);
         s.pump();
         (s, id)
@@ -241,7 +225,7 @@ mod tests {
     fn a_merge_is_delivered_and_then_sent() {
         let (mut s, id) = login();
         open(&mut s, id);
-        assert_eq!(s.review.get(id).unwrap().handoff.message.text, "Tela de login");
+        assert_eq!(s.review.get(id).unwrap().handoff.message.text, "Login screen");
         assert_eq!(chosen(&s, id), Delivery::PullRequest);
         choose(&mut s, id, Delivery::Merge);
         deliver(&mut s, id);
@@ -257,17 +241,21 @@ mod tests {
     fn a_failure_keeps_the_form_and_its_message() {
         let (mut s, id) = login();
         open(&mut s, id);
-        s.review.of(id).handoff.message = TextEdit::new("Guarda a sessão no Redis");
+        s.review.of(id).handoff.message = TextEdit::new("Keep the session in Redis");
         s.review.of(id).handoff.stage = Stage::Running(Action::Deliver(Delivery::Merge));
-        s.apply(Event::Delivered { thread: id, result: Err("Há conflito em src/sessao.rs.".into()) });
+        let error = HandoffError {
+            kind: HandoffErrorKind::Conflict,
+            message: "Both sides changed src/session.rs.".into(),
+        };
+        s.apply(Event::Delivered { thread: id, result: Err(error) });
         let handoff = &s.review.get(id).unwrap().handoff;
         assert!(handoff.is_choosing() && !handoff.delivered);
-        assert_eq!(handoff.message.text, "Guarda a sessão no Redis");
+        assert_eq!(handoff.message.text, "Keep the session in Redis");
 
-        ask_to_resolve(&mut s, id, Action::Deliver(Delivery::Merge), "Há conflito em src/sessao.rs.");
+        ask_to_resolve(&mut s, id, Action::Deliver(Delivery::Merge), "Both sides changed src/session.rs.");
         s.pump();
         let asked = s.messages[&id].iter().any(|m| {
-            matches!(&m.body, MessageBody::User { text } if text.contains("src/sessao.rs") && text.contains("Traga a `main`"))
+            matches!(&m.body, MessageBody::User { text } if text.contains("src/session.rs") && text.contains("Merge `main`"))
         });
         assert!(asked && *stage(&s, id) == Stage::Closed);
     }
@@ -278,12 +266,5 @@ mod tests {
         s.projects.iter_mut().for_each(|p| p.remote = None);
         choose(&mut s, id, Delivery::PullRequest);
         assert_eq!(chosen(&s, id), Delivery::Merge);
-    }
-
-    #[test]
-    fn errors_are_told_apart_by_their_words() {
-        assert!(is_conflict("O merge deu CONFLITO em a.rs"));
-        assert!(is_diverged("A branch mudou nos dois PCs."));
-        assert!(!is_diverged("O remoto recusou o seu acesso. Confira a chave SSH."));
     }
 }

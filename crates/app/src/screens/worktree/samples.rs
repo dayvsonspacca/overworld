@@ -38,7 +38,7 @@ pub fn done(s: &mut State) {
 
 pub fn refused(s: &mut State) {
     running(s);
-    failed(&mut s.worktree.cleaning, "A worktree teste-antigo está travada. Destrave no terminal antes de apagar.");
+    failed(&mut s.worktree.cleaning, "The worktree old-test is locked. Unlock it in the terminal before deleting.");
 }
 
 pub fn loading(s: &mut State) {

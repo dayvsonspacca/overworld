@@ -88,8 +88,8 @@ pub fn view(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
     let narrow = cx.layout_with("worktree", |r| r[2] < NARROW).unwrap_or(false);
     let body = match &s.worktree.listing {
         Listing::Loading => list::loading(t),
-        Listing::Failed(error) => message(t, "Não deu para listar as worktrees", error).child(
-            Button::new("Tentar de novo")
+        Listing::Failed(error) => message(t, "Could not list the worktrees", error).child(
+            Button::new("Try again")
                 .control_size(ControlSize::Small)
                 .on_press(|s: &mut State| refresh(s))
                 .build(t)
@@ -97,8 +97,8 @@ pub fn view(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         ),
         Listing::Ready(rows) if rows.is_empty() => message(
             t,
-            "Nenhuma worktree",
-            "O Overworld cria uma quando uma thread vai mudar código, para o trabalho dela não se misturar com o seu.",
+            "No worktrees",
+            "Overworld creates one when a thread is about to change code, so its work stays apart from yours.",
         ),
         Listing::Ready(_) => list::view(s, t, narrow, layer),
     };
@@ -116,7 +116,7 @@ fn header(s: &State, t: Look) -> El {
     let rows = cleaning::rows(s);
     let total = (!rows.is_empty()).then(|| {
         let size = bytes(rows.iter().map(|w| w.size_bytes).sum());
-        let words = format!("{}, {size} no disco", count(rows.len(), "pasta", "pastas"));
+        let words = format!("{}, {size} on disk", count(rows.len(), "folder", "folders"));
         text(words).font(t.ty.text_small.features("'tnum' 1")).color(t.c.text_muted).truncate()
     });
     row()
@@ -127,10 +127,10 @@ fn header(s: &State, t: Look) -> El {
         .gap(12.0)
         .center_y()
         .border_sides([0.0, 0.0, 1.0, 0.0], t.c.border_muted)
-        .child(text("Worktree").font(t.ty.ui_medium).color(t.c.text_base))
+        .child(text("Worktrees").font(t.ty.ui_medium).color(t.c.text_base))
         .child(row().grow(1.0).min_w(0.0).children(total))
-        .child(icon_button(t, &icons::RETRY, "Atualizar a lista", |s, _| refresh(s)))
-        .child(icon_button(t, &icons::CLOSE, "Fechar Worktree", |s, _| shell::hide_tool(s)))
+        .child(icon_button(t, &icons::RETRY, "Refresh the list", |s, _| refresh(s)))
+        .child(icon_button(t, &icons::CLOSE, "Close Worktrees", |s, _| shell::hide_tool(s)))
 }
 
 /// A state of the whole list, in the middle of it.

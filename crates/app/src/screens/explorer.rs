@@ -154,7 +154,7 @@ pub fn view(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         (true, true) => tree::view(s, t, id),
         (true, false) => SplitPane::horizontal(s.explorer.tree_share, tree::view(s, t, id), content(cx))
             .key("explorer-split")
-            .label("Largura da árvore de arquivos")
+            .label("File tree width")
             .min_sizes(MIN_TREE, MIN_CODE)
             .divider_color(t.c.border_muted)
             .on_change(|s: &mut State, share| s.explorer.tree_share = share)
@@ -184,7 +184,7 @@ fn header(s: &State, t: Look, thread: &Thread, tree_shown: bool, narrow: bool) -
     let path = root(s, thread).unwrap_or_default().display().to_string();
     let (glyph, kind, name) = match &thread.worktree {
         Some(w) => (&icons::BRANCH, "Worktree", w.branch.clone()),
-        None => (&icons::HOME, "Pasta principal", s.project(thread.project).map(|p| p.name.clone()).unwrap_or_default()),
+        None => (&icons::HOME, "Main folder", s.project(thread.project).map(|p| p.name.clone()).unwrap_or_default()),
     };
     let place = row()
         .key("place")
@@ -196,7 +196,7 @@ fn header(s: &State, t: Look, thread: &Thread, tree_shown: bool, narrow: bool) -
         .child(icon(glyph, 14.0).color(t.c.icon_muted))
         .child(text(kind).font(t.ty.text_small).color(t.c.text_muted))
         .child(text(name).font(t.ty.small.mono()).color(t.c.text_faint).truncate_middle());
-    let hint = if tree_shown { "Recolher a árvore" } else { "Mostrar a árvore" };
+    let hint = if tree_shown { "Hide the tree" } else { "Show the tree" };
     let mut bar = row()
         .w_full()
         .h(HEADER)
@@ -217,7 +217,7 @@ fn header(s: &State, t: Look, thread: &Thread, tree_shown: bool, narrow: bool) -
             }
         }));
     }
-    bar.child(icon_button(t, &icons::CLOSE, "Fechar Explorer", |s, _| shell::hide_tool(s)))
+    bar.child(icon_button(t, &icons::CLOSE, "Close Explorer", |s, _| shell::hide_tool(s)))
 }
 
 /// A short message in the middle of a pane, with what to do about it.

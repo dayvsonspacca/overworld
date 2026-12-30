@@ -75,11 +75,11 @@ mod tests {
     #[test]
     fn a_prompt_gets_an_answer() {
         let mut s = state();
-        let id = thread_named(&s, "Tela de login").unwrap();
+        let id = thread_named(&s, "Login screen").unwrap();
         s.open_thread(id);
         s.pump();
         let before = s.messages[&id].len();
-        s.send(Command::SendPrompt { thread: id, text: "Oi".into(), images: Vec::new() });
+        s.send(Command::SendPrompt { thread: id, text: "Hi".into(), images: Vec::new() });
         s.pump();
         let messages = &s.messages[&id];
         assert!(messages.len() > before + 1);

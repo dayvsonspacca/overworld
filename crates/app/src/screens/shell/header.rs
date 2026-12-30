@@ -55,7 +55,7 @@ pub fn view(s: &State, t: Look, thread: &Thread, width: f32) -> El {
                 .gap(2.0)
                 .center_y()
                 .child(toggle(&icons::FILES, "Explorer", Tool::Explorer, None))
-                .child(toggle(&icons::BRANCH, "Worktree", Tool::Worktree, None))
+                .child(toggle(&icons::BRANCH, "Worktrees", Tool::Worktree, None))
                 .child(toggle(&icons::REVIEW, "Review", Tool::Review, changes)),
         )
 }

@@ -90,7 +90,7 @@ fn glyph(kind: ToolKind) -> &'static Icon {
 fn call(s: &State, t: Look, id: &str, call: &ToolCall, running: bool) -> El {
     let detail = turns::detail(call);
     let (added, removed) = if call.kind == ToolKind::Edit { turns::changed_lines(detail) } else { (0, 0) };
-    // A short detail, such as "84 linhas", fits at the end of the line.
+    // A short detail, such as "84 lines", fits at the end of the line.
     let brief = !detail.contains('\n') && detail.chars().count() <= 32;
     let refused = call.state == ToolState::Denied;
     let opens = !detail.is_empty() && !brief && !refused;
@@ -115,8 +115,8 @@ fn call(s: &State, t: Look, id: &str, call: &ToolCall, running: bool) -> El {
         .child(row().min_w(0.0).shrink().child(title));
     head = match call.state {
         ToolState::Running if !running => head.child(small("interrompido", t.c.text_faint)),
-        ToolState::Failed => head.child(small("falhou", t.c.danger.fg)),
-        ToolState::Denied => head.child(small("recusado", t.c.danger.fg)),
+        ToolState::Failed => head.child(small("failed", t.c.danger.fg)),
+        ToolState::Denied => head.child(small("refused", t.c.danger.fg)),
         ToolState::Done if added + removed > 0 => head.child(diff_stat(t, added, removed)),
         ToolState::Done if brief && !detail.is_empty() => head.child(small(detail, t.c.text_faint)),
         _ => head,
@@ -145,7 +145,7 @@ fn body(t: Look, detail: &str, diff: bool) -> El {
     let font = t.ty.mono;
     let mut lines = col().w_full().py(8.0).selection_group(true);
     if skipped > 0 {
-        let note = format!("{skipped} linhas antes destas não aparecem aqui");
+        let note = format!("{skipped} earlier lines are not shown");
         lines = lines.child(row().px(12.0).pb(4.0).child(text(note).font(t.ty.text_xsmall).color(t.c.text_faint)));
     }
     for (i, code) in detail.lines().skip(skipped).enumerate() {

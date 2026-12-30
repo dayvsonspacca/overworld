@@ -125,7 +125,7 @@ fn said(s: &State, t: Look, key: &str, words: &str) -> El {
         return block.pb(12.0).child(words);
     }
     let id = key.to_owned();
-    let toggle = Button::new(if open { "Mostrar menos" } else { "Mostrar tudo" })
+    let toggle = Button::new(if open { "Show less" } else { "Show all" })
         .variant(ButtonVariant::GhostMuted)
         .control_size(ControlSize::Small)
         .on_press(move |s: &mut State, tx: &mut Tx| {
@@ -141,7 +141,7 @@ fn said(s: &State, t: Look, key: &str, words: &str) -> El {
 }
 
 fn to_end(t: Look) -> El {
-    let button = Button::new("Ir para o fim")
+    let button = Button::new("Jump to the end")
         .variant(ButtonVariant::Neutral)
         .control_size(ControlSize::Small)
         .leading_with(|ink| icon(&icons::ARROW_DOWN, 14.0).color(ink))
@@ -166,7 +166,7 @@ fn loading(t: Look, fit: Fit) -> El {
         .child(said)
         .child(block(&[300.0, 260.0, 180.0]))
         .child(block(&[280.0, 220.0]));
-    col().key("loading").label("Abrindo a conversa").w_full().h_full().pt(20.0).child(column(fit, page))
+    col().key("loading").label("Opening the conversation").w_full().h_full().pt(20.0).child(column(fit, page))
 }
 
 fn empty(s: &State, t: Look, thread: &Thread) -> El {
@@ -178,9 +178,9 @@ fn empty(s: &State, t: Look, thread: &Thread) -> El {
         .center()
         .px(24.0)
         .gap(6.0)
-        .child(text("Por onde a gente começa?").font(t.ty.body_medium).color(t.c.text_base))
+        .child(text("Where do we start?").font(t.ty.body_medium).color(t.c.text_base))
         .child(
-            text(format!("Diga o que você quer mudar ou entender em {project}.\nUse @ para citar um arquivo."))
+            text(format!("Say what you want to change or understand in {project}.\nUse @ to mention a file."))
                 .font(t.ty.ui)
                 .color(t.c.text_muted)
                 .max_w(380.0)

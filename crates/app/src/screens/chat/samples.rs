@@ -67,17 +67,17 @@ pub fn models(s: &mut State) {
 }
 
 pub fn citing(s: &mut State) {
-    write(s, "Move a validade para @s");
+    write(s, "Move the lifetime to @s");
 }
 
 /// A long draft with images, and the context nearly full.
 pub fn draft(s: &mut State) {
     write(
         s,
-        "Olha essas duas telas. Na primeira o erro aparece embaixo do botão e empurra o formulário; na segunda ele cobre o campo.\n\nQuero o erro embaixo do campo, sem mover nada.",
+        "Look at these two screens. In the first, the error shows under the button and pushes the form down; in the second, it covers the field.\n\nI want the error under the field, without moving anything.",
     );
     let Some(id) = here(s) else { return };
-    let images = ["erro-embaixo-do-botao.png", "Captura de tela de 2026-12-30 14-02-11.png"];
+    let images = ["error-under-button.png", "Screenshot from 2026-12-30 14-02-11.png"];
     composer::attach(s, id, &images.map(|n| PathBuf::from("/tmp").join(n)));
     if let Some(thread) = s.threads.iter_mut().find(|t| t.id == id) {
         thread.usage = Some(Usage { context_used: 183_000, context_size: 200_000 });
@@ -113,8 +113,8 @@ pub fn long(s: &mut State) {
     for _ in 0..60 {
         base.iter().for_each(|m| say(m.body.clone()));
     }
-    let log: Vec<String> = (1..60).map(|i| format!("14:02:{i:02} WARN sessao: token {i} não encontrado")).collect();
-    say(MessageBody::User { text: format!("Isto aparece no log do servidor:\n\n{}", log.join("\n")) });
+    let log: Vec<String> = (1..60).map(|i| format!("14:02:{i:02} WARN session: token {i} not found")).collect();
+    say(MessageBody::User { text: format!("This shows up in the server log:\n\n{}", log.join("\n")) });
     let tool = |title: &str, state| {
         MessageBody::Tool(ToolCall {
             key: title.into(),
@@ -124,8 +124,8 @@ pub fn long(s: &mut State) {
             detail: String::new(),
         })
     };
-    say(tool("rg --files-with-matches 'token .* não encontrado' src crates web --glob '!target' --sort path", ToolState::Done));
-    say(MessageBody::Agent { text: "O aviso sai de um lugar só, em `src/sessao.rs`, quando o cookie é mais velho que".into() });
+    say(tool("rg --files-with-matches 'token .* not found' src crates web --glob '!target' --sort path", ToolState::Done));
+    say(MessageBody::Agent { text: "The warning comes from a single place, in `src/session.rs`, when the cookie is older than".into() });
     if let Some(thread) = s.threads.iter_mut().find(|t| t.id == id) {
         thread.state = ThreadState::Working;
     }
@@ -134,6 +134,6 @@ pub fn long(s: &mut State) {
 /// Sends a prompt, so the whole exchange happens at once.
 pub fn sent(s: &mut State) {
     let Some(thread) = here(s) else { return };
-    s.send(Command::SendPrompt { thread, text: "Trata também o bloqueio depois de cinco tentativas.".into(), images: Vec::new() });
+    s.send(Command::SendPrompt { thread, text: "Also handle the lockout after five attempts.".into(), images: Vec::new() });
     s.pump();
 }

@@ -105,7 +105,7 @@ pub fn relative(path: &str, root: Option<&Path>) -> String {
     path.trim_start_matches("./").to_owned()
 }
 
-/// The folder and the name of a file: `("src/telas/", "login.rs")`.
+/// The folder and the name of a file: `("src/screens/", "login.rs")`.
 #[must_use]
 pub fn split(path: &str) -> (&str, &str) {
     path.rsplit_once('/').map_or(("", path), |(_, name)| path.split_at(path.len() - name.len()))
@@ -344,29 +344,29 @@ mod tests {
     fn reading_again_keeps_the_selection_inside_the_text() {
         let mut files = Files::default();
         files.open("a");
-        files.read("a", &Ok("uma linha\noutra".into()));
+        files.read("a", &Ok("one line\nanother".into()));
         if let Content::Text(edit) = &mut files.tabs[0].content {
             (edit.anchor, edit.focus) = (4, 14);
         }
-        files.read("a", &Ok("uma ação".into()));
+        files.read("a", &Ok("an action".into()));
         let Content::Text(edit) = &files.tabs[0].content else { panic!("text") };
-        assert_eq!((edit.anchor, edit.focus), (4, "uma ação".len()));
+        assert_eq!((edit.anchor, edit.focus), (4, "an action".len()));
     }
 
     #[test]
     fn tabs_with_the_same_name_show_their_folder() {
         let mut files = Files::default();
-        files.open_all(vec!["src/telas/mod.rs".into(), "src/main.rs".into()]);
-        assert_eq!(files.title("src/telas/mod.rs"), "mod.rs");
-        files.open("src/erro/mod.rs");
-        assert_eq!(files.title("src/telas/mod.rs"), "telas/mod.rs");
+        files.open_all(vec!["src/screens/mod.rs".into(), "src/main.rs".into()]);
+        assert_eq!(files.title("src/screens/mod.rs"), "mod.rs");
+        files.open("src/error/mod.rs");
+        assert_eq!(files.title("src/screens/mod.rs"), "screens/mod.rs");
         assert_eq!(files.title("src/main.rs"), "main.rs");
     }
 
     #[test]
     fn paths_of_the_agent_become_relative() {
-        let root = Path::new("/w/loja");
-        assert_eq!(relative("/w/loja/src/main.rs", Some(root)), "src/main.rs");
+        let root = Path::new("/w/shop");
+        assert_eq!(relative("/w/shop/src/main.rs", Some(root)), "src/main.rs");
         assert_eq!(relative("./src/main.rs", Some(root)), "src/main.rs");
         assert_eq!(relative("src/main.rs", None), "src/main.rs");
     }

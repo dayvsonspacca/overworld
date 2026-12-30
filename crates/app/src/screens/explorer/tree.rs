@@ -20,9 +20,9 @@ pub fn view(s: &State, t: Look, id: ThreadId) -> El {
     let body = match &files.listing {
         Listing::Loading => loading(t),
         Listing::Failed(error) => failed(t, id, error),
-        Listing::Ready if files.tree.is_empty() => note(t, "Esta pasta ainda não tem arquivos."),
+        Listing::Ready if files.tree.is_empty() => note(t, "This folder has no files yet."),
         Listing::Ready if files.tree.visible_len() == 0 => {
-            note(t, &format!("Nenhum arquivo com \u{201c}{}\u{201d} no nome.", files.filter.text.trim()))
+            note(t, &format!("No file name contains \u{201c}{}\u{201d}.", files.filter.text.trim()))
         }
         Listing::Ready => tree(s, t, id),
     };
@@ -36,11 +36,11 @@ pub fn view(s: &State, t: Look, id: ThreadId) -> El {
 
 fn filter(s: &State, t: Look, id: ThreadId) -> El {
     let field = TextInput::new(&s.explorer.files(id).filter)
-        .placeholder("Filtrar arquivos")
-        .label("Filtrar arquivos")
+        .placeholder("Filter files")
+        .label("Filter files")
         .leading_icon(&icons::SEARCH)
         .clear_button()
-        .clear_button_label("Limpar filtro")
+        .clear_button_label("Clear filter")
         .plain()
         .width(None)
         .on_edit(move |s: &mut State| &mut s.explorer.files_mut(id).filter)
@@ -108,7 +108,7 @@ fn tree(s: &State, t: Look, id: ThreadId) -> El {
         move |s: &mut State| &mut s.explorer.files_mut(id).tree,
         FileNode::label,
     )
-    .name("Arquivos")
+    .name("Files")
     .style(style)
     .scroll_bar(true)
     .row(move |node, _| {
@@ -118,7 +118,7 @@ fn tree(s: &State, t: Look, id: ThreadId) -> El {
     .row_el(move |s: &State, node, _, line| {
         let line = line.help_when_truncated(node.path.clone());
         if s.explorer.files(id).has_change(node) {
-            let mark = el().key("changed").size(6.0, 6.0).radius(3.0).fill(dot).label("Mudou nesta thread");
+            let mark = el().key("changed").size(6.0, 6.0).radius(3.0).fill(dot).label("Changed in this thread");
             line.child(row().grow(1.0)).child(mark)
         } else {
             line
@@ -148,8 +148,8 @@ fn note(t: Look, words: &str) -> El {
 }
 
 fn failed(t: Look, id: ThreadId, error: &str) -> El {
-    col().w_full().child(note(t, &format!("Não deu para listar os arquivos: {error}"))).child(
-        Button::new("Tentar de novo")
+    col().w_full().child(note(t, &format!("Could not list the files: {error}"))).child(
+        Button::new("Try again")
             .control_size(ControlSize::Small)
             .on_press(move |s: &mut State| opened(s, id))
             .build(t)
@@ -166,5 +166,5 @@ fn loading(t: Look) -> El {
         )
     };
     let bars = [(0.0, 60.0), (0.0, 84.0), (14.0, 72.0), (14.0, 96.0), (0.0, 52.0), (0.0, 78.0)];
-    col().w_full().py(4.0).label("Listando os arquivos").children(bars.map(bar))
+    col().w_full().py(4.0).label("Listing the files").children(bars.map(bar))
 }

@@ -174,7 +174,7 @@ fn main_area(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El 
     };
     SplitPane::horizontal(s.shell.split, chat, tool)
         .key("split")
-        .label("Largura do chat")
+        .label("Chat width")
         .min_sizes(MIN_CHAT, MIN_TOOL)
         .divider_color(t.c.border_muted)
         .on_change(|s: &mut State, ratio| s.shell.split = ratio)
@@ -189,11 +189,11 @@ fn stopped(t: Look, reason: &str) -> El {
         .max_w(460.0)
         .gap(12.0)
         .child(icon(&icons::ALERT, 20.0).color(t.failed))
-        .child(text("O Overworld não conseguiu iniciar").role("heading").font(t.title).color(t.c.text_base))
+        .child(text("Overworld could not start").role("heading").font(t.title).color(t.c.text_base))
         .child(text(reason.to_owned()).font(t.ty.body).color(t.c.text_muted).wrap_anywhere().selectable(true))
         .child(
             row().mt(8.0).child(
-                Button::new("Sair").variant(ButtonVariant::Contrast).on_press(desktop::request_quit).build(t).key("quit"),
+                Button::new("Quit").variant(ButtonVariant::Contrast).on_press(desktop::request_quit).build(t).key("quit"),
             ),
         );
     col().key("stopped").w_full().h_full().fill(t.c.bg_base).px(32.0).center().child(words)

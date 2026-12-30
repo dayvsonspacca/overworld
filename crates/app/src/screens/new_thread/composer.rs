@@ -18,8 +18,8 @@ pub fn composer(s: &State, t: Look, layer: &mut Vec<El>, lines: usize) -> El {
         .color(t.c.text_base)
         .caret(t.c.text_base, t.selection())
         .wrap_anywhere()
-        .placeholder("Descreva a tarefa para começar uma thread", t.c.text_faint)
-        .label("Primeira mensagem da thread")
+        .placeholder("Describe a task to start a thread", t.c.text_faint)
+        .label("First message of the thread")
         .indent_with_tab(false)
         .no_focus_ring()
         .on_edit(|s: &mut State| &mut s.new_thread.draft)
@@ -37,7 +37,7 @@ pub fn composer(s: &State, t: Look, layer: &mut Vec<El>, lines: usize) -> El {
         .child(row().grow(1.0))
         .children(hint(s, t))
         .child(
-            Button::new(if s.new_thread.creating.is_some() { "Criando" } else { "Criar thread" })
+            Button::new(if s.new_thread.creating.is_some() { "Creating" } else { "Create thread" })
                 .variant(if ready { ButtonVariant::Contrast } else { ButtonVariant::Neutral })
                 .control_size(ControlSize::Small)
                 .disabled(!ready)
@@ -70,21 +70,21 @@ pub fn composer(s: &State, t: Look, layer: &mut Vec<El>, lines: usize) -> El {
 /// The keys, once there is something to send.
 fn hint(s: &State, t: Look) -> Option<El> {
     (s.new_thread.draft.focused && can_create(s))
-        .then(|| text("Shift+Enter quebra a linha").font(t.ty.small).color(t.c.text_faint))
+        .then(|| text("Shift+Enter for a new line").font(t.ty.small).color(t.c.text_faint))
 }
 
 fn project_menu(s: &State, t: Look, layer: &mut Vec<El>) -> El {
     let chosen = chosen(s);
     let name = match (adding(s), chosen) {
-        (Some(_), _) => "Adicionando projeto".to_owned(),
+        (Some(_), _) => "Adding project".to_owned(),
         (None, Some(p)) => p.name.clone(),
-        (None, None) => "Escolher projeto".to_owned(),
+        (None, None) => "Choose project".to_owned(),
     };
     let trigger = row()
         .key("project")
         .role("button")
         .has_popup(HasPopup::Menu)
-        .label(format!("Projeto: {name}"))
+        .label(format!("Project: {name}"))
         .h(28.0)
         .px(8.0)
         .gap(6.0)
@@ -100,7 +100,7 @@ fn project_menu(s: &State, t: Look, layer: &mut Vec<El>) -> El {
         .child(text(name).font(t.ty.text_small_medium).color(t.c.text_base).max_w(220.0).truncate())
         .child(icon(&icons::CHEVRON_DOWN, 12.0).color(t.c.icon_faint));
     let mut menu = Menu::new("project-menu")
-        .label("Projeto da thread")
+        .label("Project of the thread")
         .trigger(trigger)
         .open(s.new_thread.projects_open)
         .min_width(220.0)
@@ -121,6 +121,6 @@ fn project_menu(s: &State, t: Look, layer: &mut Vec<El>) -> El {
         );
     }
     menu.separator()
-        .item(MenuItem::new("Adicionar projeto\u{2026}").on_select_tx(add_project))
+        .item(MenuItem::new("Add project\u{2026}").on_select_tx(add_project))
         .build(t, layer)
 }

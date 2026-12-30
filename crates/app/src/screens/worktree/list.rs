@@ -17,7 +17,7 @@ const PENDING: f32 = 172.0;
 const SIZE: f32 = 62.0;
 const ACTIONS: f32 = 56.0;
 
-const BUSY: &str = "O agente está trabalhando nesta worktree. Espere o turno acabar ou interrompa antes de apagar.";
+const BUSY: &str = "The agent is working in this worktree. Wait for the turn to end, or stop it, before deleting.";
 
 pub struct Menu {
     path: std::path::PathBuf,
@@ -73,7 +73,7 @@ fn line(s: &State, t: Look, w: &WorktreeInfo, narrow: bool) -> El {
 
     let (pick, spot) = (path.clone(), path.clone());
     let check = Checkbox::new(chosen)
-        .label(format!("Selecionar {}", w.worktree.branch))
+        .label(format!("Select {}", w.worktree.branch))
         .hide_label()
         .disabled(working || running)
         .on_toggle(move |s: &mut State| toggle(s, &pick))
@@ -127,7 +127,7 @@ fn line(s: &State, t: Look, w: &WorktreeInfo, narrow: bool) -> El {
 fn owner(s: &State, t: Look, w: &WorktreeInfo, here: bool) -> El {
     let line = row().w_full().h(18.0).gap(6.0).center_y();
     let Some(thread) = w.thread.and_then(|id| s.thread(id)) else {
-        return line.child(text("Criada fora do Overworld").font(t.ty.text_small).color(t.c.text_faint).truncate());
+        return line.child(text("Created outside Overworld").font(t.ty.text_small).color(t.c.text_faint).truncate());
     };
     let id = thread.id;
     let title = text(thread.title.clone()).font(t.ty.text_small).color(t.c.text_muted).truncate();
@@ -135,13 +135,13 @@ fn owner(s: &State, t: Look, w: &WorktreeInfo, here: bool) -> El {
     if here {
         return line
             .child(title.min_w(0.0).shrink())
-            .child(text("aberta agora").font(t.ty.text_xsmall).color(t.c.text_faint));
+            .child(text("open now").font(t.ty.text_xsmall).color(t.c.text_faint));
     }
     line.child(
         row()
             .key("open")
             .role("button")
-            .label(format!("Abrir a thread {}", thread.title))
+            .label(format!("Open thread {}", thread.title))
             .min_w(0.0)
             .shrink()
             .radius(t.radius.xs)
@@ -169,11 +169,11 @@ fn pending(t: Look, w: &WorktreeInfo, inline: bool) -> Option<El> {
             .child(text(reason(c)).font(t.ty.text_small).color(t.c.text_base).truncate())
     });
     let loss = Loss::of(w);
-    let parts = [(loss.files, "sem commit", "sem commit"), (loss.commits, "commit por enviar", "commits por enviar")];
+    let parts = [(loss.files, "uncommitted file", "uncommitted files"), (loss.commits, "unpushed commit", "unpushed commits")];
     let only: Vec<String> = parts
         .iter()
         .filter(|(n, ..)| *n > 0)
-        .map(|&(n, one, many)| if one == "sem commit" { format!("{} {one}", count(n, "arquivo", "arquivos")) } else { count(n, one, many) })
+        .map(|&(n, one, many)| count(n, one, many))
         .collect();
     let losses: Vec<El> =
         only.into_iter().map(|words| text(words).font(t.ty.text_xsmall).color(t.c.text_muted).truncate()).collect();
@@ -190,10 +190,10 @@ fn pending(t: Look, w: &WorktreeInfo, inline: bool) -> Option<El> {
 
 fn actions(t: Look, w: &WorktreeInfo, locked: bool) -> El {
     let (copied, gone) = (w.worktree.path.display().to_string(), w.worktree.path.clone());
-    let copy = icon_button(t, &icons::COPY, "Copiar caminho", move |_, tx: &mut Tx| tx.copy(&copied));
+    let copy = icon_button(t, &icons::COPY, "Copy path", move |_, tx: &mut Tx| tx.copy(&copied));
     let mut lane = row().w(ACTIONS).group_opacity(0.0, 1.0).child(copy);
     if !locked {
-        lane = lane.child(icon_button(t, &icons::TRASH, "Apagar worktree", move |s, _| ask(s, vec![gone.clone()])));
+        lane = lane.child(icon_button(t, &icons::TRASH, "Delete worktree", move |s, _| ask(s, vec![gone.clone()])));
     }
     lane
 }
@@ -204,14 +204,14 @@ fn menu(s: &State, t: Look, body: El, layer: &mut Vec<El>) -> El {
     let target = open.and_then(|m| rows(s).iter().find(|w| w.worktree.path == m.path));
     if let Some(w) = target {
         if let Some(id) = w.thread {
-            menu = menu.item(MenuItem::new("Abrir a thread").icon(&icons::COMMENT).on_select(move |s: &mut State| {
+            menu = menu.item(MenuItem::new("Open thread").icon(&icons::COMMENT).on_select(move |s: &mut State| {
                 s.worktree.menu = None;
                 s.open_thread(id);
             }));
         }
         let (copied, gone) = (w.worktree.path.display().to_string(), w.worktree.path.clone());
         let working = busy(s, w);
-        let delete = MenuItem::new("Apagar worktree")
+        let delete = MenuItem::new("Delete worktree")
             .icon(&icons::TRASH)
             .danger(true)
             .disabled(working || s.worktree.cleaning.running.is_some())
@@ -220,12 +220,12 @@ fn menu(s: &State, t: Look, body: El, layer: &mut Vec<El>) -> El {
                 ask(s, vec![gone.clone()]);
             });
         menu = menu
-            .item(MenuItem::new("Copiar caminho").icon(&icons::COPY).on_select_tx(move |s: &mut State, tx: &mut Tx| {
+            .item(MenuItem::new("Copy path").icon(&icons::COPY).on_select_tx(move |s: &mut State, tx: &mut Tx| {
                 tx.copy(&copied);
                 s.worktree.menu = None;
             }))
             .separator()
-            .item(if working { delete.description("O agente está trabalhando nela") } else { delete });
+            .item(if working { delete.description("The agent is working in it") } else { delete });
     }
     menu.build(t, layer).w_full().h_full()
 }
@@ -243,5 +243,5 @@ pub fn loading(t: Look) -> El {
             .child(col().gap(8.0).child(bone(w, 11.0)).child(bone(w * 0.7, 9.0)))
     };
     let widths = [210.0, 250.0, 170.0, 230.0, 190.0];
-    col().w_full().px(8.0).pt(36.0).label("Medindo as worktrees").children(widths.map(line))
+    col().w_full().px(8.0).pt(36.0).label("Measuring the worktrees").children(widths.map(line))
 }

@@ -21,9 +21,9 @@ pub fn install(s: &mut State, app_id: &str) {
     }
     let Some(handle) = s.desktop.handle.clone() else { return };
     let spec = TraySpec::new(app_id, "Overworld", icon(false)).tooltip(tooltip(0)).menu(vec![
-        TrayItem::action(OPEN, "Abrir"),
+        TrayItem::action(OPEN, "Open"),
         TrayItem::Separator,
-        TrayItem::action(QUIT, "Sair"),
+        TrayItem::action(QUIT, "Quit"),
     ]);
     let tray = Tray::new(spec, move |event| match event {
         TrayEvent::Activate { token: Some(token) } => handle.activate(token),
@@ -60,7 +60,7 @@ pub fn refresh(s: &mut State) {
 fn tooltip(waiting: usize) -> String {
     match waiting {
         0 => "Overworld".into(),
-        n => format!("Overworld: {} você", count(n, "thread espera", "threads esperam")),
+        n => format!("Overworld: {} for you", count(n, "thread is waiting", "threads are waiting")),
     }
 }
 

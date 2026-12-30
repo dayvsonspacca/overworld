@@ -1,11 +1,11 @@
-//! "Sair": asks first when an agent is working or changes exist only on this machine.
+//! "Quit": asks first when an agent is working or changes exist only on this machine.
 
 use std::time::Duration;
 
 use overworld_core::engine::Command;
 use overworld_core::model::{Thread, ThreadId, ThreadState, WorktreeInfo};
 use rune::{El, Tx, WakeKey, col, row, text};
-use rune_kit::{Button, ButtonVariant, Dialog, Spinner};
+use rune_kit::{Button, ButtonVariant, Dialog};
 
 use crate::components::state_mark;
 use crate::format::count;
@@ -15,7 +15,7 @@ use crate::theme::Look;
 /// Checking the worktrees is usually faster than this, and then nothing flashes on screen.
 const PATIENCE: Duration = Duration::from_millis(350);
 const WAKE: WakeKey = WakeKey::new(0x71_75_69_74);
-/// Threads named before "e mais 3".
+/// Threads named before "and 3 more".
 const NAMED: usize = 4;
 
 /// The user wants to leave.
@@ -106,7 +106,7 @@ pub fn view(s: &State, t: Look, layer: &mut Vec<El>) {
     let busy: Vec<&Thread> = working(s).collect();
     let mut body = col().w_full().px(17.0).pb(18.0).gap(20.0);
     if !busy.is_empty() {
-        let title = if busy.len() == 1 { "Sair interrompe este agente" } else { "Sair interrompe estes agentes" };
+        let title = if busy.len() == 1 { "Quitting stops this agent" } else { "Quitting stops these agents" };
         body = body.child(section(t, title, busy.len(), busy.iter().map(|x| line(t, x, String::new()))));
     }
     match &ask.unsent {
@@ -115,13 +115,13 @@ pub fn view(s: &State, t: Look, layer: &mut Vec<El>) {
                 row()
                     .gap(8.0)
                     .center_y()
-                    .child(Spinner::new().size(14.0).build(t))
-                    .child(text("Conferindo se há mudanças não subidas").font(t.ty.ui).color(t.c.text_muted)),
+                    .child(state_mark(t, &ThreadState::Working))
+                    .child(text("Checking for unpushed changes").font(t.ty.ui).color(t.c.text_muted)),
             );
         }
         Some(unsent) if !unsent.is_empty() => {
             let rows = unsent.iter().filter_map(|u| Some(line(t, s.thread(u.thread)?, missing(u))));
-            body = body.child(section(t, "Mudanças que só existem neste computador", unsent.len(), rows));
+            body = body.child(section(t, "Changes that exist only on this computer", unsent.len(), rows));
         }
         Some(_) => {}
     }
@@ -129,15 +129,15 @@ pub fn view(s: &State, t: Look, layer: &mut Vec<El>) {
         .w_full()
         .gap(8.0)
         .justify_end()
-        .child(Button::new("Continuar aberto").variant(ButtonVariant::Ghost).on_press(cancel).build(t).key("quit-stay"))
+        .child(Button::new("Keep open").variant(ButtonVariant::Ghost).on_press(cancel).build(t).key("quit-stay"))
         .child(
-            Button::new(if busy.is_empty() { "Sair" } else { "Interromper e sair" })
+            Button::new(if busy.is_empty() { "Quit" } else { "Stop and quit" })
                 .variant(ButtonVariant::Contrast)
                 .on_press(|_: &mut State, tx: &mut Tx| tx.quit())
                 .build(t)
                 .key("quit-leave"),
         );
-    Dialog::alert("quit", "Sair do Overworld?")
+    Dialog::alert("quit", "Quit Overworld?")
         .open(true)
         .fit()
         .width(460.0)
@@ -149,8 +149,8 @@ pub fn view(s: &State, t: Look, layer: &mut Vec<El>) {
 }
 
 fn missing(u: &Unsent) -> String {
-    let files = (u.files > 0).then(|| count(u.files, "arquivo sem commit", "arquivos sem commit"));
-    let commits = (u.commits > 0).then(|| count(u.commits, "commit não subido", "commits não subidos"));
+    let files = (u.files > 0).then(|| count(u.files, "uncommitted file", "uncommitted files"));
+    let commits = (u.commits > 0).then(|| count(u.commits, "unpushed commit", "unpushed commits"));
     files.into_iter().chain(commits).collect::<Vec<_>>().join(", ")
 }
 
@@ -162,7 +162,7 @@ fn section(t: Look, title: &'static str, n: usize, rows: impl Iterator<Item = El
         .child(text(title).font(t.ty.text_small_medium).color(t.c.text_muted))
         .children(rows.take(NAMED));
     if n > NAMED {
-        block.child(text(format!("e mais {}", n - NAMED)).font(t.ty.text_small).color(t.c.text_faint).ml(26.0))
+        block.child(text(format!("and {} more", n - NAMED)).font(t.ty.text_small).color(t.c.text_faint).ml(26.0))
     } else {
         block
     }

@@ -2,12 +2,11 @@
 
 use overworld_core::model::{FileDiff, ThreadId};
 use rune::{Cursor, El, Tx, col, icon, row, text};
-use rune_kit::diff::{DiffLabel, DiffLook, DiffNumbers, DiffView, FoldRow, LineKind, LineRange};
+use rune_kit::diff::{DiffLook, DiffNumbers, DiffView, FoldRow, LineRange};
 
 use super::changes::omitted;
 use super::{Fit, comments};
 use crate::components::{diff_stat, syntax};
-use crate::format::count;
 use crate::icons;
 use crate::state::State;
 use crate::theme::Look;
@@ -27,7 +26,6 @@ pub fn view(s: &State, t: Look, thread: ThreadId, fit: Fit) -> El {
         .look(look(t))
         .syntax_theme(syntax(t))
         .code_font(t.ty.mono)
-        .labels(label)
         .fold_row(FoldRow::LineInfo)
         .line_numbers(if fit.narrow { DiffNumbers::New } else { DiffNumbers::Both })
         .wrap_indent(2)
@@ -65,7 +63,7 @@ fn header(s: &State, t: Look, thread: ThreadId, index: usize, folded: bool) -> E
     let mut line = row()
         .key("file")
         .role("button")
-        .label(format!("{} {}", if folded { "Abrir" } else { "Recolher" }, file.path))
+        .label(format!("{} {}", if folded { "Expand" } else { "Collapse" }, file.path))
         .expanded(!folded)
         .w_full()
         .h_full()
@@ -105,8 +103,8 @@ pub fn path(t: Look, path: &str) -> El {
 
 fn born_or_gone(file: &FileDiff) -> Option<&'static str> {
     match (file.before.is_empty(), file.after.is_empty()) {
-        (true, _) => Some("novo"),
-        (false, true) => Some("apagado"),
+        (true, _) => Some("new"),
+        (false, true) => Some("deleted"),
         (false, false) => None,
     }
 }
@@ -116,9 +114,9 @@ fn note(s: &State, t: Look, thread: ThreadId, index: usize) -> El {
     let Some(file) = s.review.files(thread).get(index) else { return row() };
     let words = omitted(file).unwrap_or_else(|| {
         if file.before.is_empty() && file.after.is_empty() {
-            "Arquivo vazio.".to_owned()
+            "Empty file.".to_owned()
         } else {
-            "O texto é o mesmo de antes.".to_owned()
+            "The text is the same as before.".to_owned()
         }
     });
     row()
@@ -128,35 +126,6 @@ fn note(s: &State, t: Look, thread: ThreadId, index: usize) -> El {
         .pr(16.0)
         .center_y()
         .child(text(words).font(t.ty.text_small).color(t.c.text_muted).min_w(0.0).wrap())
-}
-
-/// The words of the diff in Portuguese, on screen and for screen readers.
-fn label(label: DiffLabel<'_>) -> Option<String> {
-    let lines = |n: u32| count(usize::try_from(n).unwrap_or(usize::MAX), "linha", "linhas");
-    Some(match label {
-        DiffLabel::List => "Mudanças".into(),
-        DiffLabel::Line { kind, number, text } => {
-            let kind = match kind {
-                LineKind::Added => "adicionada",
-                LineKind::Removed => "removida",
-                LineKind::Context => "igual",
-            };
-            let text: String = text.chars().take(400).collect();
-            format!("linha {kind} {number}: {text}")
-        }
-        DiffLabel::CommentLine => "Comentar esta linha".into(),
-        DiffLabel::NoNewlineAtEndOfFile => "Sem quebra de linha no fim do arquivo".into(),
-        DiffLabel::UnchangedLines(n) | DiffLabel::UnmodifiedLines(n) | DiffLabel::UnchangedLinesBefore { count: n, .. } => {
-            format!("{} sem mudança", lines(n))
-        }
-        DiffLabel::ShowHiddenLines(n) | DiffLabel::ShowAllLines(n) => format!("Mostrar {}", lines(n)),
-        DiffLabel::ShowMoreLinesAbove(n) => format!("Mostrar {} acima", lines(n)),
-        DiffLabel::ShowMoreLinesBelow(n) => format!("Mostrar {} abaixo", lines(n)),
-        DiffLabel::FileSummary { path, additions, deletions, .. } => {
-            format!("{path}, {additions} adicionadas, {deletions} removidas")
-        }
-        _ => return None,
-    })
 }
 
 /// The shape of a diff while it is on its way.
@@ -172,7 +141,7 @@ pub fn loading(t: Look) -> El {
     col()
         .key("loading")
         .w_full()
-        .label("Lendo as mudanças")
+        .label("Reading the changes")
         .child(file(&[220.0, 300.0, 180.0, 260.0]))
         .child(file(&[140.0, 240.0, 320.0, 200.0, 280.0, 120.0]))
 }

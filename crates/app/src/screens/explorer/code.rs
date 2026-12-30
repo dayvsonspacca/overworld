@@ -22,15 +22,15 @@ pub fn view(s: &State, t: Look, cx: &mut Cx<State>, id: ThreadId) -> El {
     let Some(tab) = s.explorer.files(id).tab() else {
         return pane.center().child(message(
             t,
-            "Nenhum arquivo aberto",
-            "Escolha um na árvore, ou peça ao agente no chat: \u{201c}abre o arquivo da tela de login\u{201d}.",
+            "No file open",
+            "Pick one in the tree, or ask the agent in the chat: \u{201c}open the login screen file\u{201d}.",
         ));
     };
     match &tab.content {
         Content::Loading => pane.child(loading(t)),
         Content::Failed(error) => pane.center().child(failed(t, id, &tab.path, error)),
         Content::Text(edit) if edit.text.is_empty() => {
-            pane.center().child(message(t, "Arquivo vazio", split(&tab.path).1))
+            pane.center().child(message(t, "Empty file", split(&tab.path).1))
         }
         Content::Text(edit) => {
             let size = cx.layout_size(PANE).unwrap_or([0.0, cx.window_height() - HEADER - STRIP]);
@@ -97,9 +97,9 @@ fn code(t: Look, id: ThreadId, tab: &Tab, edit: &TextEdit, [width, height]: [f32
 }
 
 fn failed(t: Look, id: ThreadId, path: &str, error: &str) -> El {
-    let title = format!("Não deu para mostrar {}", split(path).1);
+    let title = format!("Could not show {}", split(path).1);
     let path = path.to_owned();
-    let retry = Button::new("Tentar de novo")
+    let retry = Button::new("Try again")
         .control_size(ControlSize::Small)
         .on_press(move |s: &mut State| {
             s.explorer.files_mut(id).retry(&path);
@@ -122,5 +122,5 @@ fn loading(t: Look) -> El {
         )
     };
     let bars = [(0.0, 180.0), (0.0, 140.0), (0.0, 0.0), (0.0, 220.0), (28.0, 160.0), (28.0, 200.0), (0.0, 24.0)];
-    col().w_full().py(8.0).label("Abrindo o arquivo").children(bars.map(bar))
+    col().w_full().py(8.0).label("Opening the file").children(bars.map(bar))
 }

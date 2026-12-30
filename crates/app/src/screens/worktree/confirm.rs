@@ -20,13 +20,13 @@ pub fn view(s: &State, t: Look, layer: &mut Vec<El>) {
     let (losing, safe): (Vec<&WorktreeInfo>, Vec<&WorktreeInfo>) = going.iter().partition(|w| !Loss::of(w).is_none());
 
     let title = match going.as_slice() {
-        [one] => format!("Apagar {}?", one.worktree.branch),
-        many => format!("Apagar {} worktrees?", many.len()),
+        [one] => format!("Delete {}?", one.worktree.branch),
+        many => format!("Delete {} worktrees?", many.len()),
     };
     let intro = if losing.is_empty() {
-        format!("Nada se perde: o trabalho já foi enviado ou integrado. {back} voltam para o disco.")
+        format!("Nothing is lost: the work is already pushed or merged. This frees {back}.")
     } else {
-        "O que está abaixo só existe nessas pastas. Depois de apagar, não dá para recuperar.".to_owned()
+        "What is listed below exists only in these folders. Once deleted, it cannot be recovered.".to_owned()
     };
     let words = |w: String| text(w).font(t.ty.ui).color(t.c.text_muted).w_full().wrap();
     let mut body = col().w_full().gap(12.0).child(words(intro));
@@ -41,17 +41,17 @@ pub fn view(s: &State, t: Look, layer: &mut Vec<El>) {
         );
         let others = match safe.len() {
             0 => "",
-            1 => "Da outra nada se perde. ",
-            _ => "Das outras nada se perde. ",
+            1 => "Nothing is lost from the other one. ",
+            _ => "Nothing is lost from the others. ",
         };
-        body = body.child(words(format!("{others}{back} voltam para o disco.")));
+        body = body.child(words(format!("{others}This frees {back}.")));
     }
     let footer = row()
         .w_full()
         .gap(8.0)
         .justify_end()
         .child(
-            Button::new("Cancelar")
+            Button::new("Cancel")
                 .variant(ButtonVariant::Ghost)
                 .on_press(|s: &mut State| s.worktree.cleaning.asking = None)
                 .build(t)
@@ -59,7 +59,7 @@ pub fn view(s: &State, t: Look, layer: &mut Vec<El>) {
                 .autofocus(),
         )
         .child(
-            Button::new(if checking { "Conferindo o que mudou".to_owned() } else { delete_label(going.len(), loss) })
+            Button::new(if checking { "Checking what changed".to_owned() } else { delete_label(going.len(), loss) })
                 .variant(ButtonVariant::Danger)
                 .disabled(checking)
                 .on_press(delete_asked)
@@ -83,11 +83,11 @@ pub fn view(s: &State, t: Look, layer: &mut Vec<El>) {
 fn lost(s: &State, t: Look, w: &WorktreeInfo) -> El {
     let owner = match w.thread.and_then(|id| s.thread(id)) {
         Some(thread) => thread.title.clone(),
-        None => "Criada fora do Overworld".to_owned(),
+        None => "Created outside Overworld".to_owned(),
     };
     let loss = Loss::of(w);
-    let files = (loss.files > 0).then(|| format!("{} sem commit", count(loss.files, "arquivo", "arquivos")));
-    let commits = (loss.commits > 0).then(|| count(loss.commits, "commit por enviar", "commits por enviar"));
+    let files = (loss.files > 0).then(|| count(loss.files, "uncommitted file", "uncommitted files"));
+    let commits = (loss.commits > 0).then(|| count(loss.commits, "unpushed commit", "unpushed commits"));
     let pieces = files.into_iter().chain(commits);
     row()
         .role("listitem")

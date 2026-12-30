@@ -31,7 +31,7 @@ Grafite puxado para o verde, dois níveis e pouca borda.
 
 | Uso | Token | Tamanho/linha |
 |---|---|---|
-| Título de tela (só Início, Nova thread, primeiro uso) | `t.title` | 22/28, 600 |
+| Título de tela (só Home, New thread, primeiro uso) | `t.title` | 22/28, 600 |
 | Prosa do chat | `ty.body` | 15/24 |
 | Interface | `ty.ui`, `ty.ui_medium` | 14/20 |
 | Apoio | `ty.text_xsmall` | 12/16 |
@@ -51,13 +51,13 @@ Hierarquia por peso e tom, não por tamanho. Nada abaixo de 12. Prosa com no má
 - Tudo que é clicável responde: fundo (`hover`), cursor de mão, e a ação secundária da linha aparece no hover.
 - Ação escondida no hover precisa existir também em um menu ou atalho.
 - Ícone sem texto sempre tem `help(...)`, com o atalho quando houver.
-- Transições de 150 a 220 ms, sem balanço. Só para mudança de estado: abrir, recolher, entrar. O anel de "trabalhando" é a única coisa que se move sozinha.
+- Transições de 150 a 220 ms, sem balanço. Só para mudança de estado: abrir, recolher, entrar. O anel de "Working" é a única coisa que se move sozinha.
 - Foco por teclado sempre visível, em azul-céu.
 
 ## Botões
 
 - **Principal** (`ButtonVariant::Contrast`): tinta clara sobre fundo escuro. No máximo um por tela.
-- **Sua vez** (`components::turn_button`): calêndula. Só para responder, aprovar e "Entregar".
+- **Sua vez** (`components::turn_button`): calêndula. Só para responder, aprovar e "Deliver".
 - **Comum**: `Neutral`. **Discreto**: `Ghost` ou `GhostMuted`. **Perigo**: `Danger`, sempre com o que será perdido escrito ao lado.
 
 ## Fora da janela
@@ -66,4 +66,4 @@ O ícone da bandeja é um losango, um pedaço de mapa visto de cima. O centro ac
 
 ## Texto
 
-Português do Brasil, curto e direto. O botão diz o que faz ("Apagar 3 worktrees", não "Confirmar"). Erro diz o que houve e o que fazer. Vazio diz o próximo passo. Tempo relativo: "agora", "há 5 min", "há 3 h", "ontem", "12 dez".
+Inglês, curto e direto, só a primeira palavra com maiúscula. O botão diz o que faz ("Delete 3 worktrees", não "Confirm"). Erro diz o que houve e o que fazer. Vazio diz o próximo passo. Tempo relativo: "just now", "5 min ago", "3 h ago", "on Dec 12"; na barra lateral só "now", "5 min", "3 h", "Dec 12".

@@ -1,5 +1,6 @@
 //! The panel under the diff: how to deliver, what is running, and how it ended.
 
+use overworld_core::engine::{HandoffError, HandoffErrorKind};
 use overworld_core::model::{Delivery, ThreadId, ThreadState};
 use rune::{Color, Cursor, El, Key, KeyEvent, Transition, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, CopyButton, TextArea, popover};
@@ -32,43 +33,43 @@ pub fn view(s: &State, t: Look, thread: ThreadId) -> Option<El> {
     )
 }
 
-fn form(s: &State, t: Look, thread: ThreadId, error: Option<&str>) -> El {
+fn form(s: &State, t: Look, thread: ThreadId, error: Option<&HandoffError>) -> El {
     let how = handoff::chosen(s, thread);
     let remote = handoff::has_remote(s, thread);
     let branch = branch(s, thread);
     let Some(state) = s.review.get(thread).map(|r| &r.handoff) else { return el() };
     let request = if remote {
-        format!("Envia {branch} e pede a revisão no remoto. A main não muda.")
+        format!("Pushes {branch} and asks for review on the remote. Main does not change.")
     } else {
-        "O projeto não tem repositório remoto para receber o PR.".to_owned()
+        "The project has no remote repository to receive the pull request.".to_owned()
     };
     let options = col()
         .key("options")
         .role("radiogroup")
-        .label("Como entregar")
+        .label("How to deliver")
         .w_full()
         .gap(2.0)
-        .child(option(t, thread, Delivery::PullRequest, how, remote, "Abrir PR", &request))
+        .child(option(t, thread, Delivery::PullRequest, how, remote, "Open pull request", &request))
         .child(option(
             t,
             thread,
             Delivery::Merge,
             how,
             true,
-            "Merge na main",
-            "Junta tudo em um commit na main deste PC. Você decide depois se envia.",
+            "Merge into main",
+            "Puts everything in one commit on this computer\u{2019}s main. You decide later whether to push it.",
         ));
 
     let (label, action) = match how {
-        Delivery::PullRequest => ("Mensagem do commit. A primeira linha é o título do PR.", "Abrir PR"),
-        Delivery::Merge => ("Mensagem do commit", "Fazer merge"),
+        Delivery::PullRequest => ("Commit message. The first line is the pull request title.", "Open pull request"),
+        Delivery::Merge => ("Commit message", "Merge into main"),
     };
     let field = TextArea::new(&state.message)
         .width(None)
         .auto_grow(1, 8)
         .return_inserts_newline(true)
-        .label("Mensagem do commit")
-        .placeholder("O que esta entrega muda")
+        .label("Commit message")
+        .placeholder("What this changes")
         .on_edit(move |s: &mut State| &mut s.review.of(thread).handoff.message)
         // The field would only let go of the keyboard.
         .on_key_preview(move |s: &mut State, event, tx| on_key(s, thread, event, tx))
@@ -79,31 +80,31 @@ fn form(s: &State, t: Look, thread: ThreadId, error: Option<&str>) -> El {
     let busy = handoff::busy(s, thread);
     let ready = busy.is_none() && !state.message.text.trim().is_empty();
     let mut foot = row().w_full().gap(8.0).center_y().child(
-        text(busy.unwrap_or("O que está sem commit entra junto. Ctrl+Enter entrega."))
+        text(busy.unwrap_or("Uncommitted changes go along. Ctrl+Enter delivers."))
             .font(t.ty.text_xsmall)
             .color(t.c.text_muted)
             .grow(1.0)
             .min_w(0.0)
             .wrap(),
     );
-    if let Some(error) = error.filter(|e| handoff::is_conflict(e)) {
-        foot = foot.child(resolve(t, thread, Action::Deliver(how), error));
+    if let Some(error) = error.filter(|e| e.kind == HandoffErrorKind::Conflict) {
+        foot = foot.child(resolve(t, thread, Action::Deliver(how), &error.message));
     }
     let foot = foot.child(turn_button(t, action, ready, move |s, tx| leave(s, thread, tx, handoff::deliver)));
 
     let mut body = col()
         .key("form")
         .role("group")
-        .label("Entregar")
+        .label("Deliver")
         .w_full()
         .px(8.0)
         .pt(8.0)
         .pb(12.0)
         .gap(8.0)
         .on_key(move |s: &mut State, event, tx| on_key(s, thread, event, tx))
-        .child(head(t, thread, "Entregar"));
+        .child(head(t, thread, "Deliver"));
     if let Some(error) = error {
-        body = body.child(problem(t, error).px(8.0));
+        body = body.child(problem(t, &error.message).px(8.0));
     }
     body.child(options).child(
         col()
@@ -178,17 +179,17 @@ fn head(t: Look, thread: ThreadId, title: &str) -> El {
         .center_y()
         .justify_between()
         .child(text(title.to_owned()).font(t.ty.ui_medium).color(t.c.text_base))
-        .child(icon_button(t, &icons::CLOSE, "Fechar (Esc)", move |s, tx| leave(s, thread, tx, handoff::close)))
+        .child(icon_button(t, &icons::CLOSE, "Close (Esc)", move |s, tx| leave(s, thread, tx, handoff::close)))
 }
 
 fn running(s: &State, t: Look, thread: ThreadId, action: Action) -> El {
     let branch = branch(s, thread);
     let doing = match action {
-        Action::Deliver(Delivery::PullRequest) => "Commitando e abrindo o PR".to_owned(),
-        Action::Deliver(Delivery::Merge) => "Commitando e fazendo o merge na main".to_owned(),
-        Action::Push => format!("Commitando e enviando {branch}"),
-        Action::Pull => format!("Trazendo as mudanças do remoto para {branch}"),
-        Action::PushMain => "Enviando a main".to_owned(),
+        Action::Deliver(Delivery::PullRequest) => "Committing and opening the pull request".to_owned(),
+        Action::Deliver(Delivery::Merge) => "Committing and merging into main".to_owned(),
+        Action::Push => format!("Committing and pushing {branch}"),
+        Action::Pull => format!("Pulling the remote changes into {branch}"),
+        Action::PushMain => "Pushing main".to_owned(),
     };
     row()
         .key("running")
@@ -208,19 +209,19 @@ fn done(s: &State, t: Look, thread: ThreadId, action: Action, result: &str) -> E
     let created = result.contains("/pull/") || result.contains("/merge_requests/") && !result.contains("/merge_requests/new");
     let (title, detail) = match action {
         Action::Deliver(Delivery::PullRequest) if link && !created => {
-            ("Branch enviada. Falta criar o PR no navegador.", String::new())
+            ("Branch pushed. Create the pull request in the browser.", String::new())
         }
-        Action::Deliver(Delivery::PullRequest) => ("PR aberto", String::new()),
+        Action::Deliver(Delivery::PullRequest) => ("Pull request opened", String::new()),
         Action::Deliver(Delivery::Merge) if handoff::has_remote(s, thread) => {
-            ("Merge feito", format!("{} Ela ainda não foi enviada ao remoto.", sentence(result)))
+            ("Merged into main", format!("{} It has not been pushed to the remote yet.", sentence(result)))
         }
-        Action::Deliver(Delivery::Merge) => ("Merge feito", sentence(result)),
+        Action::Deliver(Delivery::Merge) => ("Merged into main", sentence(result)),
         Action::Push => (
-            "Branch enviada",
-            format!("{result} está no remoto. No outro PC, abra uma nova thread e escolha \u{201c}Continuar de uma branch\u{201d}."),
+            "Branch pushed",
+            format!("{result} is on the remote. On the other computer, start a new thread and choose \u{201c}Continue from a branch\u{201d}."),
         ),
-        Action::Pull => ("Mudanças do remoto trazidas", format!("{result} tem o que foi feito nos dois PCs.")),
-        Action::PushMain => ("Main enviada", "O remoto já tem esta entrega.".to_owned()),
+        Action::Pull => ("Remote changes pulled", format!("{result} has the work from both computers.")),
+        Action::PushMain => ("Main pushed", "The remote has this work now.".to_owned()),
     };
     let mut words = words(t, title);
     if link {
@@ -233,23 +234,23 @@ fn done(s: &State, t: Look, thread: ThreadId, action: Action, result: &str) -> E
     let next = match action {
         Action::Deliver(Delivery::PullRequest) if link => {
             let url = result.trim().to_owned();
-            let label = if created { "Abrir no navegador" } else { "Criar no navegador" };
+            let label = if created { "Open in browser" } else { "Create in browser" };
             Some(
                 button(label)
                     .leading_with(|ink| icon(&icons::EXTERNAL, 14.0).color(ink))
                     .on_press(move |s: &mut State, tx: &mut Tx| {
                         if tx.open_url(&url).is_err() {
-                            s.error = Some(format!("Não deu para abrir {url}"));
+                            s.error = Some(format!("Could not open {url}"));
                         }
                     }),
             )
         }
         Action::Deliver(Delivery::Merge) if handoff::has_remote(s, thread) => Some(
-            button("Enviar a main")
+            button("Push main")
                 .leading_with(|ink| icon(&icons::UPLOAD, 14.0).color(ink))
                 .on_press(move |s: &mut State| handoff::run(s, thread, Action::PushMain)),
         ),
-        Action::Pull => Some(button("Subir").disabled(handoff::busy(s, thread).is_some()).on_press(move |s: &mut State| handoff::run(s, thread, Action::Push))),
+        Action::Pull => Some(button("Push").disabled(handoff::busy(s, thread).is_some()).on_press(move |s: &mut State| handoff::run(s, thread, Action::Push))),
         _ => None,
     };
     outcome(t, thread, icon(&icons::CHECK, 16.0).color(t.done), words)
@@ -263,8 +264,8 @@ fn address(t: Look, url: &str) -> El {
         .icon(&icons::COPY)
         .copied_icon(&icons::CHECK)
         .copied_color(t.c.text_base)
-        .label("Copiar endereço")
-        .copied_label("Copiado")
+        .label("Copy link")
+        .copied_label("Copied")
         .control_size(ControlSize::Mini)
         .build(t);
     let short = url.trim_start_matches("https://").to_owned();
@@ -281,14 +282,14 @@ fn address(t: Look, url: &str) -> El {
         .child(copy)
 }
 
-fn failed(s: &State, t: Look, thread: ThreadId, action: Action, error: &str) -> El {
+fn failed(s: &State, t: Look, thread: ThreadId, action: Action, error: &HandoffError) -> El {
     let title = match action {
-        Action::Deliver(_) => "A entrega parou",
-        Action::Push => "A branch não foi enviada",
-        Action::Pull => "As mudanças do remoto não entraram",
-        Action::PushMain => "A main não foi enviada. O merge continua neste PC.",
+        Action::Deliver(_) => "Delivery stopped",
+        Action::Push => "The branch was not pushed",
+        Action::Pull => "The remote changes were not pulled",
+        Action::PushMain => "Main was not pushed. The merge stays on this computer.",
     };
-    let words = words(t, title).child(reason(t, error, t.c.text_muted));
+    let words = words(t, title).child(reason(t, &error.message, t.c.text_muted));
     let busy = handoff::busy(s, thread);
     let button = |label: &str, next: Action| {
         let button = Button::new(label)
@@ -303,12 +304,10 @@ fn failed(s: &State, t: Look, thread: ThreadId, action: Action, error: &str) -> 
             None => button,
         }
     };
-    let next = if handoff::is_conflict(error) {
-        resolve(t, thread, action, error)
-    } else if action == Action::Push && handoff::is_diverged(error) {
-        button("Trazer mudanças do remoto", Action::Pull)
-    } else {
-        button("Tentar de novo", action)
+    let next = match error.kind {
+        HandoffErrorKind::Conflict => resolve(t, thread, action, &error.message),
+        HandoffErrorKind::Diverged if action == Action::Push => button("Pull remote changes", Action::Pull),
+        HandoffErrorKind::Diverged | HandoffErrorKind::Other => button("Try again", action),
     };
     outcome(t, thread, icon(&icons::ALERT, 16.0).color(t.failed), words)
         .role("alert")
@@ -317,7 +316,7 @@ fn failed(s: &State, t: Look, thread: ThreadId, action: Action, error: &str) -> 
 
 fn resolve(t: Look, thread: ThreadId, action: Action, error: &str) -> El {
     let error = error.to_owned();
-    Button::new("Pedir ao agente para resolver")
+    Button::new("Ask the agent to resolve it")
         .variant(ButtonVariant::Neutral)
         .control_size(ControlSize::Small)
         .on_press(move |s: &mut State| handoff::ask_to_resolve(s, thread, action, &error))
@@ -334,7 +333,7 @@ fn outcome(t: Look, thread: ThreadId, mark: El, words: El) -> El {
             .gap(10.0)
             .child(row().h(28.0).center_y().child(mark))
             .child(words)
-            .child(icon_button(t, &icons::CLOSE, "Dispensar", move |s, tx| leave(s, thread, tx, handoff::close))),
+            .child(icon_button(t, &icons::CLOSE, "Dismiss", move |s, tx| leave(s, thread, tx, handoff::close))),
     )
 }
 
@@ -371,5 +370,5 @@ fn sentence(words: &str) -> String {
 
 fn branch(s: &State, thread: ThreadId) -> String {
     let worktree = s.thread(thread).and_then(|t| t.worktree.as_ref());
-    worktree.map_or_else(|| "a branch".to_owned(), |w| w.branch.clone())
+    worktree.map_or_else(|| "the branch".to_owned(), |w| w.branch.clone())
 }

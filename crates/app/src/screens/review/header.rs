@@ -43,29 +43,29 @@ pub fn view(s: &State, t: Look, thread: &Thread, fit: Fit, layer: &mut Vec<El>) 
     if thread.worktree.is_some() && !files.is_empty() {
         line = line.child(send(s, t, thread, fit)).child(deliver(s, t, thread));
     }
-    line.child(icon_button(t, &icons::CLOSE, "Fechar a Review", |s, _| shell::hide_tool(s)))
+    line.child(icon_button(t, &icons::CLOSE, "Close Review", |s, _| shell::hide_tool(s)))
 }
 
 fn modes(s: &State, t: Look) -> El {
     SegmentedControl::icons_only(
-        &[("Uma coluna", &icons::UNIFIED), ("Lado a lado", &icons::SPLIT)],
+        &[("Unified", &icons::UNIFIED), ("Side by side", &icons::SPLIT)],
         Some(usize::from(s.review.split)),
     )
-    .label("Como mostrar o diff")
+    .label("How to show the diff")
     .on_pick(|s: &mut State, i, _: &mut Tx| s.review.set_split(i == 1))
     .build(t)
 }
 
-/// "Subir": commits what is pending and sends the branch, to go on in another machine.
+/// "Push": commits what is pending and sends the branch, to go on in another machine.
 fn send(s: &State, t: Look, thread: &Thread, fit: Fit) -> El {
     let id = thread.id;
     let remote = handoff::has_remote(s, id);
     let busy = handoff::busy(s, id);
     let branch = thread.worktree.as_ref().map(|w| w.branch.clone()).unwrap_or_default();
     let help = match (remote, busy) {
-        (false, _) => "O projeto não tem repositório remoto".to_owned(),
+        (false, _) => "The project has no remote repository".to_owned(),
         (true, Some(why)) => why.to_owned(),
-        (true, None) => format!("Envia {branch} para continuar em outro PC"),
+        (true, None) => format!("Pushes {branch} so you can go on from another computer"),
     };
     let off = !remote || busy.is_some();
     if fit.tight {
@@ -73,12 +73,12 @@ fn send(s: &State, t: Look, thread: &Thread, fit: Fit) -> El {
             .variant(IconButtonVariant::GhostMuted)
             .control_size(ControlSize::Small)
             .disabled(off)
-            .help(format!("Subir. {help}"))
+            .help(format!("Push. {help}"))
             .on_press(move |s: &mut State| handoff::run(s, id, Action::Push))
             .build(t)
             .key("push");
     }
-    Button::new("Subir")
+    Button::new("Push")
         .variant(ButtonVariant::GhostMuted)
         .control_size(ControlSize::Small)
         .leading_with(|ink| icon(&icons::UPLOAD, 14.0).color(ink))
@@ -89,20 +89,20 @@ fn send(s: &State, t: Look, thread: &Thread, fit: Fit) -> El {
         .help(help)
 }
 
-/// "Entregar". Only one button of the panel has the colour of the user's turn, so this one
+/// "Deliver". Only one button of the panel has the colour of the user's turn, so this one
 /// goes quiet while the form is open and once the work was delivered.
 fn deliver(s: &State, t: Look, thread: &Thread) -> El {
     let id = thread.id;
     let busy = handoff::busy(s, id);
     let (open, delivered) = s.review.get(id).map_or((false, false), |r| (r.handoff.is_choosing(), r.handoff.delivered));
     if !open && !delivered {
-        let button = turn_button(t, "Entregar", busy.is_none(), move |s, _| handoff::open(s, id)).h(28.0);
+        let button = turn_button(t, "Deliver", busy.is_none(), move |s, _| handoff::open(s, id)).h(28.0);
         return match busy {
             Some(why) => button.help(why),
             None => button,
         };
     }
-    Button::new("Entregar")
+    Button::new("Deliver")
         .variant(ButtonVariant::Neutral)
         .control_size(ControlSize::Small)
         .disabled(busy.is_some())
@@ -110,13 +110,13 @@ fn deliver(s: &State, t: Look, thread: &Thread) -> El {
         .build(t)
         .key("deliver-again")
         // As wide as the other one, so nothing moves when they trade places.
-        .min_w(82.0)
+        .min_w(72.0)
 }
 
 /// The files, as a list to jump from.
 fn jump(s: &State, t: Look, thread: ThreadId, layer: &mut Vec<El>) -> El {
     let files = s.review.files(thread);
-    let trigger = Button::new(count(files.len(), "arquivo", "arquivos"))
+    let trigger = Button::new(count(files.len(), "file", "files"))
         .variant(ButtonVariant::GhostMuted)
         .control_size(ControlSize::Small)
         .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, 12.0).color(ink))
@@ -127,7 +127,7 @@ fn jump(s: &State, t: Look, thread: ThreadId, layer: &mut Vec<El>) -> El {
         })
         .build(t)
         .key("files")
-        .help("Ir para um arquivo");
+        .help("Jump to a file");
     let wanted = s.review.filter.text.trim().to_lowercase();
     let current = s.review.diff(thread).visible_file();
     let rows = files.iter().enumerate().filter(|(_, f)| f.path.to_lowercase().contains(&wanted)).map(|(i, file)| {
@@ -153,7 +153,7 @@ fn jump(s: &State, t: Look, thread: ThreadId, layer: &mut Vec<El>) -> El {
     });
     let rows: Vec<El> = rows.collect();
     let list = if rows.is_empty() {
-        text("Nenhum arquivo com esse nome.").font(t.ty.ui).color(t.c.text_muted).px(8.0).py(6.0)
+        text("No file with that name.").font(t.ty.ui).color(t.c.text_muted).px(8.0).py(6.0)
     } else {
         popover::fit_scroll(col().role("list").w_full().focus_group().children(rows))
     };
@@ -161,8 +161,8 @@ fn jump(s: &State, t: Look, thread: ThreadId, layer: &mut Vec<El>) -> El {
     if files.len() >= MANY {
         body = body.child(
             TextInput::new(&s.review.filter)
-                .placeholder("Filtrar arquivos")
-                .label("Filtrar arquivos")
+                .placeholder("Filter files")
+                .label("Filter files")
                 .width(None)
                 .on_edit(|s: &mut State| &mut s.review.filter)
                 .on_submit(move |s: &mut State, tx: &mut Tx| go_first(s, thread, tx))
@@ -171,7 +171,7 @@ fn jump(s: &State, t: Look, thread: ThreadId, layer: &mut Vec<El>) -> El {
     }
     Popover::new("review-files")
         .trigger(trigger)
-        .label("Arquivos mudados")
+        .label("Changed files")
         .placement(Placement::BottomStart)
         .padding(4.0)
         .width(400.0)

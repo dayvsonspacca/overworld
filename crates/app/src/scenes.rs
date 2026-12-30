@@ -20,9 +20,9 @@ pub const ALL: &[Scene] = &[
         s.threads.clear();
         s.new_thread.draft.focused = true;
     }),
-    ("home-error", |s| s.apply(Event::Error("Não deu para ler o banco de dados: o disco está cheio.".into()))),
+    ("home-error", |s| s.apply(Event::Error("Could not read the database: the disk is full.".into()))),
     ("home-others", |s| {
-        wait_for_user(s, &["Atalhos", "Medir", "Atualizar"]);
+        wait_for_user(s, &["Hyprland", "Measure", "Upgrade"]);
         s.home.others_open = true;
     }),
     ("home-many", |s| {
@@ -37,49 +37,46 @@ pub const ALL: &[Scene] = &[
         }
         quit(s);
     }),
-    ("quit-checking", |s| {
-        desktop::request_quit(s, &mut Tx::default());
-    }),
-    ("stopped", |s| s.fatal = Some("Não deu para abrir o banco de dados: o disco está cheio (os error 28)".into())),
+    ("stopped", |s| s.fatal = Some("Could not open the database: the disk is full (os error 28)".into())),
     ("chat-error", |s| {
-        open(s, "Tela de login");
-        s.apply(Event::Error("Não deu para trocar o modelo: o agente não respondeu.".into()));
+        open(s, "Login screen");
+        s.apply(Event::Error("Could not change the model: the agent did not answer.".into()));
     }),
     ("first-use", |s| first_use(s, AgentStatus::SignedOut)),
     ("first-use-downloading", |s| first_use(s, AgentStatus::Downloading { percent: 42 })),
     ("first-use-ready", |s| first_use(s, AgentStatus::Ready)),
     ("first-use-unavailable", |s| {
-        first_use(s, AgentStatus::Unavailable("não deu para baixar: sem conexão com a internet.".into()));
+        first_use(s, AgentStatus::Unavailable("could not download: no internet connection.".into()));
     }),
     ("signed-out", |s| s.apply(Event::Agent(AgentStatus::SignedOut))),
     ("new-thread", |s| new_thread::start(s, None)),
-    ("new-thread-branches", |s| branches(s, "loja-web")),
+    ("new-thread-branches", |s| branches(s, "web-shop")),
     ("new-thread-refused", |s| {
         new_thread::start(s, None);
-        new_thread::add_folder(s, "/home/dayvson/Downloads".into());
+        new_thread::add_folder(s, "/home/ana/Downloads".into());
         s.pump();
     }),
     ("new-thread-no-remote", |s| branches(s, "dotfiles")),
-    ("chat", |s| open(s, "Tela de login")),
-    ("chat-working", |s| open(s, "Carrinho")),
-    ("chat-failed", |s| open(s, "Webhook")),
-    ("chat-plain", |s| open(s, "Como o Rune")),
-    ("chat-chosen", |s| chat(s, "Tela de login", samples::chosen)),
-    ("chat-answered", |s| chat(s, "Tela de login", samples::answered)),
-    ("chat-groups", |s| chat(s, "Tela de login", samples::groups)),
-    ("chat-unfolded", |s| chat(s, "Tela de login", samples::unfolded)),
-    ("chat-models", |s| chat(s, "Como o Rune", samples::models)),
-    ("chat-citing", |s| chat(s, "Como o Rune", samples::citing)),
-    ("chat-draft", |s| chat(s, "Tela de login", samples::draft)),
-    ("chat-offered", |s| chat(s, "Carrinho", samples::offered)),
-    ("chat-sent", |s| chat(s, "Portão", samples::sent)),
-    ("chat-long", |s| chat(s, "Tela de login", samples::long)),
-    ("chat-empty", |s| chat(s, "Como o Rune", samples::empty)),
-    ("chat-loading", |s| chat(s, "Como o Rune", samples::loading)),
-    ("explorer", |s| explorer(s, |s| explorer::samples::opened(s, &["src/sessao.rs", "src/telas/login.rs"]))),
+    ("chat", |s| open(s, "Login screen")),
+    ("chat-working", |s| open(s, "Cart")),
+    ("chat-failed", |s| open(s, "Pix webhook")),
+    ("chat-plain", |s| open(s, "How does Rune")),
+    ("chat-chosen", |s| chat(s, "Login screen", samples::chosen)),
+    ("chat-answered", |s| chat(s, "Login screen", samples::answered)),
+    ("chat-groups", |s| chat(s, "Login screen", samples::groups)),
+    ("chat-unfolded", |s| chat(s, "Login screen", samples::unfolded)),
+    ("chat-models", |s| chat(s, "How does Rune", samples::models)),
+    ("chat-citing", |s| chat(s, "How does Rune", samples::citing)),
+    ("chat-draft", |s| chat(s, "Login screen", samples::draft)),
+    ("chat-offered", |s| chat(s, "Cart", samples::offered)),
+    ("chat-sent", |s| chat(s, "Gate", samples::sent)),
+    ("chat-long", |s| chat(s, "Login screen", samples::long)),
+    ("chat-empty", |s| chat(s, "How does Rune", samples::empty)),
+    ("chat-loading", |s| chat(s, "How does Rune", samples::loading)),
+    ("explorer", |s| explorer(s, |s| explorer::samples::opened(s, &["src/session.rs", "src/screens/login.rs"]))),
     ("explorer-none", |s| tool(s, Tool::Explorer)),
     ("explorer-main", |s| {
-        open(s, "Como o Rune");
+        open(s, "How does Rune");
         shell::show_tool(s, Tool::Explorer);
         s.pump();
         explorer::samples::opened(s, &["README.md"]);
@@ -87,7 +84,7 @@ pub const ALL: &[Scene] = &[
     ("explorer-unreadable", |s| explorer(s, |s| explorer::samples::opened(s, &["assets/logo.svg", "Cargo.toml"]))),
     ("explorer-tabs", |s| {
         explorer(s, |s| {
-            let files = ["src/telas/mod.rs", "Cargo.toml", "README.md", "src/sessao.rs", "src/telas/login.rs", "tests/sessao.rs", "web/carrinho.ts"];
+            let files = ["src/screens/mod.rs", "Cargo.toml", "README.md", "src/session.rs", "src/screens/login.rs", "tests/session.rs", "web/cart.ts"];
             explorer::samples::opened(s, &files);
         });
     }),
@@ -121,7 +118,7 @@ pub const ALL: &[Scene] = &[
     ("review-failed", |s| review(s, review::failed)),
     ("review-unchanged", |s| review(s, review::unchanged)),
     ("review-no-worktree", |s| {
-        open(s, "Como o Rune");
+        open(s, "How does Rune");
         shell::show_tool(s, Tool::Review);
     }),
 ];
@@ -179,7 +176,7 @@ fn worktree(s: &mut State, then: fn(&mut State)) {
 }
 
 fn tool(s: &mut State, tool: Tool) {
-    open(s, "Tela de login");
+    open(s, "Login screen");
     shell::show_tool(s, tool);
     s.pump();
 }

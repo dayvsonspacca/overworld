@@ -12,7 +12,7 @@ use crate::theme::Look;
 use crate::{desktop, icons};
 
 const ROW: f32 = 32.0;
-/// Threads listed per project before "Ver mais".
+/// Threads listed per project before "Show more".
 const SHOWN: usize = 6;
 
 fn threads_of<'a>(s: &'a State, p: &'a Project) -> impl Iterator<Item = &'a Thread> {
@@ -28,13 +28,13 @@ pub fn full(s: &State, t: Look, _: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         .center_y()
         .justify_between()
         .child(text("Overworld").font(t.ty.ui_medium).color(t.c.text_base))
-        .child(icon_button(t, &icons::SIDEBAR, "Recolher sidebar (Ctrl+B)", |s, _| toggle_sidebar(s)));
+        .child(icon_button(t, &icons::SIDEBAR, "Collapse sidebar (Ctrl+B)", |s, _| toggle_sidebar(s)));
     let nav = col()
         .w_full()
         .px(8.0)
         .gap(1.0)
-        .child(nav_row(t, &icons::HOME, "Início", "Ctrl+H", s.route == Route::Home, |s, _| go(s, Route::Home)))
-        .child(nav_row(t, &icons::PLUS, "Nova thread", "Ctrl+N", s.route == Route::NewThread, |s, _| {
+        .child(nav_row(t, &icons::HOME, "Home", "Ctrl+H", s.route == Route::Home, |s, _| go(s, Route::Home)))
+        .child(nav_row(t, &icons::PLUS, "New thread", "Ctrl+N", s.route == Route::NewThread, |s, _| {
             super::new_thread::start(s, None);
         }));
     let mut list = col().w_full().px(8.0).pb(16.0).gap(18.0);
@@ -128,7 +128,7 @@ fn project(s: &State, t: Look, p: &Project) -> El {
         .hover_group()
         .child(name)
         .child(
-            icon_button(t, &icons::PLUS, "Nova thread neste projeto", move |s, _| {
+            icon_button(t, &icons::PLUS, "New thread in this project", move |s, _| {
                 super::new_thread::start(s, Some(id));
             })
             .group_opacity(0.0, 1.0),
@@ -147,13 +147,13 @@ fn project(s: &State, t: Look, p: &Project) -> El {
         block = block.child(more(t, id, all, total - SHOWN));
     }
     if total == 0 {
-        block = block.child(row().h(ROW).px(8.0).center_y().child(text("Nenhuma thread").font(t.ty.text_small).color(t.c.text_faint)));
+        block = block.child(row().h(ROW).px(8.0).center_y().child(text("No threads").font(t.ty.text_small).color(t.c.text_faint)));
     }
     block
 }
 
 fn more(t: Look, project: ProjectId, all: bool, hidden: usize) -> El {
-    let label = if all { "Ver menos".to_owned() } else { format!("Ver mais {hidden}") };
+    let label = if all { "Show less".to_owned() } else { format!("Show {hidden} more") };
     clickable(t, false)
         .key("more")
         .expanded(all)
@@ -186,16 +186,16 @@ fn thread_row(s: &State, t: Look, x: &Thread) -> El {
 
 fn footer(s: &State, t: Look, layer: &mut Vec<El>) -> El {
     let more = Menu::new("app-menu")
-        .trigger(icon_button(t, &icons::MORE, "Mais opções", |s, _| s.shell.menu_open = !s.shell.menu_open))
+        .trigger(icon_button(t, &icons::MORE, "More options", |s, _| s.shell.menu_open = !s.shell.menu_open))
         .open(s.shell.menu_open)
         .on_close(|s: &mut State| s.shell.menu_open = false)
-        .item(MenuItem::new(if s.appearance == Appearance::Light { "Usar tema escuro" } else { "Usar tema claro" }).on_select(|s: &mut State| {
+        .item(MenuItem::new(if s.appearance == Appearance::Light { "Use dark theme" } else { "Use light theme" }).on_select(|s: &mut State| {
             s.appearance = if s.appearance == Appearance::Light { Appearance::Dark } else { Appearance::Light };
             if let Some(prefs) = &mut s.desktop.prefs {
                 prefs.save_appearance(s.appearance);
             }
         }))
-        .item(MenuItem::new("Sair do Overworld").on_select_tx(desktop::request_quit))
+        .item(MenuItem::new("Quit Overworld").on_select_tx(desktop::request_quit))
         .build(t, layer);
     row()
         .w_full()
@@ -246,9 +246,9 @@ pub fn rail(s: &State, t: Look) -> El {
         .w(super::RAIL)
         .h_full()
         .items_center()
-        .child(row().h(super::header::HEIGHT).center_y().child(button(&icons::SIDEBAR, "Abrir sidebar (Ctrl+B)", false, |s, _| toggle_sidebar(s))))
-        .child(button(&icons::HOME, "Início (Ctrl+H)", s.route == Route::Home, |s, _| go(s, Route::Home)))
-        .child(button(&icons::PLUS, "Nova thread (Ctrl+N)", s.route == Route::NewThread, |s, _| super::new_thread::start(s, None)))
+        .child(row().h(super::header::HEIGHT).center_y().child(button(&icons::SIDEBAR, "Expand sidebar (Ctrl+B)", false, |s, _| toggle_sidebar(s))))
+        .child(button(&icons::HOME, "Home (Ctrl+H)", s.route == Route::Home, |s, _| go(s, Route::Home)))
+        .child(button(&icons::PLUS, "New thread (Ctrl+N)", s.route == Route::NewThread, |s, _| super::new_thread::start(s, None)))
         .child(
             col()
                 .key("signs")

@@ -35,15 +35,15 @@ pub fn state_mark(t: &Theme, state: &ThreadState) -> El {
 #[must_use]
 pub fn state_label(state: &ThreadState) -> &'static str {
     match state {
-        ThreadState::Working => "Trabalhando",
-        ThreadState::WaitingForUser => "Esperando você",
-        ThreadState::Finished => "Terminou",
-        ThreadState::Idle => "Parada",
-        ThreadState::Failed(_) => "Erro",
+        ThreadState::Working => "Working",
+        ThreadState::WaitingForUser => "Waiting for you",
+        ThreadState::Finished => "Finished",
+        ThreadState::Idle => "Idle",
+        ThreadState::Failed(_) => "Failed",
     }
 }
 
-/// A project's two letters: "lw" for "loja-web".
+/// A project's two letters: "ws" for "web-shop".
 #[must_use]
 pub fn project_mark(t: &Theme, name: &str, size: f32) -> El {
     let mut words = name.split(['-', '_', ' ', '.']).filter_map(|w| w.chars().next());

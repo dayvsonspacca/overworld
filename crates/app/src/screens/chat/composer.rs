@@ -102,13 +102,13 @@ fn answers(s: &mut State, thread: ThreadId, event: &KeyEvent, tx: &mut Tx) -> bo
 fn pick_images(s: &mut State, thread: ThreadId, tx: &mut Tx) {
     focus(s, thread);
     let options = FileDialogOptions {
-        title: "Anexar imagens".into(),
-        filters: vec![("Imagens".into(), IMAGES.iter().map(|e| (*e).to_owned()).collect())],
+        title: "Attach images".into(),
+        filters: vec![("Images".into(), IMAGES.iter().map(|e| (*e).to_owned()).collect())],
         ..FileDialogOptions::default()
     };
     tx.open_files(options, move |s: &mut State, answer, _| match answer {
         Ok(paths) => attach(s, thread, &paths.unwrap_or_default()),
-        Err(error) => s.error = Some(format!("Não deu para abrir a escolha de arquivos: {error}")),
+        Err(error) => s.error = Some(format!("Could not open the file picker: {error}")),
     });
 }
 
@@ -155,16 +155,16 @@ pub fn view(s: &State, t: Look, thread: &Thread, fit: Fit, layer: &mut Vec<El>) 
     let draft = s.chat.drafts.get(&id).unwrap_or(&blank);
     let working = thread.state == ThreadState::Working;
     let hint = match (question::pending(s, id).is_some(), working) {
-        (true, _) => "Ou escreva outra coisa",
-        (_, true) => "Escreva a próxima mensagem",
-        _ => "Escreva uma mensagem",
+        (true, _) => "Or write something else",
+        (_, true) => "Write the next message",
+        _ => "Write a message",
     };
     let field = TextArea::new(&draft.edit)
         .plain()
         .width(None)
         .auto_grow(1, 12)
         .scroll_bar(true)
-        .label("Mensagem")
+        .label("Message")
         .placeholder(hint)
         .on_edit(move |s: &mut State| &mut self::draft(s, id).edit)
         .on_change(move |s: &mut State, _: &mut Tx| mention::edited(s, id))
@@ -183,8 +183,8 @@ pub fn view(s: &State, t: Look, thread: &Thread, fit: Fit, layer: &mut Vec<El>) 
         .w_full()
         .gap(2.0)
         .center_y()
-        .child(icon_button(t, &icons::PAPERCLIP, "Anexar imagem", move |s, tx| pick_images(s, id, tx)))
-        .child(icon_button(t, &icons::AT, "Citar arquivo (@)", move |s, _| start_mention(s, id)))
+        .child(icon_button(t, &icons::PAPERCLIP, "Attach image", move |s, tx| pick_images(s, id, tx)))
+        .child(icon_button(t, &icons::AT, "Mention a file (@)", move |s, _| start_mention(s, id)))
         .child(row().grow(1.0));
     if let Some(usage) = thread.usage {
         tools = tools.children(context(t, usage, fit));
@@ -193,7 +193,7 @@ pub fn view(s: &State, t: Look, thread: &Thread, fit: Fit, layer: &mut Vec<El>) 
     if working {
         let stop = IconButton::new(&icons::STOP)
             .variant(IconButtonVariant::Neutral)
-            .help("Interromper (Esc)")
+            .help("Stop (Esc)")
             .on_press(move |s: &mut State| {
                 stop(s, id);
             })
@@ -223,7 +223,7 @@ fn send_button(t: Look, id: ThreadId, enabled: bool) -> El {
     IconButton::new(&icons::ARROW_UP)
         .variant(IconButtonVariant::Contrast)
         .disabled(!enabled)
-        .help("Enviar (Enter)")
+        .help("Send (Enter)")
         .on_press(move |s: &mut State, tx: &mut Tx| send(s, id, tx))
         .build(t)
         .key("send")
@@ -235,7 +235,7 @@ fn images(t: Look, thread: ThreadId, paths: &[PathBuf]) -> El {
         let remove = IconButton::new(&icons::CLOSE)
             .variant(IconButtonVariant::GhostMuted)
             .control_size(ControlSize::Mini)
-            .help(format!("Tirar {name}"))
+            .help(format!("Remove {name}"))
             .on_press(move |s: &mut State| {
                 let images = &mut draft(s, thread).images;
                 if i < images.len() {
@@ -268,14 +268,14 @@ fn context(t: Look, usage: Usage, fit: Fit) -> Option<El> {
     let share = (usage.context_used * 100 / usage.context_size).min(100);
     let full = share >= NEARLY_FULL;
     let words = match (full, fit.narrow) {
-        (true, false) => format!("Contexto quase cheio: {share}%"),
-        (true, true) => format!("Contexto: {share}%"),
-        (false, false) => format!("Contexto {share}%"),
+        (true, false) => format!("Context almost full: {share}%"),
+        (true, true) => format!("Context: {share}%"),
+        (false, false) => format!("Context {share}%"),
         (false, true) => format!("{share}%"),
     };
     let thousands = |n: u64| n.div_ceil(1000);
     let help = format!(
-        "{} mil de {} mil tokens de contexto em uso",
+        "{}k of {}k context tokens used",
         thousands(usage.context_used),
         thousands(usage.context_size)
     );
@@ -292,7 +292,7 @@ fn context(t: Look, usage: Usage, fit: Fit) -> Option<El> {
 fn model(s: &State, t: Look, thread: &Thread, layer: &mut Vec<El>) -> Option<El> {
     let id = thread.id;
     let models = s.models.get(&id).filter(|m| !m.is_empty())?;
-    let current = thread.model.clone().unwrap_or_else(|| "Modelo".into());
+    let current = thread.model.clone().unwrap_or_else(|| "Model".into());
     // The maker's name is the same for all of them.
     let short = current.strip_prefix("Claude ").unwrap_or(&current).to_owned();
     let trigger = Button::new(short)
@@ -302,7 +302,7 @@ fn model(s: &State, t: Look, thread: &Thread, layer: &mut Vec<El>) -> Option<El>
         .on_press(|s: &mut State| s.chat.models_open = !s.chat.models_open)
         .build(t)
         .key("model")
-        .help("Trocar o modelo");
+        .help("Change model");
     let mut menu = Menu::new("models")
         .trigger(trigger)
         .placement(Placement::TopEnd)

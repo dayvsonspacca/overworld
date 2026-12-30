@@ -201,13 +201,17 @@ fn read(file: &FileDiff) -> diff::FileDiff {
     )
 }
 
+/// How the notes of the engine start.
+const OMITTED: [&str; 5] =
+    ["binary file, ", "text file, ", "file too large to show, ", "file that could not be read, ", "another Git repository, "];
+
 /// Why the content of `file` is not shown, if it is not. The engine then sends a note in
-/// parentheses in place of each version, such as "(arquivo binário, 12 KB)".
+/// parentheses in place of each version, such as "(binary file, 12 KB)".
 #[must_use]
 pub fn omitted(file: &FileDiff) -> Option<String> {
     let note = |text: &str| -> Option<(String, String)> {
         let inner = text.strip_prefix('(')?.strip_suffix(')')?;
-        let known = inner.starts_with("arquivo ") || inner.starts_with("outro repositório git, ");
+        let known = OMITTED.iter().any(|what| inner.starts_with(what));
         let (what, size) = inner.split_once(", ").filter(|_| known && !inner.contains('\n'))?;
         Some((what.to_owned(), size.to_owned()))
     };
@@ -220,11 +224,11 @@ pub fn omitted(file: &FileDiff) -> Option<String> {
         .into_iter()
         .flatten()
         .map(|(what, _)| what)
-        .find(|what| *what != "arquivo de texto")?;
+        .find(|what| *what != "text file")?;
     let mut letters = what.chars();
     let what: String = letters.next().into_iter().flat_map(char::to_uppercase).chain(letters).collect();
     Some(match (&before, &after) {
-        (Some((_, old)), Some((_, new))) => format!("{what}. Antes: {old}. Agora: {new}."),
+        (Some((_, old)), Some((_, new))) => format!("{what}. Before: {old}. Now: {new}."),
         (Some((_, size)), None) | (None, Some((_, size))) => format!("{what}, {size}."),
         (None, None) => return None,
     })
@@ -244,14 +248,14 @@ mod tests {
             .filter(|n| !skip.contains(n))
             .map(|n| {
                 let added: String = extra.iter().filter(|(at, _)| *at == n).map(|(_, t)| format!("{t}\n")).collect();
-                format!("{added}linha {n}\n")
+                format!("{added}line {n}\n")
             })
             .collect()
     }
 
     #[test]
     fn a_line_is_followed_through_an_edit() {
-        let (before, after) = (numbered(&[], &[]), numbered(&[40], &[(10, "nova"), (10, "outra")]));
+        let (before, after) = (numbered(&[], &[]), numbered(&[40], &[(10, "new"), (10, "other")]));
         let moves = Moves(HashMap::from([("a.rs".to_owned(), (before, after))]));
         let line = |n| moves.follow("a.rs", LineRef::new(Side::New, n)).line;
         assert_eq!(line(5), 5);
@@ -266,14 +270,14 @@ mod tests {
     #[test]
     fn a_newer_diff_keeps_folds_and_open_ranges() {
         let base = numbered(&[], &[]);
-        let one = file("b.rs", &base, &numbered(&[], &[(30, "nova")]));
+        let one = file("b.rs", &base, &numbered(&[], &[(30, "new")]));
         let mut changes = Changes::new(vec![one.clone(), file("c.rs", "a\n", "b\n")], DiffMode::Unified);
         changes.diff.expand(0, 0, Expand::All);
         changes.diff.set_collapsed(1, true);
         assert!(changes.refresh(changes.files().to_vec()).is_none());
 
         // A file that sorts first, and one more change where the second range was.
-        let two = file("b.rs", &base, &numbered(&[], &[(30, "nova"), (55, "fim")]));
+        let two = file("b.rs", &base, &numbered(&[], &[(30, "new"), (55, "end")]));
         changes.refresh(vec![file("a.rs", "", "x\n"), two, file("c.rs", "a\n", "b\n")]).unwrap();
         assert_eq!(changes.index("b.rs"), Some(1));
         assert_eq!(changes.diff.hidden(1, 0), Some(0), "still open");
@@ -285,7 +289,7 @@ mod tests {
     #[test]
     fn a_hidden_line_is_revealed() {
         let base = numbered(&[], &[]);
-        let mut changes = Changes::new(vec![file("a.rs", &base, &numbered(&[], &[(30, "nova")]))], DiffMode::Unified);
+        let mut changes = Changes::new(vec![file("a.rs", &base, &numbered(&[], &[(30, "new")]))], DiffMode::Unified);
         changes.diff.set_collapsed(0, true);
         changes.reveal(0, LineRef::new(Side::New, 55));
         assert_eq!(changes.diff.hidden(0, 1), Some(0));
@@ -295,12 +299,12 @@ mod tests {
     #[test]
     fn files_without_text_say_why() {
         let note = |before, after| omitted(&file("x", before, after));
-        assert_eq!(note("", "(arquivo binário, 12 KB)").as_deref(), Some("Arquivo binário, 12 KB."));
+        assert_eq!(note("", "(binary file, 12 KB)").as_deref(), Some("Binary file, 12 KB."));
         assert_eq!(
-            note("(arquivo de texto, 3 KB)", "(arquivo grande demais para mostrar, 2,0 MB)").as_deref(),
-            Some("Arquivo grande demais para mostrar. Antes: 3 KB. Agora: 2,0 MB.")
+            note("(text file, 3 KB)", "(file too large to show, 2.0 MB)").as_deref(),
+            Some("File too large to show. Before: 3 KB. Now: 2.0 MB.")
         );
         assert_eq!(note("", ""), None);
-        assert_eq!(note("(arquivo binário, 1 KB)", "(e agora texto)"), None);
+        assert_eq!(note("(binary file, 1 KB)", "(and now text)"), None);
     }
 }

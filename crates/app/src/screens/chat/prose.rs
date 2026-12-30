@@ -41,7 +41,7 @@ fn markdown(source: &str) -> Markdown {
         .wrap_anywhere(true)
         .on_link_tx(|s: &mut State, url: &str, tx: &mut Tx| {
             if tx.open_url(url).is_err() {
-                s.error = Some(format!("Não deu para abrir {url}"));
+                s.error = Some(format!("Could not open {url}"));
             }
         })
 }
@@ -80,8 +80,8 @@ fn framed(t: Look, card: El, code: &CodeFrame<'_>, owner: &str, copied: Option<&
         .icon(&icons::COPY)
         .copied_icon(&icons::CHECK)
         .copied_color(t.c.text_base)
-        .label("Copiar código")
-        .copied_label("Copiado")
+        .label("Copy code")
+        .copied_label("Copied")
         .control_size(ControlSize::Mini)
         .copied(done)
         .on_copy(move |s: &mut State, _| s.chat.copied = Some((id.clone(), crate::demo::now())))
@@ -94,7 +94,7 @@ fn framed(t: Look, card: El, code: &CodeFrame<'_>, owner: &str, copied: Option<&
         .pr(6.0)
         .center_y()
         .justify_between()
-        .child(text(code.language.unwrap_or("texto").to_owned()).font(t.ty.text_xsmall).color(t.c.text_muted))
+        .child(text(code.language.unwrap_or("text").to_owned()).font(t.ty.text_xsmall).color(t.c.text_muted))
         .child(if done { copy } else { copy.group_opacity(0.0, 1.0) });
     col()
         .key(format!("code-{}", code.index))

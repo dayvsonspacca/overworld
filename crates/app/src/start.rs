@@ -55,7 +55,7 @@ fn state(handle: AppHandle<State>, prefs: Prefs, demo: bool) -> State {
 
 /// Stays on this machine: on Windows, outside the roaming profile.
 fn data_dir() -> anyhow::Result<PathBuf> {
-    let dirs = AppDirs::new("overworld").context("Não deu para achar a pasta do usuário")?;
+    let dirs = AppDirs::new("overworld").context("Could not find the home folder")?;
     Ok(if cfg!(windows) { dirs.state() } else { dirs.data() }.to_owned())
 }
 

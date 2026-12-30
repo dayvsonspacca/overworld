@@ -142,7 +142,7 @@ fn drop_here(t: Look) -> El {
         .fill(t.c.bg_base.alpha(0.88))
         .border(2.0, t.c.border_focus)
         .inert()
-        .child(text("Solte para anexar as imagens").font(t.ty.body_medium).color(t.c.text_base))
+        .child(text("Drop to attach the images").font(t.ty.body_medium).color(t.c.text_base))
 }
 
 #[cfg(test)]
@@ -156,7 +156,7 @@ mod tests {
     #[test]
     fn a_call_left_by_a_stopped_turn_does_not_run_again() {
         let mut s = demo::state();
-        let thread = demo::thread_named(&s, "Carrinho").unwrap();
+        let thread = demo::thread_named(&s, "Cart").unwrap();
         s.open_thread(thread);
         s.pump();
         let call = s.messages[&thread].iter().find(|m| runs(m)).unwrap().clone();

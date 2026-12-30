@@ -74,10 +74,10 @@ pub fn view(s: &State, t: Look, cx: &mut Cx<State>, _: &mut Vec<El>) -> El {
         .justify_between()
         .child(text("Overworld").font(t.ty.ui_medium).color(t.c.text_base))
         .child(
-            Button::new("Sair")
+            Button::new("Quit")
                 .variant(ButtonVariant::GhostMuted)
                 .control_size(ControlSize::Small)
-                .help("Sair do Overworld (Ctrl+Q)")
+                .help("Quit Overworld (Ctrl+Q)")
                 .on_press(desktop::request_quit)
                 .build(t)
                 .key("quit"),
@@ -85,9 +85,9 @@ pub fn view(s: &State, t: Look, cx: &mut Cx<State>, _: &mut Vec<El>) -> El {
     let intro = col()
         .w_full()
         .gap(8.0)
-        .child(text("Prepare o Overworld").role("heading").font(t.title).color(t.c.text_base))
+        .child(text("Set up Overworld").role("heading").font(t.title).color(t.c.text_base))
         .child(
-            text("Você conversa com o Claude em threads, e cada uma trabalha em uma cópia separada do seu código.")
+            text("You talk to Claude in threads, and each one works on its own copy of your code.")
                 .font(t.ty.body)
                 .color(t.c.text_muted)
                 .w_full()
@@ -106,12 +106,12 @@ pub fn view(s: &State, t: Look, cx: &mut Cx<State>, _: &mut Vec<El>) -> El {
 
 fn claude_step(s: &State, t: Look) -> El {
     match claude(s) {
-        Claude::Unknown => step(t, state_mark(t, &ThreadState::Working), "Procurando o Claude", "", None),
+        Claude::Unknown => step(t, state_mark(t, &ThreadState::Working), "Looking for Claude", "", None),
         Claude::Downloading(percent) => step(
             t,
             state_mark(t, &ThreadState::Working),
-            "Baixando o Claude",
-            "Só acontece uma vez. Enquanto isso, você já pode escolher o projeto.",
+            "Downloading Claude",
+            "This happens only once. Meanwhile, you can choose the project.",
             Some(text(format!("{percent}%")).font(tabular(t.ty.ui)).color(t.c.text_muted)),
         )
         .child(
@@ -121,30 +121,30 @@ fn claude_step(s: &State, t: Look) -> El {
                     .color(t.working)
                     .track_color(t.c.layer_02)
                     .build(t)
-                    .label("Download do Claude"),
+                    .label("Claude download"),
             ),
         ),
         Claude::SignedOut => step(
             t,
             to_do(t),
-            "Entre no Claude",
-            "O login é o oficial da Anthropic, no navegador. O Overworld não vê a sua senha.",
-            Some(action(t, "Entrar no Claude", true, sign_in)),
+            "Sign in to Claude",
+            "Anthropic\u{2019}s official sign-in, in your browser. Overworld never sees your password.",
+            Some(action(t, "Sign in to Claude", true, sign_in)),
         ),
         Claude::SigningIn => step(
             t,
             state_mark(t, &ThreadState::Working),
-            "Conclua o login no navegador",
-            "Quando terminar, esta tela continua sozinha.",
-            Some(action(t, "Abrir de novo", false, sign_in)),
+            "Finish signing in in the browser",
+            "This screen moves on by itself when you are done.",
+            Some(action(t, "Open again", false, sign_in)),
         ),
-        Claude::Ready => step(t, state_mark(t, &ThreadState::Finished), "Claude conectado", "", None),
+        Claude::Ready => step(t, state_mark(t, &ThreadState::Finished), "Claude connected", "", None),
         Claude::Unavailable(reason) => step(
             t,
             state_mark(t, &ThreadState::Failed(String::new())),
-            "O Claude não está disponível",
+            "Claude is unavailable",
             &sentence(reason),
-            Some(action(t, "Tentar de novo", true, sign_in)),
+            Some(action(t, "Try again", true, sign_in)),
         ),
     }
 }
@@ -152,16 +152,16 @@ fn claude_step(s: &State, t: Look) -> El {
 fn project_step(s: &State, t: Look) -> El {
     if let Some(path) = new_thread::adding(s) {
         let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
-        return step(t, state_mark(t, &ThreadState::Working), &format!("Abrindo {name}"), "", None);
+        return step(t, state_mark(t, &ThreadState::Working), &format!("Opening {name}"), "", None);
     }
     // One main button at a time: Claude's comes first when it waits for the user.
     let main = !matches!(claude(s), Claude::SignedOut | Claude::Unavailable(_));
     step(
         t,
         to_do(t),
-        "Escolha o primeiro projeto",
-        "Uma pasta com repositório git.",
-        Some(action(t, "Adicionar projeto", main, new_thread::add_project)),
+        "Choose your first project",
+        "A folder with a Git repository.",
+        Some(action(t, "Add project", main, new_thread::add_project)),
     )
     .children(new_thread::add_problem(s, t))
 }
@@ -189,7 +189,7 @@ fn step(t: Look, mark: El, title: &str, about: &str, side: Option<El>) -> El {
 
 /// The sign of what waits for the user.
 fn to_do(t: Look) -> El {
-    row().size(16.0, 16.0).center().label("Falta você").child(el().size(14.0, 14.0).radius(7.0).border(2.0, t.turn))
+    row().size(16.0, 16.0).center().label("Needs you").child(el().size(14.0, 14.0).radius(7.0).border(2.0, t.turn))
 }
 
 fn action(t: Look, label: &'static str, main: bool, f: fn(&mut State, &mut Tx)) -> El {
@@ -232,13 +232,13 @@ pub fn agent_line(s: &State, t: Look) -> El {
             .child(text(label).font(t.ty.small_medium).color(color))
     };
     match claude(s) {
-        Claude::Unknown => quiet("Procurando o Claude".into()),
-        Claude::Downloading(percent) => quiet(format!("Baixando o Claude, {percent}%")),
-        Claude::SignedOut => waits("Entrar no Claude", "Login oficial da Anthropic, no navegador", t.turn_text),
-        Claude::SigningIn => waits("Conclua o login no navegador", "Abrir o navegador de novo", t.working),
-        Claude::Ready => quiet("Claude conectado".into()),
+        Claude::Unknown => quiet("Looking for Claude".into()),
+        Claude::Downloading(percent) => quiet(format!("Downloading Claude, {percent}%")),
+        Claude::SignedOut => waits("Sign in to Claude", "Anthropic\u{2019}s official sign-in, in the browser", t.turn_text),
+        Claude::SigningIn => waits("Finish signing in in the browser", "Open the browser again", t.working),
+        Claude::Ready => quiet("Claude connected".into()),
         Claude::Unavailable(reason) => {
-            waits("Claude indisponível, tentar de novo", &sentence(reason), t.failed)
+            waits("Claude unavailable, try again", &sentence(reason), t.failed)
         }
     }
 }
@@ -249,19 +249,19 @@ pub fn obstacle(s: &State, t: Look) -> Option<El> {
         Claude::Unknown | Claude::Ready => return None,
         Claude::Downloading(percent) => (
             state_mark(t, &ThreadState::Working),
-            format!("Baixando o Claude, {percent}%. Você já pode escrever a mensagem."),
+            format!("Downloading Claude, {percent}%. You can already write the message."),
             None,
         ),
         Claude::SignedOut => {
-            (to_do(t), "Falta entrar no Claude para criar a thread.".to_owned(), Some("Entrar no Claude"))
+            (to_do(t), "Sign in to Claude to create the thread.".to_owned(), Some("Sign in to Claude"))
         }
         Claude::SigningIn => {
-            (state_mark(t, &ThreadState::Working), "Conclua o login no navegador.".to_owned(), Some("Abrir de novo"))
+            (state_mark(t, &ThreadState::Working), "Finish signing in in the browser.".to_owned(), Some("Open again"))
         }
         Claude::Unavailable(reason) => (
             state_mark(t, &ThreadState::Failed(String::new())),
-            format!("O Claude não está disponível. {}", sentence(reason)),
-            Some("Tentar de novo"),
+            format!("Claude is unavailable. {}", sentence(reason)),
+            Some("Try again"),
         ),
     };
     let button = label.map(|label| {
@@ -318,8 +318,8 @@ mod tests {
     #[test]
     fn trying_again_does_not_claim_the_browser_opened() {
         let mut s = demo::state();
-        s.agent = Some(AgentStatus::Unavailable("sem internet".into()));
+        s.agent = Some(AgentStatus::Unavailable("no internet".into()));
         sign_in(&mut s, &mut Tx::default());
-        assert!(matches!(claude(&s), Claude::Unavailable("sem internet")));
+        assert!(matches!(claude(&s), Claude::Unavailable("no internet")));
     }
 }

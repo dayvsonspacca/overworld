@@ -19,7 +19,7 @@ use rune::{App, AppSpec, Cx, El, Key, KeyEvent, Tx};
 use screens::{new_thread, shell};
 use state::{Appearance, Route, State};
 
-/// How often relative times such as "há 5 min" are refreshed.
+/// How often relative times such as "5 min ago" are refreshed.
 const CLOCK: Duration = Duration::from_secs(30);
 
 fn view(s: &State, cx: &mut Cx<State>) -> El {

@@ -1,6 +1,6 @@
 //! States of the review that take a few steps to reach, for snapshots. Each expects it open.
 
-use overworld_core::engine::Event;
+use overworld_core::engine::{Event, HandoffError, HandoffErrorKind};
 use overworld_core::model::{Delivery, FileDiff, ThreadId};
 use rune::TextEdit;
 use rune_kit::diff::{LineRange, LineRef, Side};
@@ -30,7 +30,7 @@ pub fn loading(s: &mut State) {
 pub fn failed(s: &mut State) {
     loading(s);
     if let Some(id) = here(s) {
-        s.review.of(id).error = Some("Não achei o commit 4f2c9e1 para comparar.".into());
+        s.review.of(id).error = Some("Could not find commit 4f2c9e1 to compare with.".into());
     }
 }
 
@@ -48,7 +48,7 @@ pub fn split(s: &mut State) {
 pub fn comment(s: &mut State) {
     let Some(id) = here(s) else { return };
     s.review.comment(id, LineRange::line(1, LineRef::new(Side::New, 12)));
-    s.review.write_first(id, "A validade devia vir da configuração, não de quem constrói.");
+    s.review.write_first(id, "The lifetime should come from the settings, not from the caller.");
 }
 
 pub fn form(s: &mut State) {
@@ -57,13 +57,17 @@ pub fn form(s: &mut State) {
     }
 }
 
+fn stopped(action: Action, kind: HandoffErrorKind, message: &str) -> Stage {
+    Stage::Failed(action, HandoffError { kind, message: message.into() })
+}
+
 pub fn conflict(s: &mut State) {
     form(s);
     if let Some(id) = here(s) {
         handoff::choose(s, id, Delivery::Merge);
     }
-    let error = "Há conflito com a main em src/sessao.rs e Cargo.toml. O merge foi desfeito.";
-    stage(s, Stage::Failed(Action::Deliver(Delivery::Merge), error.into()));
+    let error = "Conflict with main in src/session.rs and Cargo.toml. The merge was undone.";
+    stage(s, stopped(Action::Deliver(Delivery::Merge), HandoffErrorKind::Conflict, error));
 }
 
 pub fn running(s: &mut State) {
@@ -86,16 +90,16 @@ pub fn merged(s: &mut State) {
 }
 
 pub fn diverged(s: &mut State) {
-    let error = "A branch overworld/tela-de-login mudou nos dois PCs. Nada foi sobrescrito.";
-    stage(s, Stage::Failed(Action::Push, error.into()));
+    let error = "The branch overworld/login-screen changed on both computers. Nothing was overwritten.";
+    stage(s, stopped(Action::Push, HandoffErrorKind::Diverged, error));
 }
 
 /// As long as git gets when a hook speaks.
 pub fn long_error(s: &mut State) {
     form(s);
-    let files: String = (1..=30).map(|i| format!("\n  src/telas/conta/campo_{i:02}.rs: formatação")).collect();
-    let error = format!("O hook de pre-commit recusou o commit:{files}");
-    stage(s, Stage::Failed(Action::Deliver(Delivery::PullRequest), error));
+    let files: String = (1..=30).map(|i| format!("\n  src/screens/account/field_{i:02}.rs: formatting")).collect();
+    let error = format!("The pre-commit hook refused the commit:{files}");
+    stage(s, stopped(Action::Deliver(Delivery::PullRequest), HandoffErrorKind::Other, &error));
 }
 
 /// Files without text, long paths, and more files than fit in the list.
@@ -108,18 +112,18 @@ pub fn many(s: &mut State) {
         added,
         removed,
     };
-    let lock: String = (0..1_400).map(|i| format!("pacote {i}\n")).collect();
+    let lock: String = (0..1_400).map(|i| format!("package {i}\n")).collect();
     let mut files = vec![
-        file("assets/produto.webp".into(), "(arquivo binário, 212 KB)", "(arquivo binário, 96 KB)", 0, 0),
-        file("fixtures/pedidos.json".into(), "", "(arquivo grande demais para mostrar, 4,2 MB)", 81_204, 0),
+        file("assets/product.webp".into(), "(binary file, 212 KB)", "(binary file, 96 KB)", 0, 0),
+        file("fixtures/orders.json".into(), "", "(file too large to show, 4.2 MB)", 81_204, 0),
         file("Cargo.lock".into(), "", &lock, 1_400, 0),
-        file("web/antigo.ts".into(), "export const antigo = true\n", "", 0, 1),
+        file("web/legacy.ts".into(), "export const legacy = true\n", "", 0, 1),
         file("web/.gitkeep".into(), "", "", 0, 0),
     ];
     for i in 1..=14 {
-        let path = format!("crates/loja/src/telas/conta/enderecos/formulario/campo_{i:02}.rs");
-        let after = format!("pub const ORDEM: u8 = {i};\n");
-        files.push(file(path, "pub const ORDEM: u8 = 0;\n", &after, 1, 1));
+        let path = format!("crates/shop/src/screens/account/addresses/form/field_{i:02}.rs");
+        let after = format!("pub const ORDER: u8 = {i};\n");
+        files.push(file(path, "pub const ORDER: u8 = 0;\n", &after, 1, 1));
     }
     s.apply(Event::Diff { thread: id, files });
 }

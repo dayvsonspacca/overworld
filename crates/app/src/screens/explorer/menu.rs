@@ -35,19 +35,19 @@ pub fn around(s: &State, t: Look, body: El, layer: &mut Vec<El>) -> El {
             })
         };
         if let Some(whole) = whole {
-            menu = menu.item(copy("Copiar caminho", whole));
+            menu = menu.item(copy("Copy path", whole));
         }
-        menu = menu.item(copy("Copiar caminho relativo", path.clone()));
+        menu = menu.item(copy("Copy relative path", path.clone()));
         if *place == Place::Tab {
             let (this, kept) = (path.clone(), path.clone());
             let alone = s.explorer.files(id).tabs.len() < 2;
             menu = menu
                 .separator()
-                .item(MenuItem::new("Fechar").shortcut("Ctrl+W").on_select(move |s: &mut State| {
+                .item(MenuItem::new("Close").shortcut("Ctrl+W").on_select(move |s: &mut State| {
                     close(s, id, &this);
                     s.explorer.menu = None;
                 }))
-                .item(MenuItem::new("Fechar as outras").disabled(alone).on_select(move |s: &mut State| {
+                .item(MenuItem::new("Close the others").disabled(alone).on_select(move |s: &mut State| {
                     s.explorer.files_mut(id).close_others(&kept);
                     super::load(s, id);
                     s.explorer.menu = None;

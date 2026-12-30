@@ -103,7 +103,7 @@ pub fn settled(t: Look, q: &Question) -> El {
     });
     let (mark, words, ink) = match answer {
         Some(answer) => (&icons::CHECK, answer, t.c.text_base),
-        None => (&icons::COMMENT, "Sem resposta".to_owned(), t.c.text_muted),
+        None => (&icons::COMMENT, "No answer".to_owned(), t.c.text_muted),
     };
     let asked = q.text.split("\n\n").next().unwrap_or_default().to_owned();
     row()
@@ -146,14 +146,14 @@ pub fn form(s: &State, t: Look, thread: ThreadId, message: &Message, q: &Questio
 
     let ready = ready(q, Some(form)).is_some();
     let numbers = (q.options.len() + usize::from(q.free_text)).min(9);
-    let hint = if numbers > 1 { format!("1 a {numbers} escolhe, Enter responde") } else { "Enter responde".to_owned() };
+    let hint = if numbers > 1 { format!("1 to {numbers} to choose, Enter to answer") } else { "Enter to answer".to_owned() };
     let foot = row()
         .w_full()
         .pl(10.0)
         .center_y()
         .justify_between()
         .child(text(hint).font(t.ty.text_xsmall).color(t.c.text_muted))
-        .child(turn_button(t, "Responder", ready, move |s, tx| {
+        .child(turn_button(t, "Answer", ready, move |s, tx| {
             send(s, thread, tx);
         }));
 
@@ -232,7 +232,7 @@ fn option(t: Look, thread: ThreadId, i: usize, chosen: bool, label: &str, detail
 
 fn own_words(t: Look, thread: ThreadId, q: &Question, form: &Form) -> El {
     let (id, i) = (q.id, q.options.len());
-    let hint = if q.options.is_empty() { "Escreva a resposta" } else { "Outra resposta" };
+    let hint = if q.options.is_empty() { "Write your answer" } else { "Another answer" };
     let field = TextArea::new(&form.own)
         .plain()
         .width(None)
@@ -274,7 +274,7 @@ mod tests {
 
     fn asked() -> (State, ThreadId) {
         let mut s = demo::state();
-        let id = demo::thread_named(&s, "Tela de login").unwrap();
+        let id = demo::thread_named(&s, "Login screen").unwrap();
         s.open_thread(id);
         s.pump();
         (s, id)
@@ -298,7 +298,7 @@ mod tests {
             MessageBody::Question(q) if q.id == question => q.answer.clone(),
             _ => None,
         });
-        assert_eq!(answer.as_deref(), Some("sessao"));
+        assert_eq!(answer.as_deref(), Some("session"));
     }
 
     #[test]
@@ -307,7 +307,7 @@ mod tests {
         let q = pending(&s, id).unwrap().clone();
         assert!(press(&mut s, id, Key::Text("4".into())));
         assert_eq!(ready(&q, s.chat.forms.get(&q.id)), None);
-        s.chat.forms.get_mut(&q.id).unwrap().own = TextEdit::new("7 dias ");
-        assert_eq!(ready(&q, s.chat.forms.get(&q.id)).as_deref(), Some("7 dias"));
+        s.chat.forms.get_mut(&q.id).unwrap().own = TextEdit::new("7 days ");
+        assert_eq!(ready(&q, s.chat.forms.get(&q.id)).as_deref(), Some("7 days"));
     }
 }

@@ -49,34 +49,34 @@ fn seeds() -> Vec<Seed> {
     use ThreadState::{Finished, Idle, WaitingForUser, Working};
     let seed = |project, title, state, age, branch| Seed { project, title, state, age, branch };
     vec![
-        seed(0, "Tela de login", WaitingForUser, 2 * MINUTE, Some("tela-de-login")),
-        seed(0, "Carrinho perde itens ao recarregar", Working, 20_000, Some("carrinho-perde-itens")),
-        seed(1, "Portão recusa worktree criada pelo agente", Finished, 14 * MINUTE, Some("portao-worktree")),
-        seed(2, "Webhook do Pix chega duplicado", ThreadState::Failed("a conexão com o Claude caiu".into()), 48 * MINUTE, Some("pix-duplicado")),
-        seed(0, "Trocar Webpack por Vite", Idle, 3 * HOUR, Some("vite")),
-        seed(1, "Como o Rune desenha texto?", Idle, 5 * HOUR, None),
-        seed(2, "Relatório mensal em CSV", WaitingForUser, 7 * HOUR, Some("relatorio-csv")),
-        seed(3, "Atalhos do Hyprland para o notebook", Idle, DAY + 2 * HOUR, None),
-        seed(1, "Medir memória com 20 threads abertas", Idle, 2 * DAY, Some("medir-memoria")),
-        seed(0, "Página de produto lenta no celular", Idle, 4 * DAY, Some("produto-lento")),
-        seed(2, "Atualizar para o Axum 0.9", Idle, 16 * DAY, Some("axum-0-9")),
+        seed(0, "Login screen", WaitingForUser, 2 * MINUTE, Some("login-screen")),
+        seed(0, "Cart loses items on reload", Working, 20_000, Some("cart-loses-items")),
+        seed(1, "Gate refuses worktrees made by the agent", Finished, 14 * MINUTE, Some("gate-worktree")),
+        seed(2, "Pix webhook arrives twice", ThreadState::Failed("the connection to Claude dropped".into()), 48 * MINUTE, Some("pix-duplicate")),
+        seed(0, "Replace Webpack with Vite", Idle, 3 * HOUR, Some("vite")),
+        seed(1, "How does Rune draw text?", Idle, 5 * HOUR, None),
+        seed(2, "Monthly report as CSV", WaitingForUser, 7 * HOUR, Some("monthly-csv")),
+        seed(3, "Hyprland shortcuts for the laptop", Idle, DAY + 2 * HOUR, None),
+        seed(1, "Measure memory with 20 open threads", Idle, 2 * DAY, Some("measure-memory")),
+        seed(0, "Slow product page on phones", Idle, 4 * DAY, Some("slow-product")),
+        seed(2, "Upgrade to Axum 0.9", Idle, 16 * DAY, Some("axum-0-9")),
     ]
 }
 
 impl Data {
     #[must_use]
     pub fn sample(now: Timestamp) -> Self {
-        let home = PathBuf::from("/home/dayvson/Projetos");
+        let home = PathBuf::from("/home/ana/Projects");
         let project = |name: &str, remote: bool| Project {
             id: ProjectId::new(),
             name: name.into(),
             path: home.join(name),
-            remote: remote.then(|| format!("github.com/dayvson/{name}")),
+            remote: remote.then(|| format!("github.com/ana/{name}")),
         };
         let projects = vec![
-            project("loja-web", true),
+            project("web-shop", true),
             project("overworld", true),
-            project("api-pagamentos", true),
+            project("payments-api", true),
             project("dotfiles", false),
         ];
         let mut threads = Vec::new();
@@ -105,7 +105,7 @@ impl Data {
 
 fn worktree(project: &str, branch: &str) -> Worktree {
     Worktree {
-        path: PathBuf::from(format!("/home/dayvson/.local/share/overworld/worktrees/{project}/{branch}")),
+        path: PathBuf::from(format!("/home/ana/.local/share/overworld/worktrees/{project}/{branch}")),
         branch: format!("overworld/{branch}"),
         base: "4f2c9e1".into(),
     }
@@ -136,8 +136,8 @@ fn worktrees(projects: &[Project], threads: &[Thread]) -> Vec<WorktreeInfo> {
         project: projects[0].id,
         thread: None,
         worktree: Worktree {
-            path: PathBuf::from("/home/dayvson/Projetos/loja-web-teste"),
-            branch: "teste-antigo".into(),
+            path: PathBuf::from("/home/ana/Projects/web-shop-test"),
+            branch: "old-test".into(),
             base: "a81d03b".into(),
         },
         size_bytes: 903 * MB,

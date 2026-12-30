@@ -141,7 +141,7 @@ pub fn popup(s: &State, t: Look, thread: ThreadId, layer: &mut Vec<El>) {
     let list = col()
         .key("mention")
         .role("listbox")
-        .label("Arquivos do projeto")
+        .label("Project files")
         .w(420.0)
         .padding(4.0)
         .fill(t.c.layer_01)
@@ -166,27 +166,27 @@ mod tests {
 
     #[test]
     fn a_mention_starts_a_word() {
-        assert_eq!(query(&at_end("olha @src/lo")), Some(Query { start: 5, text: "src/lo" }));
+        assert_eq!(query(&at_end("see @src/lo")), Some(Query { start: 4, text: "src/lo" }));
         assert_eq!(query(&at_end("(@")), Some(Query { start: 1, text: "" }));
-        assert_eq!(query(&at_end("ana@loja.com")), None);
-        assert_eq!(query(&at_end("@login.rs pronto")), None);
+        assert_eq!(query(&at_end("ana@shop.com")), None);
+        assert_eq!(query(&at_end("@login.rs done")), None);
     }
 
     #[test]
     fn names_win_over_folders() {
-        let files: Vec<String> = ["src/login/mod.rs", "web/tela-login.ts", "src/telas/login.rs", "logo.svg", "src/lib/origem.rs"]
+        let files: Vec<String> = ["src/login/mod.rs", "web/page-login.ts", "src/screens/login.rs", "logo.svg", "src/lib/order.rs"]
             .map(String::from)
             .to_vec();
-        assert_eq!(matching(&files, "login"), ["src/telas/login.rs", "web/tela-login.ts", "src/login/mod.rs"]);
+        assert_eq!(matching(&files, "login"), ["src/screens/login.rs", "web/page-login.ts", "src/login/mod.rs"]);
         assert_eq!(matching(&files, "LGS").first(), Some(&"logo.svg"));
         assert!(matching(&files, "xyz").is_empty());
     }
 
     #[test]
     fn picking_replaces_what_was_typed() {
-        let mut edit = at_end("muda @lo");
-        insert(&mut edit, "src/telas/login.rs");
-        assert_eq!(edit.text, "muda @src/telas/login.rs ");
+        let mut edit = at_end("edit @lo");
+        insert(&mut edit, "src/screens/login.rs");
+        assert_eq!(edit.text, "edit @src/screens/login.rs ");
         assert_eq!(edit.focus, edit.text.len());
     }
 }
