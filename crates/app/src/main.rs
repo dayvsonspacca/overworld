@@ -72,7 +72,7 @@ fn main() {
         return app.run();
     }
     let handle = app.handle();
-    app.init(move || start(handle)).keep_running().run();
+    app.init(move || start(handle)).run();
 }
 
 fn start(handle: AppHandle<State>) -> State {

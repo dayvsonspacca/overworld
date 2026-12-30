@@ -1,6 +1,6 @@
 //! What the agent did between two paragraphs: one line that sums it up, and the calls behind it.
 
-use overworld_core::model::{Message, ThreadId, ToolCall, ToolKind, ToolState};
+use overworld_core::model::{Message, MessageBody, ThreadId, ToolCall, ToolKind, ToolState};
 use rune::{Cursor, El, Icon, ScrollSpec, col, icon, row, text};
 use rune_kit::ScrollBar;
 
@@ -20,11 +20,16 @@ pub fn group_key(first: &Message) -> String {
     format!("{:?}/group", first.id)
 }
 
-/// `messages` are the calls of the group.
+/// `messages` are the calls of the group, perhaps with agent messages not written yet among them.
 pub fn group(s: &State, t: Look, thread: ThreadId, messages: &[Message]) -> El {
-    let calls = || messages.iter().zip(turns::calls(messages));
+    let calls = || {
+        messages.iter().filter_map(|m| match &m.body {
+            MessageBody::Tool(call) => Some((m, call)),
+            _ => None,
+        })
+    };
     let block = col().key("tools").w_full();
-    let alone = messages.len() == 1;
+    let alone = calls().count() == 1;
     let summary = if alone { None } else { turns::summary(turns::calls(messages)) };
     let Some(summary) = summary else {
         return block.children(calls().map(|(m, call)| self::call(s, t, &format!("{:?}", m.id), call, super::is_running(s, thread, m))));
@@ -33,8 +38,9 @@ pub fn group(s: &State, t: Look, thread: ThreadId, messages: &[Message]) -> El {
     let open = s.chat.open.contains(&key);
     block.child(fold(t, &key, open, &summary)).children(
         calls()
-            .filter(|(_, call)| open || turns::stays_visible(call))
-            .map(|(m, call)| self::call(s, t, &format!("{:?}", m.id), call, super::is_running(s, thread, m))),
+            .enumerate()
+            .filter(|(i, (_, call))| open || turns::stays_visible(call, turns::calls(messages).skip(i + 1)))
+            .map(|(_, (m, call))| self::call(s, t, &format!("{:?}", m.id), call, super::is_running(s, thread, m))),
     )
 }
 

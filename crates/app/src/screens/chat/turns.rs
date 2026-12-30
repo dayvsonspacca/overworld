@@ -52,10 +52,17 @@ pub fn calls(messages: &[Message]) -> impl Iterator<Item = &ToolCall> {
     })
 }
 
-/// What a folded group still shows: what is happening now and what did not work.
+/// What a folded group still shows: what is happening now and what did not work. A failure that a
+/// `later` run of the same call fixed is not news: alone, it would contradict what comes next.
 #[must_use]
-pub fn stays_visible(call: &ToolCall) -> bool {
-    call.state != ToolState::Done
+pub fn stays_visible<'a>(call: &ToolCall, mut later: impl Iterator<Item = &'a ToolCall>) -> bool {
+    match call.state {
+        ToolState::Done => false,
+        ToolState::Running | ToolState::Denied => true,
+        ToolState::Failed => {
+            !later.any(|l| l.state == ToolState::Done && l.kind == call.kind && l.title == call.title)
+        }
+    }
 }
 
 /// "Leu 3 arquivos, editou 2 e rodou 1 comando", in the order things first happened. `None` while
@@ -211,6 +218,16 @@ mod tests {
         assert_eq!(said(&[call(Read, "a", Done), call(Read, "a", Done)]), "Leu 1 arquivo");
         assert_eq!(said(&[call(Command, "x", Failed), call(Edit, "a", Failed)]), "Rodou 1 comando");
         assert_eq!(summary([call(Command, "x", Running), call(Command, "y", Denied)].iter()), None);
+    }
+
+    #[test]
+    fn a_failure_fixed_by_a_later_run_folds_away() {
+        let failed = call(Command, "cargo test", Failed);
+        let shows = |later: &[ToolCall]| stays_visible(&failed, later.iter());
+        assert!(shows(&[]));
+        assert!(shows(&[call(Command, "cargo fmt", Done), call(Command, "cargo test", Failed)]));
+        assert!(!shows(&[call(Edit, "a", Done), call(Command, "cargo test", Done)]));
+        assert!(stays_visible(&call(Command, "x", Denied), [call(Command, "x", Done)].iter()));
     }
 
     #[test]
