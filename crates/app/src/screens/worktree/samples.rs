@@ -14,6 +14,13 @@ pub fn asking(s: &mut State) {
     select_candidates(s);
     let paths = candidates(s).iter().map(|w| w.worktree.path.clone()).collect();
     ask(s, paths);
+    s.pump();
+}
+
+/// The confirmation, before the new list.
+pub fn checking(s: &mut State) {
+    asking(s);
+    s.worktree.cleaning.checking = true;
 }
 
 /// Deleting, before the answer.

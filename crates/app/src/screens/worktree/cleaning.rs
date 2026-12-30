@@ -15,6 +15,8 @@ pub struct Cleaning {
     pub selected: HashSet<PathBuf>,
     /// What the open confirmation is about.
     pub asking: Option<Vec<PathBuf>>,
+    /// The confirmation waits for a list made after it opened.
+    pub checking: bool,
     /// Lists asked for and not arrived, which must not count as answers to a deletion.
     pub refreshing: usize,
     pub running: Option<Running>,
@@ -101,7 +103,7 @@ pub fn rows(s: &State) -> &[WorktreeInfo] {
     }
 }
 
-fn among<'a>(s: &'a State, wanted: impl Fn(&Path) -> bool) -> Vec<&'a WorktreeInfo> {
+fn among(s: &State, wanted: impl Fn(&Path) -> bool) -> Vec<&WorktreeInfo> {
     rows(s).iter().filter(|w| wanted(&w.worktree.path) && !busy(s, w)).collect()
 }
 
@@ -146,7 +148,8 @@ pub fn ask(s: &mut State, paths: Vec<PathBuf>) {
     let cleaning = &mut s.worktree.cleaning;
     (cleaning.done, cleaning.error) = (None, None);
     cleaning.asking = Some(paths);
-    // What would be lost has to be what is there now, not when the tool was opened.
+    // What the user agrees to lose has to be what is there now, not when the tool was opened.
+    cleaning.checking = true;
     refresh(s);
 }
 
@@ -159,6 +162,9 @@ pub fn refresh(s: &mut State) {
 }
 
 pub fn delete_asked(s: &mut State) {
+    if s.worktree.cleaning.checking {
+        return;
+    }
     let paths: Vec<PathBuf> = asked(s).iter().map(|w| w.worktree.path.clone()).collect();
     s.worktree.cleaning.asking = None;
     delete(s, &paths);
@@ -172,6 +178,7 @@ fn delete(s: &mut State, paths: &[PathBuf]) {
     }
     let going = among(s, |p| paths.iter().any(|x| x == p));
     let bytes = going.iter().map(|w| w.size_bytes).sum();
+    let paths = going.iter().map(|w| w.worktree.path.clone()).collect();
     let (safe, losing): (Vec<_>, Vec<_>) = going.into_iter().partition(|w| Loss::of(w).is_none());
     let commands: Vec<Command> = [(safe, false), (losing, true)]
         .into_iter()
@@ -186,7 +193,7 @@ fn delete(s: &mut State, paths: &[PathBuf]) {
     }
     let cleaning = &mut s.worktree.cleaning;
     (cleaning.done, cleaning.error) = (None, None);
-    cleaning.running = Some(Running { paths: paths.to_vec(), bytes, answers: commands.len() });
+    cleaning.running = Some(Running { paths, bytes, answers: commands.len() });
     for command in commands {
         s.send(command);
     }
@@ -196,6 +203,7 @@ fn delete(s: &mut State, paths: &[PathBuf]) {
 pub fn listed(cleaning: &mut Cleaning, rows: &[WorktreeInfo]) {
     let refreshed = cleaning.refreshing > 0;
     cleaning.refreshing = cleaning.refreshing.saturating_sub(1);
+    cleaning.checking = false;
     let is_there = |p: &PathBuf| rows.iter().any(|w| w.worktree.path == *p);
     cleaning.selected.retain(is_there);
     if let Some(asking) = &mut cleaning.asking {
@@ -219,13 +227,16 @@ pub fn listed(cleaning: &mut Cleaning, rows: &[WorktreeInfo]) {
     }
 }
 
-/// Something failed. Returns whether it was the deletion.
+/// Something failed, and the contract does not say what. Counts as the deletion under way, or as
+/// the check before one, which then does not happen. Returns whether there was a deletion.
 pub fn failed(cleaning: &mut Cleaning, error: &str) -> bool {
     let was_running = cleaning.running.take().is_some();
-    if was_running {
+    let was_checking = std::mem::take(&mut cleaning.checking);
+    if was_checking {
+        cleaning.asking = None;
+    }
+    if was_running || was_checking {
         cleaning.error = Some(error.to_owned());
-    } else {
-        cleaning.refreshing = cleaning.refreshing.saturating_sub(1);
     }
     was_running
 }
@@ -287,6 +298,9 @@ mod tests {
         delete_selected(&mut s);
         assert!(removals(&spy).is_empty(), "asks first");
         delete_asked(&mut s);
+        assert!(removals(&spy).is_empty(), "waits for what is there now");
+        s.apply(Event::Worktrees(vec![info("limpa", 0, 0, None), info("suja", 5, 0, None)]));
+        delete_asked(&mut s);
         assert_eq!(removals(&spy), [(vec!["limpa".into()], false), (vec!["suja".into()], true)]);
     }
 
@@ -322,8 +336,18 @@ mod tests {
         s.threads.push(thread);
         assert!(candidates(&s).is_empty());
         ask(&mut s, vec!["viva".into()]);
+        s.worktree.cleaning.checking = false;
         delete_asked(&mut s);
         assert!(removals(&spy).is_empty());
+    }
+
+    #[test]
+    fn a_failed_check_deletes_nothing() {
+        let (mut s, spy) = state(vec![info("suja", 4, 0, None)]);
+        ask(&mut s, vec!["suja".into()]);
+        s.apply(Event::Error("O disco sumiu.".into()));
+        delete_asked(&mut s);
+        assert!(s.worktree.cleaning.asking.is_none() && removals(&spy).is_empty());
     }
 
     #[test]

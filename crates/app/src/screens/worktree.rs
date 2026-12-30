@@ -44,6 +44,10 @@ pub fn on_event(s: &mut State, event: &Event) {
         Event::Worktrees(rows) => {
             cleaning::listed(&mut s.worktree.cleaning, rows);
             s.worktree.listing = Listing::Ready(rows.clone());
+            // Said here already, so not over the whole window too.
+            if s.open_tool() == Some(Tool::Worktree) && s.error == s.worktree.cleaning.error {
+                s.error = None;
+            }
         }
         Event::Error(error) => {
             if cleaning::failed(&mut s.worktree.cleaning, error) {

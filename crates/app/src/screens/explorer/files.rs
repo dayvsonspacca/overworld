@@ -50,7 +50,7 @@ pub struct Tab {
 
 pub enum Content {
     Loading,
-    Text(TextEdit),
+    Text(Box<TextEdit>),
     Failed(String),
 }
 
@@ -78,7 +78,7 @@ impl Tab {
             edit.focused = old.focused;
         }
         self.numbers = numbers(edit.text.split('\n').count());
-        self.content = Content::Text(edit);
+        self.content = Content::Text(Box::new(edit));
     }
 }
 

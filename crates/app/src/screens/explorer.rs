@@ -82,7 +82,11 @@ pub fn on_event(s: &mut State, event: &Event) {
         Event::OpenTool { thread, tool: Tool::Explorer, files } if !files.is_empty() => {
             let root = s.thread(*thread).and_then(|t| root(s, t));
             let paths = files.iter().map(|f| files::relative(f, root.as_deref()));
-            s.explorer.files_mut(*thread).open_all(paths.collect());
+            let paths = paths.collect();
+            // The agent may have just written what it wants to show.
+            let open = s.explorer.files_mut(*thread);
+            open.outdate();
+            open.open_all(paths);
             load(s, *thread);
         }
         Event::ThreadChanged(now) => {

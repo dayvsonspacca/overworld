@@ -14,6 +14,7 @@ pub fn view(s: &State, t: Look, layer: &mut Vec<El>) {
     if going.is_empty() {
         return;
     }
+    let checking = s.worktree.cleaning.checking;
     let loss = Loss::total(going.iter().copied());
     let back = bytes(going.iter().map(|w| w.size_bytes).sum());
     let (losing, safe): (Vec<&WorktreeInfo>, Vec<&WorktreeInfo>) = going.iter().partition(|w| !Loss::of(w).is_none());
@@ -58,8 +59,9 @@ pub fn view(s: &State, t: Look, layer: &mut Vec<El>) {
                 .autofocus(),
         )
         .child(
-            Button::new(delete_label(going.len(), loss))
+            Button::new(if checking { "Conferindo o que mudou".to_owned() } else { delete_label(going.len(), loss) })
                 .variant(ButtonVariant::Danger)
+                .disabled(checking)
                 .on_press(delete_asked)
                 .build(t)
                 .key("delete-asked"),
