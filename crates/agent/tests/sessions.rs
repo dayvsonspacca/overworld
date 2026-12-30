@@ -7,7 +7,7 @@ use std::time::Duration;
 use overworld_agent::{
     Agent, Opened, Prompt, PromptError, Session, SessionOptions, StopReason, Update,
 };
-use overworld_core::model::{Question, ToolKind, ToolState};
+use overworld_core::model::{Model, Question, ToolKind, ToolState};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
 
@@ -81,7 +81,9 @@ async fn opens_with_models_and_asks_permission_by_itself() {
 
     let models = |current: &str| Update::Models {
         current: Some(current.into()),
-        available: vec!["opus".into(), "haiku".into()],
+        available: [("opus", "Opus"), ("haiku", "Haiku")]
+            .map(|(id, name)| Model { id: id.into(), name: name.into() })
+            .to_vec(),
     };
     assert_eq!(updates.recv().await, Some(models("opus")));
     assert_eq!(updates.recv().await, Some(Update::Title("Título".into())));

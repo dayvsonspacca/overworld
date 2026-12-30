@@ -13,7 +13,7 @@ fn prefer(model: Option<&str>) -> Command {
 fn told(ide: &Ide) -> Vec<(Option<&str>, Vec<&str>)> {
     let told = ide.log.iter().filter_map(|event| match event {
         Event::Settings { settings, models } => {
-            Some((settings.default_model.as_deref(), models.iter().map(String::as_str).collect()))
+            Some((settings.default_model.as_deref(), models.iter().map(|model| model.id.as_str()).collect()))
         }
         _ => None,
     });

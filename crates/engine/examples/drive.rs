@@ -3,7 +3,7 @@
 //! Commands, each waiting for the thread to stop before the next one:
 //!   add PATH | new TEXT | say TEXT | open | retry | diff | deliver TEXT | push | pull | pushmain
 //!   worktrees | branches | continue BRANCH | cancel-after SECONDS TEXT
-//!   sleep SECONDS
+//!   default MODEL | remove | sleep SECONDS
 //!
 //!   --model M     of new threads
 //!   --deny        refuses the permissions, instead of giving them
@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use overworld_core::engine::{Command, Engine, Event};
-use overworld_core::model::{Delivery, MessageBody, ProjectId, ThreadId, ThreadState};
+use overworld_core::model::{Delivery, MessageBody, ProjectId, Settings, ThreadId, ThreadState};
 
 fn main() -> ExitCode {
     if let Some(code) = overworld_engine::run_hook_if_requested() {
@@ -147,6 +147,19 @@ fn drive() -> Result<()> {
                 engine.send(Command::AddProject { path: value()?.into() });
                 seen.until(engine, |_, event| {
                     matches!(event, Event::Projects(_) | Event::Error { .. })
+                })?;
+            }
+            "remove" => {
+                engine.send(Command::RemoveProject { project: project()? });
+                seen.until(engine, |_, event| {
+                    matches!(event, Event::Projects(_) | Event::Error { .. })
+                })?;
+            }
+            "default" => {
+                let default_model = Some(value()?);
+                engine.send(Command::ChangeSettings(Settings { default_model }));
+                seen.until(engine, |_, event| {
+                    matches!(event, Event::Settings { .. } | Event::Error { .. })
                 })?;
             }
             "new" => {

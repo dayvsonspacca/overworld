@@ -14,7 +14,7 @@ use rune_kit::{
 use super::{Fit, mention, question, transcript};
 use crate::components::icon_button;
 use crate::icons;
-use crate::screens::connections::model_name;
+use crate::screens::connections::{model_label, model_name};
 use crate::state::State;
 use crate::theme::Look;
 
@@ -293,8 +293,8 @@ fn context(t: Look, usage: Usage, fit: Fit) -> Option<El> {
 fn model(s: &State, t: Look, thread: &Thread, layer: &mut Vec<El>) -> Option<El> {
     let id = thread.id;
     let models = s.models.get(&id).filter(|m| !m.is_empty())?;
-    let current = thread.model.clone().unwrap_or_else(|| "Model".into());
-    let trigger = Button::new(model_name(&current).to_owned())
+    let current = thread.model.as_deref().map_or("Model", |id| model_label(models, id));
+    let trigger = Button::new(current.to_owned())
         .variant(ButtonVariant::GhostMuted)
         .control_size(ControlSize::Small)
         .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, 12.0).color(ink))
@@ -307,11 +307,12 @@ fn model(s: &State, t: Look, thread: &Thread, layer: &mut Vec<El>) -> Option<El>
         .placement(Placement::TopEnd)
         .open(s.chat.models_open)
         .on_close(|s: &mut State| s.chat.models_open = false);
-    for name in models {
-        let picked = name.clone();
+    for model in models {
+        let picked = model.id.clone();
         menu = menu.item(
-            MenuItem::new(model_name(name).to_owned())
-                .radio(Some(name) == thread.model.as_ref())
+            MenuItem::new(model_name(&model.name).to_owned())
+                .key(model.id.clone())
+                .radio(Some(&model.id) == thread.model.as_ref())
                 .on_select(move |s: &mut State| {
                     s.send(Command::SetModel { thread: id, model: picked.clone() });
                     s.chat.models_open = false;

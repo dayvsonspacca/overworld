@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use overworld_core::engine::Event;
-use overworld_core::model::Settings;
+use overworld_core::model::{Model, Settings};
 use serde_json::Value;
 
 use crate::core::{Core, lock};
@@ -18,7 +18,7 @@ const MODELS_FILE: &str = "models.json";
 pub(crate) struct Preferences {
     settings: Settings,
     /// Offered the last time, to show before a session opens.
-    models: Vec<String>,
+    models: Vec<Model>,
 }
 
 impl Preferences {
@@ -74,11 +74,17 @@ impl Core {
         lock(&self.preferences).settings.default_model.clone()
     }
 
-    pub fn models(&self) -> Vec<String> {
+    pub fn models(&self) -> Vec<Model> {
         lock(&self.preferences).models.clone()
     }
 
-    pub fn set_models(&self, available: &[String]) {
+    /// What the agent calls the model, for the user to read.
+    pub fn model_name(&self, id: &str) -> String {
+        let models = self.models();
+        models.into_iter().find(|model| model.id == id).map_or_else(|| id.to_owned(), |model| model.name)
+    }
+
+    pub fn set_models(&self, available: &[Model]) {
         let mut preferences = lock(&self.preferences);
         if preferences.models != available {
             available.clone_into(&mut preferences.models);

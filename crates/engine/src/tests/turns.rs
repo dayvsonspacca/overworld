@@ -159,7 +159,7 @@ fn the_model_changes_from_the_next_message_on() {
     assert_eq!(world.agent.count(changed), 1);
     ide.open_thread(thread);
     ide.expect("the models", |event| {
-        matches!(event, Event::Models { available, .. } if available == &["opus", "haiku"])
+        matches!(event, Event::Models { available, .. } if available.iter().map(|m| m.name.as_str()).eq(["Opus", "Haiku"]))
             .then_some(())
     });
 }

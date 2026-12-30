@@ -5,13 +5,21 @@ use std::path::PathBuf;
 
 use overworld_core::engine::AgentStatus;
 use overworld_core::model::{
-    CleanupReason, Message, Project, ProjectId, Settings, Thread, ThreadId, ThreadState, Timestamp, Usage,
+    CleanupReason, Message, Model, Project, ProjectId, Settings, Thread, ThreadId, ThreadState, Timestamp, Usage,
     Worktree, WorktreeInfo,
 };
 
 use super::chat;
 
-pub const MODELS: [&str; 4] = ["Opus 5.6", "Sonnet 5.6", "Haiku 5.5", "Fable 5"];
+const MODELS: [(&str, &str); 4] =
+    [("opus", "Opus 5.6"), ("sonnet", "Sonnet 5.6"), ("haiku", "Haiku 5.5"), ("fable", "Fable 5")];
+
+/// The model the agent uses when nobody chooses.
+pub const USUAL_MODEL: &str = MODELS[0].0;
+
+pub fn models() -> Vec<Model> {
+    MODELS.map(|(id, name)| Model { id: id.into(), name: name.into() }).to_vec()
+}
 
 const MINUTE: i64 = 60_000;
 const HOUR: i64 = 60 * MINUTE;
@@ -24,7 +32,7 @@ pub struct Data {
     pub worktrees: Vec<WorktreeInfo>,
     pub agent: AgentStatus,
     pub settings: Settings,
-    pub models: Vec<String>,
+    pub models: Vec<Model>,
     /// Projects taken off the list. Everything about them stays.
     pub removed: HashSet<ProjectId>,
 }
@@ -99,7 +107,7 @@ impl Data {
                 parent: None,
                 title: seed.title.into(),
                 state: seed.state,
-                model: Some(MODELS[0].into()),
+                model: Some(USUAL_MODEL.into()),
                 worktree: seed.branch.map(|b| worktree(&project.name, b)),
                 updated_at: at,
                 usage: Some(Usage { context_used: 18_000 + 9_500 * i as u64, context_size: 200_000 }),
@@ -112,7 +120,7 @@ impl Data {
             messages,
             worktrees,
             agent: AgentStatus::Ready,
-            models: MODELS.map(String::from).to_vec(),
+            models: models(),
             ..Self::default()
         }
     }

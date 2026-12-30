@@ -6,7 +6,7 @@ use agent_client_protocol::v1::schema::{
     self as acp, ContentBlock, SessionConfigKind, SessionConfigOption, SessionConfigSelectOptions,
     SessionUpdate, ToolCallStatus,
 };
-use overworld_core::model::{Question, QuestionId, ToolCall, Usage};
+use overworld_core::model::{Model, Question, QuestionId, ToolCall, Usage};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::tools::{self, Refusal};
@@ -22,7 +22,7 @@ pub enum Update {
     QuestionClosed(QuestionId),
     Models {
         current: Option<String>,
-        available: Vec<String>,
+        available: Vec<Model>,
     },
     Usage(Usage),
     Title(String),
@@ -213,7 +213,7 @@ pub(crate) const MODEL: &str = "model";
 pub(crate) const MODE: &str = "mode";
 
 /// Current value and all the values of an option.
-pub(crate) fn select(options: &[SessionConfigOption], id: &str) -> Option<(String, Vec<String>)> {
+pub(crate) fn select(options: &[SessionConfigOption], id: &str) -> Option<(String, Vec<Model>)> {
     let option = options.iter().find(|option| &*option.id.0 == id)?;
     let SessionConfigKind::Select(select) = &option.kind else {
         return None;
@@ -227,7 +227,7 @@ pub(crate) fn select(options: &[SessionConfigOption], id: &str) -> Option<(Strin
     };
     let values = values
         .iter()
-        .map(|option| option.value.0.to_string())
+        .map(|option| Model { id: option.value.0.to_string(), name: option.name.clone() })
         .collect();
     Some((select.current_value.0.to_string(), values))
 }

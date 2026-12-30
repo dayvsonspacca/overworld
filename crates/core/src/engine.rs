@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 
 use crate::model::{
-    Delivery, FileDiff, FileEntry, Message, MessageId, Project, ProjectId, Provider, QuestionId,
+    Delivery, FileDiff, FileEntry, Message, MessageId, Model, Project, ProjectId, Provider, QuestionId,
     Settings, Thread, ThreadId, Tool, WorktreeInfo,
 };
 
@@ -65,7 +65,7 @@ pub enum Command {
 pub enum Event {
     /// `models` are those the agent offered the last time. Empty until the first session opens.
     /// Comes again when either changes.
-    Settings { settings: Settings, models: Vec<String> },
+    Settings { settings: Settings, models: Vec<Model> },
     Projects(Vec<Project>),
     Threads(Vec<Thread>),
     /// Created or changed.
@@ -75,7 +75,7 @@ pub enum Event {
     MessageChanged { thread: ThreadId, message: Message },
     /// Text appended to an agent message.
     MessageDelta { thread: ThreadId, message: MessageId, text: String },
-    Models { thread: ThreadId, available: Vec<String> },
+    Models { thread: ThreadId, available: Vec<Model> },
 
     /// The agent wants a tool on screen, with these files when it is the Explorer.
     OpenTool { thread: ThreadId, tool: Tool, files: Vec<String> },

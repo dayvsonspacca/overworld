@@ -10,7 +10,7 @@ mod tests;
 mod threads;
 
 use overworld_core::engine::{Command, Event};
-use overworld_core::model::{Settings, ThreadId};
+use overworld_core::model::{Model, Settings, ThreadId};
 use rune::{El, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 
@@ -28,7 +28,7 @@ pub struct Ui {
     /// What the engine keeps.
     saved: Settings,
     /// Models the agent offered the last time.
-    models: Vec<String>,
+    models: Vec<Model>,
     models_open: bool,
     /// The last choice, when it could not be saved, and why.
     unsaved: Option<(Settings, String)>,

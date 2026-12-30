@@ -2,7 +2,7 @@
 //! says when none of them can take a message.
 
 use overworld_core::engine::{AgentStatus, Command, Event};
-use overworld_core::model::{Provider, ThreadState};
+use overworld_core::model::{Model, Provider, ThreadState};
 use rune::{El, TextStyle, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Progress};
 
@@ -199,6 +199,11 @@ pub fn obstacle(s: &State, t: Look) -> Option<El> {
             )
             .children(button),
     )
+}
+
+/// How to call the model `id`: by its name when the agent said it.
+pub fn model_label<'a>(models: &'a [Model], id: &'a str) -> &'a str {
+    model_name(models.iter().find(|model| model.id == id).map_or(id, |model| &model.name))
 }
 
 /// A model's name without its maker's, which is the same for all of them.

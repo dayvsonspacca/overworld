@@ -9,7 +9,7 @@ use overworld_core::model::{
     Delivery, Message, MessageBody, MessageId, Project, ProjectId, Provider, Thread, ThreadId, ThreadState,
 };
 
-use super::data::{Data, MODELS};
+use super::data::{Data, USUAL_MODEL, models};
 use super::{chat, files, now};
 
 type Emit = Arc<dyn Fn(Event) + Send + Sync>;
@@ -107,7 +107,7 @@ impl Demo {
             parent: None,
             title: title.lines().next().unwrap_or_default().chars().take(60).collect(),
             state: ThreadState::Working,
-            model: chosen.or_else(|| Some(MODELS[0].into())),
+            model: chosen.or_else(|| Some(USUAL_MODEL.into())),
             worktree: None,
             updated_at: now(),
             usage: None,
@@ -210,7 +210,7 @@ impl Engine for Demo {
             Command::OpenThread { thread } => {
                 let messages = self.data().messages.get(&thread).cloned().unwrap_or_default();
                 emit(Event::Messages { thread, messages });
-                emit(Event::Models { thread, available: MODELS.map(String::from).to_vec() });
+                emit(Event::Models { thread, available: models() });
                 let unseen = self.data().threads.iter().any(|t| t.id == thread && t.state == ThreadState::Finished);
                 if unseen {
                     self.change(thread, |t| t.state = ThreadState::Idle);

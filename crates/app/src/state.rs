@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use overworld_core::engine::{AgentStatus, Command, Engine, Event};
 use overworld_core::model::{
-    Message, MessageBody, Project, ProjectId, Provider, Thread, ThreadId, ThreadState, Timestamp, Tool,
+    Message, MessageBody, Model, Project, ProjectId, Provider, Thread, ThreadId, ThreadState, Timestamp, Tool,
 };
 
 use crate::desktop;
@@ -60,7 +60,7 @@ pub struct State {
     pub threads: Vec<Thread>,
     /// Conversations opened so far.
     pub messages: HashMap<ThreadId, Vec<Message>>,
-    pub models: HashMap<ThreadId, Vec<String>>,
+    pub models: HashMap<ThreadId, Vec<Model>>,
     /// Only those the engine has already said something about.
     pub agents: HashMap<Provider, AgentStatus>,
     pub error: Option<String>,

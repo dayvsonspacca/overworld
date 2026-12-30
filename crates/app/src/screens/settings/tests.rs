@@ -1,4 +1,4 @@
-use overworld_core::model::{Project, Thread, ThreadState};
+use overworld_core::model::{Model, Project, Thread, ThreadState};
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 
 use super::*;
@@ -163,11 +163,11 @@ fn a_thread_created_meanwhile_is_where_the_user_goes_back_to() {
 fn a_failure_to_save_shows_until_the_next_answer() {
     let mut s = demo::state();
     show(&mut s);
-    let settings = Settings { default_model: Some("Haiku 5.5".into()) };
+    let settings = Settings { default_model: Some("haiku".into()) };
     let command = Some(Command::ChangeSettings(settings.clone()));
     s.apply(Event::Error { command, message: "The disk is full.".into() });
     assert!(s.settings.unsaved.is_some() && s.error.is_none());
-    let models = vec!["Another".to_owned()];
+    let models = vec![Model { id: "another".into(), name: "Another".into() }];
     s.apply(Event::Settings { settings: Settings::default(), models });
     assert!(s.settings.unsaved.is_some(), "only the models changed");
     s.send(Command::ChangeSettings(settings.clone()));

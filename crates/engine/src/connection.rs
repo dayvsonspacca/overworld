@@ -115,6 +115,7 @@ impl Slot {
                     thread.model = None;
                 }
             });
+            let wanted = core.model_name(wanted);
             self.notice(core, format!(
                 "The default model {wanted} could not be used, so the agent chose the model of \
                  this thread."

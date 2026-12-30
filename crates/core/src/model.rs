@@ -82,6 +82,14 @@ pub enum ThreadState {
     Failed(String),
 }
 
+/// A model the agent offers.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Model {
+    /// What `Thread::model` and `Settings::default_model` hold. Never shown when there is a name.
+    pub id: String,
+    pub name: String,
+}
+
 /// What the user chose for the whole app, on this machine.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {

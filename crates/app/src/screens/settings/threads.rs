@@ -8,7 +8,7 @@ use rune_kit::{Button, ButtonVariant, Menu, MenuItem, Placement};
 use super::section;
 use crate::components::problem;
 use crate::icons;
-use crate::screens::connections::model_name;
+use crate::screens::connections::model_label;
 use crate::state::State;
 use crate::theme::Look;
 
@@ -23,7 +23,7 @@ fn choose(s: &mut State, model: Option<String>) {
 
 /// The model saved, when it is not among those of the agent.
 fn withdrawn(s: &State) -> Option<&String> {
-    s.settings.saved.default_model.as_ref().filter(|saved| !s.settings.models.contains(saved))
+    s.settings.saved.default_model.as_ref().filter(|saved| !s.settings.models.iter().any(|model| model.id == **saved))
 }
 
 pub fn view(s: &State, t: Look, layer: &mut Vec<El>) -> El {
@@ -42,7 +42,7 @@ pub fn view(s: &State, t: Look, layer: &mut Vec<El>) -> El {
 fn models(s: &State, t: Look, layer: &mut Vec<El>) -> El {
     let ui = &s.settings;
     let saved = ui.saved.default_model.as_ref();
-    let name = saved.map_or(NO_CHOICE, |model| model_name(model)).to_owned();
+    let name = saved.map_or(NO_CHOICE, |id| model_label(&ui.models, id)).to_owned();
     let trigger = Button::new(name.clone())
         .variant(ButtonVariant::Neutral)
         .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, 12.0).color(ink))
@@ -64,8 +64,8 @@ fn models(s: &State, t: Look, layer: &mut Vec<El>) -> El {
         .on_close(|s: &mut State| s.settings.models_open = false)
         .item(item(NO_CHOICE, None))
         .separator();
-    for model in ui.models.iter().chain(withdrawn(s)) {
-        menu = menu.item(item(model_name(model), Some(model.clone())));
+    for id in ui.models.iter().map(|model| &model.id).chain(withdrawn(s)) {
+        menu = menu.item(item(model_label(&ui.models, id), Some(id.clone())));
     }
     menu.build(t, layer)
 }
@@ -80,7 +80,7 @@ mod tests {
     #[test]
     fn a_choice_reaches_the_threads_created_after_it() {
         let mut s = demo::state();
-        for (model, expected) in [(Some("Haiku 5.5"), "Haiku 5.5"), (None, "Opus 5.6")] {
+        for (model, expected) in [(Some("haiku"), "haiku"), (None, "opus")] {
             choose(&mut s, model.map(String::from));
             s.send(Command::NewThread { project: s.projects[3].id, prompt: expected.into() });
             s.pump();
