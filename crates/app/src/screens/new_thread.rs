@@ -1,21 +1,340 @@
 //! Nova thread: project, first message, or a remote branch to continue.
 
-use overworld_core::engine::Event;
-use rune::{Cx, El, col, text};
+mod branches;
+mod composer;
 
-use crate::state::State;
+use std::path::{Path, PathBuf};
+
+use overworld_core::engine::{Command, Event};
+use overworld_core::model::{Project, ProjectId, Thread};
+use rune::{Cursor, Cx, El, FileDialogOptions, Icon, TextEdit, Tx, col, icon, row, text};
+
+pub use composer::composer;
+
+use super::first_use;
+use crate::components::{page, problem};
+use crate::icons;
+use crate::state::{Route, State};
 use crate::theme::Look;
 
+/// Key of the field for the first message, on this screen and on Início.
+pub const PROMPT: &str = "prompt";
+
 #[derive(Default)]
-pub struct Ui;
+pub struct Ui {
+    pub draft: TextEdit,
+    /// What the user picked. [`chosen`] falls back to the project used last.
+    project: Option<ProjectId>,
+    pub projects_open: bool,
+    /// The project of a thread asked for that has not arrived yet.
+    creating: Option<ProjectId>,
+    error: Option<String>,
+    add: AddProject,
+    pub branches: branches::Ui,
+}
 
-pub fn on_event(_: &mut State, _: &Event) {}
+#[derive(Default)]
+enum AddProject {
+    #[default]
+    Idle,
+    Checking(PathBuf),
+    Failed(String),
+}
 
-pub fn view(_: &State, t: Look, _: &mut Cx<State>, _: &mut Vec<El>) -> El {
-    col().w_full().h_full().center().child(text("new_thread").font(t.ty.ui).color(t.c.text_faint))
+pub fn on_event(s: &mut State, event: &Event) {
+    match event {
+        // Without threads there is only one thing to do on Início: write.
+        Event::Projects(_) if !s.loaded => s.new_thread.draft.focused = s.threads.is_empty(),
+        Event::Projects(projects) => project_added(s, projects),
+        Event::ThreadChanged(thread) if is_created(s, thread) => {
+            s.new_thread.creating = None;
+            s.new_thread.draft = TextEdit::default();
+            s.new_thread.branches.close();
+            if matches!(s.route, Route::Home | Route::NewThread) {
+                s.open_thread(thread.id);
+            }
+        }
+        Event::RemoteBranches { project, branches } => s.new_thread.branches.arrived(*project, branches),
+        Event::Error(error) => failed(s, error),
+        _ => {}
+    }
+}
+
+fn is_created(s: &State, thread: &Thread) -> bool {
+    s.new_thread.creating == Some(thread.project) && thread.parent.is_none() && s.thread(thread.id).is_none()
+}
+
+/// The contract does not say which command an error answers, so it goes to the one in progress.
+fn failed(s: &mut State, error: &str) {
+    let ui = &mut s.new_thread;
+    if ui.creating.take().is_some() {
+        ui.error = Some(error.to_owned());
+    } else if matches!(ui.add, AddProject::Checking(_)) {
+        ui.add = AddProject::Failed(error.to_owned());
+    } else {
+        ui.branches.failed(error);
+    }
+}
+
+fn project_added(s: &mut State, projects: &[Project]) {
+    let AddProject::Checking(path) = &s.new_thread.add else { return };
+    let added = projects.iter().find(|p| s.project(p.id).is_none());
+    // Adding a known project again just picks it.
+    let picked = added.or_else(|| projects.iter().find(|p| path.starts_with(&p.path))).map(|p| p.id);
+    s.new_thread.add = AddProject::Idle;
+    if let Some(id) = picked {
+        pick_project(s, id);
+    }
 }
 
 /// Opens the screen, with `project` already chosen when it came from one.
-pub fn start(s: &mut State, _project: Option<overworld_core::model::ProjectId>) {
-    super::shell::go(s, crate::state::Route::NewThread);
+pub fn start(s: &mut State, project: Option<ProjectId>) {
+    // A message half written keeps the project it was written for.
+    if project.is_some() || s.new_thread.draft.text.trim().is_empty() {
+        s.new_thread.project = project;
+    }
+    s.new_thread.branches.close();
+    s.new_thread.draft.focused = true;
+    super::shell::go(s, Route::NewThread);
+}
+
+/// The project the thread goes to: the one picked, or the one used last.
+fn chosen(s: &State) -> Option<&Project> {
+    let picked = s.new_thread.project.and_then(|id| s.project(id));
+    picked.or_else(|| s.threads.iter().find_map(|x| s.project(x.project))).or_else(|| s.projects.first())
+}
+
+fn pick_project(s: &mut State, id: ProjectId) {
+    s.new_thread.project = Some(id);
+    if s.new_thread.branches.is_open() {
+        branches::load(s);
+    }
+}
+
+fn can_create(s: &State) -> bool {
+    let ui = &s.new_thread;
+    !ui.draft.text.trim().is_empty() && ui.creating.is_none() && chosen(s).is_some() && first_use::claude_ready(s)
+}
+
+fn create(s: &mut State, _: &mut Tx) {
+    let Some(project) = chosen(s).map(|p| p.id).filter(|_| can_create(s)) else { return };
+    let prompt = s.new_thread.draft.text.trim().to_owned();
+    wait_for_thread(s, project);
+    s.send(Command::NewThread { project, prompt });
+}
+
+fn wait_for_thread(s: &mut State, project: ProjectId) {
+    dismiss(s);
+    s.new_thread.creating = Some(project);
+}
+
+/// Asks for a folder and hands it to the engine.
+pub fn add_project(_: &mut State, tx: &mut Tx) {
+    let options = FileDialogOptions {
+        title: "Escolha a pasta do projeto".into(),
+        confirm_label: Some("Adicionar".into()),
+        ..FileDialogOptions::default()
+    };
+    tx.open_folder(options, |s: &mut State, answer, _| match answer {
+        Ok(Some(path)) => add_folder(s, path),
+        Ok(None) => {}
+        Err(error) => {
+            s.new_thread.add = AddProject::Failed(format!("Não deu para abrir a janela de pastas: {error}"));
+        }
+    });
+}
+
+fn add_folder(s: &mut State, path: PathBuf) {
+    dismiss(s);
+    s.new_thread.add = AddProject::Checking(path.clone());
+    s.send(Command::AddProject { path });
+}
+
+/// The folder being checked, while the engine has not answered.
+pub fn adding(s: &State) -> Option<&Path> {
+    if let AddProject::Checking(path) = &s.new_thread.add { Some(path) } else { None }
+}
+
+/// Why the last folder was refused.
+pub fn add_problem(s: &State, t: Look) -> Option<El> {
+    if let AddProject::Failed(e) = &s.new_thread.add { Some(problem(t, e, dismiss)) } else { None }
+}
+
+/// Whether one of the messages of this module already shows `error`.
+pub fn shows(s: &State, error: &str) -> bool {
+    s.new_thread.error.as_deref() == Some(error)
+        || matches!(&s.new_thread.add, AddProject::Failed(e) if e == error)
+}
+
+fn dismiss(s: &mut State) {
+    if s.error.as_deref().is_some_and(|e| shows(s, e)) {
+        s.error = None;
+    }
+    s.new_thread.error = None;
+    if matches!(s.new_thread.add, AddProject::Failed(_)) {
+        s.new_thread.add = AddProject::Idle;
+    }
+}
+
+pub fn view(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
+    let body = col()
+        .w_full()
+        .gap(16.0)
+        .child(text("Nova thread").role("heading").font(t.title).color(t.c.text_base).px(12.0))
+        .child(composer(s, t, layer, 4))
+        .child(
+            col()
+                .w_full()
+                .gap(2.0)
+                .child(option(
+                    t,
+                    &icons::BRANCH,
+                    "Continuar de uma branch",
+                    "Retoma o que você subiu de outro PC",
+                    Some(s.new_thread.branches.is_open()),
+                    branches::toggle,
+                ))
+                .children(branches::view(s, t))
+                .child(option(
+                    t,
+                    &icons::FILES,
+                    "Adicionar projeto",
+                    "Uma pasta com repositório git",
+                    None,
+                    add_project,
+                )),
+        );
+    page(cx, "new-thread", body)
+}
+
+/// Another way to start, under the composer. `open` marks one that unfolds in place.
+fn option(
+    t: Look,
+    glyph: &'static Icon,
+    label: &'static str,
+    about: &str,
+    open: Option<bool>,
+    f: fn(&mut State, &mut Tx),
+) -> El {
+    let line = row()
+        .key(label)
+        .role("button")
+        .w_full()
+        .h(40.0)
+        .px(12.0)
+        .gap(12.0)
+        .center_y()
+        .radius(t.radius.lg)
+        .hover(t.c.hover)
+        .cursor(Cursor::Pointer)
+        .focusable(true)
+        .focus_ring(2.0, 0.0, t.c.border_focus)
+        .on_press(f)
+        .child(icon(glyph, 16.0).color(t.c.icon_muted))
+        .child(text(label).font(t.ty.ui_medium).color(t.c.text_base))
+        .child(text(about.to_owned()).font(t.ty.text_small).color(t.c.text_faint).grow(1.0).min_w(0.0).truncate());
+    match open {
+        Some(open) => {
+            let sign = if open { &icons::CHEVRON_DOWN } else { &icons::CHEVRON_RIGHT };
+            line.expanded(open).child(icon(sign, 14.0).color(t.c.icon_faint))
+        }
+        None => line,
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::demo;
+    use overworld_core::model::ThreadId;
+
+    fn write(s: &mut State, text: &str) {
+        s.new_thread.draft = TextEdit::default();
+        s.new_thread.draft.insert(text);
+    }
+
+    #[test]
+    fn opens_the_thread_it_created_and_clears_the_draft() {
+        let mut s = demo::state();
+        let project = s.projects[3].id;
+        start(&mut s, Some(project));
+        write(&mut s, "  Trocar o logo\n");
+        create(&mut s, &mut Tx::default());
+        assert!(!can_create(&s), "a second Enter must not create another");
+        s.pump();
+        let thread = s.current().unwrap();
+        assert_eq!((thread.project, thread.title.as_str()), (project, "Trocar o logo"));
+        assert!(s.new_thread.draft.text.is_empty());
+    }
+
+    #[test]
+    fn a_thread_that_arrives_after_the_user_left_does_not_pull_them_back() {
+        let mut s = demo::state();
+        let other = s.threads[4].id;
+        write(&mut s, "Oi");
+        create(&mut s, &mut Tx::default());
+        s.open_thread(other);
+        s.pump();
+        assert_eq!(s.route, Route::Thread(other));
+    }
+
+    #[test]
+    fn other_threads_changing_do_not_count_as_the_created_one() {
+        let mut s = demo::state();
+        start(&mut s, None);
+        let known = s.threads[0].clone();
+        wait_for_thread(&mut s, known.project);
+        s.apply(Event::ThreadChanged(known.clone()));
+        let child = Thread { id: ThreadId::new(), parent: Some(known.id), ..known };
+        s.apply(Event::ThreadChanged(child));
+        assert_eq!(s.route, Route::NewThread);
+    }
+
+    #[test]
+    fn a_failure_keeps_the_text_and_shows_only_by_the_field() {
+        let mut s = demo::state();
+        write(&mut s, "Oi");
+        let project = chosen(&s).unwrap().id;
+        wait_for_thread(&mut s, project);
+        s.apply(Event::Error("sem disco".into()));
+        assert!(shows(&s, "sem disco"));
+        assert!(can_create(&s));
+        dismiss(&mut s);
+        assert_eq!(s.error, None);
+    }
+
+    #[test]
+    fn the_project_used_last_comes_chosen() {
+        let mut s = demo::state();
+        let last = s.threads[0].project;
+        start(&mut s, None);
+        assert_eq!(chosen(&s).unwrap().id, last);
+    }
+
+    #[test]
+    fn an_added_project_comes_chosen() {
+        let mut s = demo::state();
+        add_folder(&mut s, "/home/dayvson/Projetos/novo".into());
+        s.pump();
+        assert_eq!(chosen(&s).unwrap().name, "novo");
+        assert_eq!(adding(&s), None);
+    }
+
+    #[test]
+    fn a_refused_folder_says_why() {
+        let mut s = demo::state();
+        s.new_thread.add = AddProject::Checking("/tmp".into());
+        s.apply(Event::Error("não é um repositório git".into()));
+        assert!(matches!(&s.new_thread.add, AddProject::Failed(e) if e == "não é um repositório git"));
+    }
+
+    #[test]
+    fn a_project_without_remote_is_not_asked_for_branches() {
+        let mut s = demo::state();
+        let local = s.projects.iter().find(|p| p.remote.is_none()).unwrap().id;
+        start(&mut s, Some(local));
+        branches::load(&mut s);
+        assert!(!s.pump());
+    }
 }
