@@ -3,12 +3,16 @@
 //! Everything here is synchronous and runs the `git` command.
 
 mod base;
+mod cleanup;
 mod command;
+mod deliver;
 mod diff;
 mod files;
 mod repo;
 mod worktree;
 
+pub use cleanup::{WorktreeStatus, dir_size};
+pub use deliver::{MergeOutcome, commit_all};
 pub use diff::diff;
 pub use files::{list_files, read_file};
 pub use repo::{Repo, normalize_remote};
