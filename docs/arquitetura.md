@@ -63,6 +63,7 @@ Um `Command` vira trabalho em segundo plano, e a resposta volta como `Event`.
 | `gatekeeper` | Responde ao portão e cria a worktree |
 | `transcript` | Transforma o que o agente diz em mensagens salvas e mostradas |
 | `connector` | Instalação, login e o adaptador em execução |
+| `skills/` | Versões em `skills/<id>/<versão>/`, importação, e a cópia que cada sessão recebe em `sessions/<thread>/skill/` |
 | `settings` | As configurações e os modelos conhecidos, cada um em um arquivo da pasta de dados |
 | `projects`, `explorer`, `worktrees`, `delivery`, `note` | Um comando ou tela cada |
 

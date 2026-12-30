@@ -26,7 +26,7 @@ Quatro cuidados que apareceram:
 
 1. **As skills embutidas no agente conectado aparecem junto.** `disableBundledSkills: true` tira quase todas, e `skillOverrides: { "plugin-authoring": "off" }` tira a que sobra.
 2. **Uma conversa retomada guarda a lista e as instruções antigas.** `systemPrompt.snapshot: false` resolve.
-3. **Uma skill pode trazer mais do que texto.** Campos como `allowed-tools` e `hooks` dão poderes, e o corpo pode ter comandos que rodam ao carregar. Só nome, descrição e corpo chegam à sessão, e `disableSkillShellExecution: true` desliga os comandos. A opção existe no executável, mas o efeito dela ainda não foi testado (tarefa A3).
+3. **Uma skill pode trazer mais do que texto.** Campos como `allowed-tools` e `hooks` dão poderes, e o corpo pode ter comandos que rodam ao carregar. Só nome, descrição e corpo chegam à sessão, e `disableSkillShellExecution: true` desliga os comandos. Testado: o comando não roda.
 4. **O portão responde "aceita" tanto para `cargo test` quanto para editar na worktree.** O nível precisa entrar em `Ground`, onde os dois ainda são distintos, e não depois de `decide`.
 
 ## Decisões
@@ -63,18 +63,18 @@ pub struct Version { pub number: u32, pub at: Timestamp }
 - Comandos: `SaveSkill`, `DeleteSkill`, `ImportSkill { path }`, `ListVersions`, `ReadVersion`, `RestoreVersion`.
 - Eventos: `Skills(Vec<Skill>)`, `Versions`, `VersionContent`.
 
-- [ ] Validação do nome (1 a 64, minúsculas, números e hífens, sem hífen nas pontas nem dobrado, e sem nomes reservados do Windows, como `con`) e da descrição (1 a 1024), com testes
-- [ ] `check` em `core` e em `app` e `engine`, que tratam os eventos novos
+- [x] Validação do nome (1 a 64, minúsculas, números e hífens, sem hífen nas pontas nem dobrado, e sem nomes reservados do Windows, como `con`) e da descrição (1 a 1024), com testes
+- [x] `check` em `core` e em `app` e `engine`, que tratam os eventos novos
 
 ### A2. Guardar (`store` e `engine`)
 
 Arquivos: `store/src/migrations/4.sql`, `store/src/skills.rs`, `engine/src/skills.rs`, `engine/src/skills/files.rs`.
 
-- [ ] Tabelas `skills` e `skill_versions`, com UUID, data e `deleted`. Nome único entre as não apagadas
-- [ ] Salvar grava a pasta da versão inteira antes da linha no banco. Se falhar no meio, a versão anterior continua valendo
-- [ ] Ler e escrever o cabeçalho do `SKILL.md` com uma biblioteca de YAML mantida, porque skills reais usam aspas e texto em várias linhas
-- [ ] Importar: copia a pasta, ignora campos extras e links que saem dela, e recusa nome repetido com um erro claro
-- [ ] Testes: salvar, voltar, apagar, nome repetido, importar com acento e espaço no caminho, link para fora da pasta
+- [x] Tabelas `skills` e `skill_versions`, com UUID, data e `deleted`. Nome único entre as não apagadas
+- [x] Salvar grava a pasta da versão inteira antes da linha no banco. Se falhar no meio, a versão anterior continua valendo
+- [x] Ler e escrever o cabeçalho do `SKILL.md` com uma biblioteca de YAML mantida, porque skills reais usam aspas e texto em várias linhas
+- [x] Importar: copia a pasta, ignora campos extras e links que saem dela, e recusa nome repetido com um erro claro
+- [x] Testes: salvar, voltar, apagar, nome repetido, importar com acento e espaço no caminho, link para fora da pasta
 
 ### A3. Entregar à sessão (`agent` e `engine`)
 
@@ -86,24 +86,29 @@ pub struct Briefing { pub instructions: Option<String>, pub skills: Option<PathB
 fn opening(&self, guard: Option<&Guard>, briefing: &Briefing) -> Meta;
 ```
 
-- [ ] `SessionOptions` recebe o `Briefing`, em `open` e em `resume`
-- [ ] `opening` envia `plugins`, `systemPrompt` com `snapshot: false` e as três opções dos cuidados 1 e 3
-- [ ] Montar a pasta da sessão com `SKILL.md` só de nome, descrição e corpo
-- [ ] Teste: `opening` com e sem skills, e a pasta montada sem `allowed-tools` nem `hooks`
-- [ ] Teste real com o exemplo `gated`: a skill é usada, um script dela passa pelo portão, um comando embutido no corpo **não** roda, e uma skill criada depois aparece na conversa retomada
+- [x] `SessionOptions` recebe o `Briefing`, em `open` e em `resume`
+- [x] `opening` envia `plugins`, `systemPrompt` com `snapshot: false` e as três opções dos cuidados 1 e 3
+- [x] Montar a pasta da sessão com `SKILL.md` só de nome, descrição e corpo
+- [x] Teste: `opening` com e sem skills, e a pasta montada sem `allowed-tools` nem `hooks`
+- [x] Teste real com o exemplo `gated`: a skill é usada, um script dela passa pelo portão, um comando embutido no corpo **não** roda, e uma skill criada depois aparece na conversa retomada
 
 ### A4. Página e uso no chat (`app`)
 
 Arquivos: `screens/library.rs` e `screens/library/{list,skill,history,remove,samples}.rs`, `screens/chat/skills.rs`, `state.rs`, `screens/shell/sidebar.rs`, `scenes.rs`, `demo/`.
 
-- [ ] `Route::Library`, aberta pela sidebar como "Agents & Skills" (AS-01)
-- [ ] Lista, estado vazio, editor, arquivos, salvar e confirmação ao sair com mudanças (AS-02, 03, 06)
-- [ ] History e apagar (AS-04, 05). Importar (AS-07)
-- [ ] `/` na caixa de texto lista as skills, reaproveitando a lista do `@` (AS-10). O `Adapter` traduz o nome para o comando do agente
-- [ ] O chat mostra o nome da skill usada (AS-11)
-- [ ] Cenas `library-empty`, `library-skill` e `chat-skills`, com imagem conferida nos temas claro e escuro
+- [x] `Route::Library`, aberta pela sidebar como "Skills". Passa a "Agents & Skills" na entrega B (AS-01)
+- [x] Lista, estado vazio, editor, arquivos, salvar e confirmação ao trocar de skill com mudanças. Sair da página guarda o rascunho, e por isso não pergunta (AS-02, 03, 06)
+- [x] History e apagar (AS-04, 05). Importar (AS-07)
+- [x] `/` na caixa de texto lista as skills, reaproveitando a lista do `@` (AS-10). O `Adapter` traduz o nome para o comando do agente
+- [x] O chat mostra o nome da skill usada (AS-11)
+- [x] Cenas `library-empty`, `library-skill` e `chat-skills`, com imagem conferida nos temas claro e escuro
 
-**Pronto quando:** você cria uma skill, e uma thread nova a usa sem você pedir.
+**Pronto quando:** você cria uma skill, e uma thread nova a usa sem você pedir. Provado em 2026-12-30 no Arch, sem janela, com o agente de verdade e uma skill importada.
+
+O que mudou ao fazer:
+
+- O portão trata um script da skill como qualquer comando da thread: roda sem perguntar na worktree. Alterar a cópia da skill continua perguntando.
+- Uma sessão aberta fica com as skills que tinha. Chamar uma com `/` a reabre, se alguma mudou.
 
 ---
 

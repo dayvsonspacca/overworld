@@ -7,6 +7,7 @@ Atualizado em 30/12/2026. Leia antes de começar, e atualize ao terminar algo qu
 - **Base (etapa 1):** projetos, threads, chat, Explorer, worktrees automáticas, Review, entrega por merge ou PR, continuar de uma branch do remoto, bandeja e notificações.
 - **Configurações:** conexões, aparência, modelo padrão e remoção de projetos.
 - **Provedores separados:** o que é particular de um agente fica em `crates/agent/src/providers/`. Só existe o do Claude. Um agente que não consegue esperar o bloqueio antes de agir é recusado.
+- **Skills (etapa 2, entrega A):** criar, importar, versionar e apagar na página "Skills", e usar na conversa, sozinhas ou com `/`. Provado com o agente de verdade no Arch.
 - **O Overworld trabalha nele mesmo:** numa cópia, criou a worktree, mudou o código, compilou, rodou os testes do `core` e do `engine` e entregou na `main`.
 
 ## Para usar a versão nova
@@ -29,7 +30,7 @@ Feche o app com Quit, rode `scripts/cargo.sh build -p overworld` em `~/Projetos/
 ## Próximos passos
 
 1. Ajustes que surgirem do uso.
-2. **Etapa 2: Agents & Skills.** [Spec](specs/2026-12-30-agents-skills.md) aprovada, dúvidas técnicas testadas no Arch e [plano](plans/2026-12-30-agents-skills.md) escrito. Falta o código, em três entregas: skills, agentes e delegar. Não haverá perfis nem agente padrão, e o app não vem com nenhum agente ou skill.
+2. **Etapa 2: Agents & Skills.** [Spec](specs/2026-12-30-agents-skills.md) aprovada e [plano](plans/2026-12-30-agents-skills.md) em três entregas. A de skills está pronta. Faltam agentes e delegar. Não haverá perfis nem agente padrão, e o app não vem com nenhum agente ou skill.
 3. Etapa 3: Server e Docs. Depois, Design e, por último, Review de PRs. A Port foi adiada, sem etapa definida.
 
 Cada etapa segue debate, spec, plano e código.
