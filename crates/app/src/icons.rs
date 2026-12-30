@@ -58,5 +58,5 @@ icons! {
 pub static STOP: Icon = Icon {
     name: "ow-STOP",
     view: 24.0,
-    body: r#"<rect x="6.500" y="6.500" width="11" height="11" rx="2" fill="currentColor"/>"#,
+    body: r#"<rect x="5" y="5" width="14" height="14" rx="2.500" fill="currentColor"/>"#,
 };

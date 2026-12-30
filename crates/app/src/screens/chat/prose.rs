@@ -1,6 +1,7 @@
 //! Markdown as the conversation shows it.
 
-use rune::{Color, El, TextStyle, Tx, col, row, text};
+use rune::{Color, El, TextStyle, Tx, col, oklch, row, text};
+use rune_kit::syntax::{Syntax, SyntaxTheme};
 use rune_kit::{CodeFrame, ControlSize, CopyButton, Markdown, MarkdownStyle};
 
 use crate::icons;
@@ -60,6 +61,7 @@ fn style(t: Look) -> MarkdownStyle {
         .list(24.0, 6.0)
         .list_markers_outside(false)
         .strong_weight(650.0)
+        .syntax_theme(syntax(t))
         .link(t.working);
     for level in 3..=6 {
         style = style.heading_font(level, heading(15.0, 24.0)).heading_level_color(level, t.c.text_base);
@@ -68,6 +70,20 @@ fn style(t: Look) -> MarkdownStyle {
         style = style.heading_margin(level, 24.0, 8.0);
     }
     style
+}
+
+/// Colours of code. Red and yellow are left out: here they mean an error and the user's turn.
+fn syntax(t: Look) -> SyntaxTheme {
+    let ink = |hue: f32, chroma: f32| if t.dark { oklch(0.80, chroma, hue) } else { oklch(0.45, chroma * 1.15, hue) };
+    SyntaxTheme::from_kit(t)
+        .with(Syntax::Keyword, ink(305.0, 0.090))
+        .with(Syntax::Function, ink(250.0, 0.085))
+        .with(Syntax::Type, ink(195.0, 0.070))
+        .with(Syntax::String, ink(140.0, 0.085))
+        .with(Syntax::Number, ink(50.0, 0.080))
+        .with(Syntax::Attribute, ink(305.0, 0.060))
+        .with(Syntax::Property, t.c.text_base)
+        .with(Syntax::Variable, t.c.text_base)
 }
 
 /// A code block on its own surface: the language, a copy button on hover, the code.

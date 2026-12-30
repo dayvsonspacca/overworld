@@ -286,6 +286,7 @@ fn model(s: &State, t: Look, thread: &Thread, layer: &mut Vec<El>) -> Option<El>
         menu = menu.item(
             MenuItem::new(name.clone())
                 .radio(Some(name) == thread.model.as_ref())
+                .close_on_select(true)
                 .on_select(move |s: &mut State| s.send(Command::SetModel { thread: id, model: picked.clone() })),
         );
     }

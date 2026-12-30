@@ -49,9 +49,9 @@ fn working(s: &State, t: Look, cx: &Cx<State>, thread: ThreadId) -> El {
         let now = crate::demo::now();
         let past = (now - start).max(0);
         cx.wake_at_unix(start + (past / 1000 + 1) * 1000);
-        line = line.child(
-            text(clock(past)).font(t.ty.text_small.features("'tnum' 1")).color(t.c.text_muted),
-        );
+        line = line
+            .child(row().grow(1.0))
+            .child(text(clock(past)).font(t.ty.text_small.features("'tnum' 1")).color(t.c.text_muted));
     }
     line
 }

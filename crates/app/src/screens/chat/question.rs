@@ -91,13 +91,13 @@ pub fn on_key(s: &mut State, thread: ThreadId, event: &KeyEvent, tx: &mut Tx) ->
     }
 }
 
-pub fn view(s: &State, t: Look, thread: ThreadId, message: &Message, q: &Question) -> El {
-    let waiting = pending(s, thread).is_some_and(|p| p.id == q.id);
-    if waiting { form(s, t, thread, message, q) } else { settled(t, q) }
+/// Whether this question is the one the thread is waiting on.
+pub fn waits(s: &State, thread: ThreadId, q: &Question) -> bool {
+    pending(s, thread).is_some_and(|p| p.id == q.id)
 }
 
 /// Answered, or left behind: only the question and what was said.
-fn settled(t: Look, q: &Question) -> El {
+pub fn settled(t: Look, q: &Question) -> El {
     let answer = q.answer.as_deref().map(|answer| {
         q.options.iter().find(|o| o.key == answer).map_or(answer, |o| o.label.as_str()).to_owned()
     });
@@ -121,7 +121,7 @@ fn settled(t: Look, q: &Question) -> El {
         )
 }
 
-fn form(s: &State, t: Look, thread: ThreadId, message: &Message, q: &Question) -> El {
+pub fn form(s: &State, t: Look, thread: ThreadId, message: &Message, q: &Question) -> El {
     let blank = Form::default();
     let form = s.chat.forms.get(&q.id).unwrap_or(&blank);
     let (head, rest) = q.text.split_once("\n\n").unwrap_or((&q.text, ""));
@@ -149,7 +149,7 @@ fn form(s: &State, t: Look, thread: ThreadId, message: &Message, q: &Question) -
     let hint = if numbers > 1 { format!("1 a {numbers} escolhe, Enter responde") } else { "Enter responde".to_owned() };
     let foot = row()
         .w_full()
-        .pl(12.0)
+        .pl(10.0)
         .center_y()
         .justify_between()
         .child(text(hint).font(t.ty.text_xsmall).color(t.c.text_muted))
@@ -173,7 +173,7 @@ fn form(s: &State, t: Look, thread: ThreadId, message: &Message, q: &Question) -
             row()
                 .w_full()
                 .px(12.0)
-                .gap(8.0)
+                .gap(12.0)
                 .child(row().h(24.0).center_y().child(state_mark(t, &ThreadState::WaitingForUser)))
                 .child(asked),
         )

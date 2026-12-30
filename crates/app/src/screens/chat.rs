@@ -4,6 +4,7 @@ mod composer;
 mod mention;
 mod prose;
 mod question;
+pub mod samples;
 mod status;
 mod tools;
 mod transcript;
@@ -101,7 +102,10 @@ pub fn view(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
                 .key(format!("foot-{id:?}"))
                 .pt(4.0)
                 .pb(if narrow { 8.0 } else { 16.0 })
-                .on_mount(move |s: &mut State, _: &mut Tx| composer::focus(s, id)),
+                .on_mount(move |s: &mut State, _: &mut Tx| {
+                    s.chat.away = false;
+                    composer::focus(s, id);
+                }),
         );
     if s.chat.dropping {
         chat = chat.child(drop_here(t));

@@ -99,10 +99,8 @@ fn content(s: &State, t: Look, thread: ThreadId, at: Row, live: bool) -> El {
             inset(prose::answer(t, &key, text, live, copied)).streaming(live)
         }
         MessageBody::Tool(_) => inset(tools::group(s, t, &key, messages)).fold_glide(Spring::new(0.22, 0.0)),
-        MessageBody::Question(q) => {
-            let e = question::view(s, t, thread, first, q);
-            if q.answer.is_none() { e } else { inset(e) }
-        }
+        MessageBody::Question(q) if question::waits(s, thread, q) => question::form(s, t, thread, first, q),
+        MessageBody::Question(q) => inset(question::settled(t, q)),
         MessageBody::Notice { text } => inset(prose::aside(t, text)),
     }
 }
@@ -172,7 +170,7 @@ fn empty(s: &State, t: Look, thread: &Thread) -> El {
         .gap(6.0)
         .child(text("Por onde a gente começa?").font(t.ty.body_medium).color(t.c.text_base))
         .child(
-            text(format!("Diga o que você quer mudar ou entender em {project}. Use @ para citar um arquivo."))
+            text(format!("Diga o que você quer mudar ou entender em {project}.\nUse @ para citar um arquivo."))
                 .font(t.ty.ui)
                 .color(t.c.text_muted)
                 .max_w(380.0)

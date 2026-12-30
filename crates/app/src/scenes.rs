@@ -4,6 +4,7 @@ use overworld_core::engine::{AgentStatus, Event};
 use overworld_core::model::{ThreadState, Tool};
 
 use crate::demo;
+use crate::screens::chat::samples;
 use crate::screens::{new_thread, shell};
 use crate::state::State;
 
@@ -41,6 +42,18 @@ pub const ALL: &[Scene] = &[
     ("chat-working", |s| open(s, "Carrinho")),
     ("chat-failed", |s| open(s, "Webhook")),
     ("chat-plain", |s| open(s, "Como o Rune")),
+    ("chat-chosen", |s| chat(s, "Tela de login", samples::chosen)),
+    ("chat-answered", |s| chat(s, "Tela de login", samples::answered)),
+    ("chat-groups", |s| chat(s, "Tela de login", samples::groups)),
+    ("chat-unfolded", |s| chat(s, "Tela de login", samples::unfolded)),
+    ("chat-models", |s| chat(s, "Como o Rune", samples::models)),
+    ("chat-citing", |s| chat(s, "Como o Rune", samples::citing)),
+    ("chat-draft", |s| chat(s, "Tela de login", samples::draft)),
+    ("chat-offered", |s| chat(s, "Carrinho", samples::offered)),
+    ("chat-sent", |s| chat(s, "Portão", samples::sent)),
+    ("chat-long", |s| chat(s, "Tela de login", samples::long)),
+    ("chat-empty", |s| chat(s, "Como o Rune", samples::empty)),
+    ("chat-loading", |s| chat(s, "Como o Rune", samples::loading)),
     ("explorer", |s| tool(s, Tool::Explorer)),
     ("worktree", |s| tool(s, Tool::Worktree)),
     ("review", |s| tool(s, Tool::Review)),
@@ -71,6 +84,11 @@ fn open(s: &mut State, title: &str) {
         s.open_thread(id);
     }
     s.pump();
+}
+
+fn chat(s: &mut State, title: &str, then: fn(&mut State)) {
+    open(s, title);
+    then(s);
 }
 
 fn tool(s: &mut State, tool: Tool) {
