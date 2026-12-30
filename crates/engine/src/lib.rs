@@ -9,6 +9,7 @@ mod explorer;
 mod gatekeeper;
 mod note;
 mod projects;
+mod settings;
 mod slot;
 #[cfg(test)]
 mod tests;

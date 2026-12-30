@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use futures::FutureExt;
@@ -54,7 +55,7 @@ impl Slot {
     ) -> Result<(), PromptError> {
         self.forget_lost_worktree(core);
         let folder = self.folder(core).map_err(|error| failed(&error))?;
-        let model = self.thread().model;
+        let mut model = self.thread().model;
 
         if let Some(open) = connected
             && open.agent.is_alive()
@@ -76,14 +77,16 @@ impl Slot {
         let agent = core.agent().await?;
         core.close_idle_sessions(self).await;
         let ticket = core.gate.register(gatekeeper::handler(core, self, folder.clone()));
+        let known = core.store.session(self.id).map_err(|error| failed(&error))?;
+        // The one of the settings may no longer exist, and a new thread has to work even so.
+        let may_fall_back = known.is_none() && !self.model_chosen.load(Ordering::SeqCst);
         let options = || SessionOptions {
             cwd: folder.clone(),
-            model: model.clone(),
+            model: model.clone().filter(|_| !may_fall_back),
             provider_options: json!({ "settings": hook_settings(&core.exe, &ticket) }),
             mcp_servers: vec![mcp::mcp_server(&core.exe, &ticket)],
         };
-        let known = core.store.session(self.id);
-        let opened = match &known.map_err(|error| failed(&error))? {
+        let opened = match &known {
             Some(id) => match agent.resume(id, options()).await {
                 // Any other failure may pass, and must not cost the conversation.
                 Err(PromptError::Forgotten) => {
@@ -98,6 +101,26 @@ impl Slot {
             None => agent.open(options()).await,
         };
         let Opened { session, updates } = opened?;
+        if may_fall_back
+            && let Some(wanted) = &model
+            && let Err(error) = session.set_model(wanted).await
+        {
+            // Then it says nothing about the model.
+            if !agent.is_alive() {
+                return Err(failed(&error));
+            }
+            // Before the updates of the session, which bring what the agent uses instead.
+            self.change(core, |thread| {
+                if thread.model == model {
+                    thread.model = None;
+                }
+            });
+            self.notice(core, format!(
+                "The default model {wanted} could not be used, so the agent chose the model of \
+                 this thread."
+            ));
+            model = None;
+        }
         core.check(core.store.set_session(self.id, Some(session.id())));
         *lock(&self.session) = Some(session.clone());
 

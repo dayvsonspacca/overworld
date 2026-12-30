@@ -15,5 +15,6 @@ mod questions;
 mod remote;
 mod restart;
 mod sessions;
+mod settings;
 mod turns;
 mod worktrees;

@@ -13,6 +13,7 @@ use overworld_core::model::{Project, ProjectId, Thread, ThreadId, Timestamp};
 use overworld_store::Store;
 
 use crate::connector::Connector;
+use crate::settings::Preferences;
 use crate::slot::Slot;
 
 pub(crate) type Emit = Box<dyn Fn(Event) + Send + Sync>;
@@ -28,8 +29,7 @@ pub(crate) struct Core {
     /// Held from reading the projects to telling the interface, so that two additions neither
     /// repeat a project nor arrive out of order.
     pub projects: Mutex<()>,
-    /// The models offered the last time, to show before a session opens.
-    pub models: Mutex<Vec<String>>,
+    pub preferences: Mutex<Preferences>,
     emit: Emit,
     /// The agents are being killed: how their turns end says nothing.
     quitting: AtomicBool,
@@ -37,19 +37,15 @@ pub(crate) struct Core {
 
 impl Core {
     pub fn new(data_dir: PathBuf, store: Store, connector: Connector, gate: Gate, emit: Emit) -> Result<Self> {
-        let models = std::fs::read(data_dir.join(MODELS_FILE))
-            .ok()
-            .and_then(|content| serde_json::from_slice(&content).ok())
-            .unwrap_or_default();
         Ok(Self {
             exe: std::env::current_exe().context("Could not find the program's own file")?,
+            preferences: Mutex::new(Preferences::read(&data_dir)),
             data_dir,
             store,
             connector,
             gate,
             slots: Mutex::default(),
             projects: Mutex::default(),
-            models: Mutex::new(models),
             emit,
             quitting: AtomicBool::new(false),
         })
@@ -114,20 +110,7 @@ impl Core {
             .find(|project| project.id == id)
             .context("This project is not on this machine")
     }
-
-    pub fn set_models(&self, available: &[String]) {
-        let mut models = lock(&self.models);
-        if *models != available {
-            available.clone_into(&mut models);
-            // Only spares an empty list the next time.
-            if let Ok(content) = serde_json::to_vec(available) {
-                let _ = std::fs::write(self.data_dir.join(MODELS_FILE), content);
-            }
-        }
-    }
 }
-
-const MODELS_FILE: &str = "models.json";
 
 /// The whole chain of causes, for the user.
 pub(crate) fn words(error: &anyhow::Error) -> String {

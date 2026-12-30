@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use anyhow::{Context, Result};
 use overworld_agent::gate::Gate;
@@ -101,9 +102,7 @@ impl Core {
             Command::AddProject { path } => {
                 self.behind(cause, move |core| core.add_project(&path));
             },
-            Command::RemoveProject { .. } | Command::ChangeSettings(_) => {
-                anyhow::bail!("This is not available yet.");
-            }
+            Command::RemoveProject { .. } => anyhow::bail!("This is not available yet."),
             Command::NewThread { project, prompt } => {
                 self.project(project)?;
                 let slot = self.new_thread(project, title_of(&prompt), None)?;
@@ -112,7 +111,7 @@ impl Core {
             Command::OpenThread { thread } => {
                 let slot = self.slot(thread)?;
                 slot.show(self);
-                let available = lock(&self.models).clone();
+                let available = self.models();
                 if !available.is_empty() {
                     self.emit(Event::Models { thread, available });
                 }
@@ -124,7 +123,9 @@ impl Core {
             Command::Retry { thread } => self.slot(thread)?.retry(self),
             // Used from the next message on.
             Command::SetModel { thread, model } => {
-                self.slot(thread)?.change(self, |thread| thread.model = Some(model));
+                let slot = self.slot(thread)?;
+                slot.model_chosen.store(true, Ordering::SeqCst);
+                slot.change(self, |thread| thread.model = Some(model));
             }
             Command::Answer { thread, question, answer } => {
                 self.slot(thread)?.answer(self, question, answer)?;
@@ -172,6 +173,8 @@ impl Core {
                 });
             }
 
+            Command::ChangeSettings(settings) => self.change_settings(settings)?,
+
             Command::SignIn(_) => self.sign_in(),
             Command::CheckAgent(_) => {
                 let core = self.clone();
@@ -187,6 +190,7 @@ impl Core {
 
     fn load(self: &Arc<Self>) -> Result<()> {
         self.repeat_agent_status();
+        self.tell_settings();
         {
             // Nothing changes until the list is sent, or it would undo a newer change.
             let slots = lock(&self.slots);

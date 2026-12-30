@@ -109,7 +109,7 @@ impl Core {
             parent: None,
             title,
             state: ThreadState::Working,
-            model: None,
+            model: self.default_model(),
             worktree,
             updated_at: now(),
             usage: None,
