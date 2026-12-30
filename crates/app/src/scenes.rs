@@ -1,12 +1,12 @@
 //! Named states for snapshots: `overworld --scene NAME --snap out.png`.
 
-use overworld_core::engine::{AgentStatus, Event};
+use overworld_core::engine::{AgentStatus, Command, Event};
 use overworld_core::model::{ThreadState, Tool};
 
 use crate::demo;
 use crate::screens::chat::samples;
 use crate::screens::review::samples as review;
-use crate::screens::{new_thread, shell};
+use crate::screens::{explorer, new_thread, shell};
 use crate::state::State;
 
 type Scene = (&'static str, fn(&mut State));
@@ -55,7 +55,26 @@ pub const ALL: &[Scene] = &[
     ("chat-long", |s| chat(s, "Tela de login", samples::long)),
     ("chat-empty", |s| chat(s, "Como o Rune", samples::empty)),
     ("chat-loading", |s| chat(s, "Como o Rune", samples::loading)),
-    ("explorer", |s| tool(s, Tool::Explorer)),
+    ("explorer", |s| explorer(s, |s| explorer::samples::opened(s, &["src/sessao.rs", "src/telas/login.rs"]))),
+    ("explorer-none", |s| tool(s, Tool::Explorer)),
+    ("explorer-main", |s| {
+        open(s, "Como o Rune");
+        shell::show_tool(s, Tool::Explorer);
+        s.pump();
+        explorer::samples::opened(s, &["README.md"]);
+    }),
+    ("explorer-unreadable", |s| explorer(s, |s| explorer::samples::opened(s, &["assets/logo.svg", "Cargo.toml"]))),
+    ("explorer-tabs", |s| {
+        explorer(s, |s| {
+            let files = ["src/telas/mod.rs", "Cargo.toml", "README.md", "src/sessao.rs", "src/telas/login.rs", "tests/sessao.rs", "web/carrinho.ts"];
+            explorer::samples::opened(s, &files);
+        });
+    }),
+    ("explorer-filter", |s| explorer(s, |s| explorer::samples::filtered(s, "ses"))),
+    ("explorer-no-match", |s| explorer(s, |s| explorer::samples::filtered(s, "webpack"))),
+    ("explorer-loading", |s| explorer(s, explorer::samples::loading)),
+    ("explorer-unlisted", |s| explorer(s, explorer::samples::unlisted)),
+    ("explorer-long", |s| explorer(s, explorer::samples::long)),
     ("worktree", |s| tool(s, Tool::Worktree)),
     ("review", |s| tool(s, Tool::Review)),
     ("review-split", |s| review(s, review::split)),
@@ -106,6 +125,16 @@ fn open(s: &mut State, title: &str) {
 
 fn chat(s: &mut State, title: &str, then: fn(&mut State)) {
     open(s, title);
+    then(s);
+}
+
+/// The Explorer with the thread's diff known, as when Review has been open.
+fn explorer(s: &mut State, then: fn(&mut State)) {
+    tool(s, Tool::Explorer);
+    if let Some(thread) = s.current().map(|t| t.id) {
+        s.send(Command::LoadDiff { thread });
+        s.pump();
+    }
     then(s);
 }
 
