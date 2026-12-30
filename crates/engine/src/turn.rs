@@ -197,7 +197,7 @@ async fn failure(core: &Core, error: PromptError) -> End {
             core.set_agent_status(AgentStatus::SignedOut);
             End::Failed("Sign in to Claude to go on.".into())
         }
-        PromptError::Failed(reason) => End::Failed(reason),
+        error => End::Failed(error.to_string()),
     }
 }
 

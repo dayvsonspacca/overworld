@@ -85,11 +85,12 @@ impl Slot {
         let known = core.store.session(self.id);
         let opened = match &known.map_err(|error| failed(&error))? {
             Some(id) => match agent.resume(id, options()).await {
-                // Claude Code deletes old conversations by itself.
-                Err(PromptError::Failed(reason)) if agent.is_alive() => {
-                    self.notice(core, format!(
-                        "Claude could not reopen this conversation and starts over without its context. {reason}"
-                    ));
+                // Any other failure may pass, and must not cost the conversation.
+                Err(PromptError::Forgotten) => {
+                    self.notice(
+                        core,
+                        "Claude no longer has this conversation and starts over without its context.",
+                    );
                     agent.open(options()).await
                 }
                 opened => opened,

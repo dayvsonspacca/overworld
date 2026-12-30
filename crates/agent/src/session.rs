@@ -59,6 +59,8 @@ pub enum StopReason {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PromptError {
     SignedOut,
+    /// Claude no longer has the conversation to resume, because it deletes old ones by itself.
+    Forgotten,
     /// In words for the user.
     Failed(String),
 }
@@ -67,6 +69,7 @@ impl fmt::Display for PromptError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::SignedOut => f.write_str("Sign in to your Claude account to continue."),
+            Self::Forgotten => f.write_str("Claude no longer has this conversation."),
             Self::Failed(reason) => f.write_str(reason),
         }
     }
@@ -110,6 +113,7 @@ impl Agent {
         let (sender, updates) = mpsc::unbounded_channel();
         let (ready, opened) = oneshot::channel();
         let agent = self.clone();
+        let resuming = id.is_some();
         // Registered before any other message is read, so no update of the session is lost.
         self.connection()
             .prepare_request(request)
@@ -132,6 +136,9 @@ impl Agent {
 
         let (session, options) = match timeout(RESPONSE_TIMEOUT, opened).await {
             Ok(Ok(Ok(opened))) => opened,
+            Ok(Ok(Err(error))) if resuming && error.code == ErrorCode::RESOURCE_NOT_FOUND => {
+                return Err(PromptError::Forgotten);
+            }
             Ok(Ok(Err(error))) => return Err(self.prompt_error(&error).await),
             Ok(Err(_)) => return Err(PromptError::Failed("The agent stopped responding.".into())),
             Err(_) => {

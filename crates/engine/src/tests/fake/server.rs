@@ -92,10 +92,13 @@ impl Server {
         if !self.signed_in.load(Ordering::SeqCst) {
             return Err(Error::auth_required());
         }
+        if let Some(reason) = lock(&self.fake.no_resume).clone() {
+            return Err(Error::internal_error().data(reason));
+        }
         let session = request.session_id.0.to_string();
         if !lock(&self.fake.left).contains_key(&session) {
-            let reason = format!("No conversation found with session ID: {session}");
-            return Err(Error::internal_error().data(reason));
+            // What the real adapter answers.
+            return Err(Error::new(-32002, "Resource not found"));
         }
         self.fake.note(Did::Resume {
             session: session.clone(),

@@ -86,7 +86,7 @@ fn removing_never_loses_work_without_saying() {
     // The conversation goes on in the main folder, until the next change.
     ide.run(thread, "say Still here");
     assert_eq!(world.claude.prompts().last().unwrap().0, world.main());
-    assert!(!ide.shows(thread, "could not reopen"));
+    assert!(!ide.shows(thread, "starts over"));
     ide.run(thread, "write b.txt 2");
     assert_ne!(ide.folder(thread), folder);
     assert_eq!(read(&ide.folder(thread), "b.txt"), "2");

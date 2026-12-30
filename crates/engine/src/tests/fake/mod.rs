@@ -45,6 +45,8 @@ pub struct Fake {
     /// Of the agent that started last.
     kill: Mutex<CancellationToken>,
     installed: Mutex<Result<(), String>>,
+    /// Why no conversation can be resumed for now.
+    no_resume: Mutex<Option<String>>,
 }
 
 impl Fake {
@@ -57,6 +59,7 @@ impl Fake {
             accepted: AtomicBool::new(true),
             kill: Mutex::default(),
             installed: Mutex::new(Ok(())),
+            no_resume: Mutex::default(),
         })
     }
 
@@ -89,6 +92,10 @@ impl Fake {
 
     pub fn break_install(&self, reason: Option<&str>) {
         *lock(&self.installed) = reason.map_or(Ok(()), |reason| Err(reason.into()));
+    }
+
+    pub fn break_resume(&self, reason: Option<&str>) {
+        *lock(&self.no_resume) = reason.map(Into::into);
     }
 
     /// Ends the agent, as a crash does.

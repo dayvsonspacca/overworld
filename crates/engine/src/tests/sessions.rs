@@ -20,7 +20,7 @@ fn the_session_idle_for_longer_makes_room() {
     assert!(open.contains(&sessions[0]) && !open.contains(&sessions[1]));
 
     ide.run(threads[1], "say Back");
-    assert!(ide.shows(threads[1], "agent: Back") && !ide.shows(threads[1], "could not reopen"));
+    assert!(ide.shows(threads[1], "agent: Back") && !ide.shows(threads[1], "starts over"));
     let open = world.claude.open_sessions();
     assert!(open.len() == 6 && open.contains(&sessions[1]) && !open.contains(&sessions[2]));
     ide.open_thread(threads[1]);

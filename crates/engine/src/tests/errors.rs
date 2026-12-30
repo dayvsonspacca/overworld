@@ -112,7 +112,26 @@ fn an_agent_that_dies_is_started_again() {
 }
 
 #[test]
-fn a_conversation_that_cannot_be_resumed_starts_over() {
+fn a_resume_that_fails_keeps_the_conversation() {
+    let world = World::new();
+    let mut ide = world.ide();
+    let thread = ide.run_new("say One");
+    ide.quit();
+    world.claude.break_resume(Some("Too slow"));
+    let mut ide = world.open();
+    ide.say(thread, "say Two");
+    assert!(failure(ide.rest(thread)).contains("Too slow"));
+    world.claude.break_resume(None);
+    ide.send(Command::Retry { thread });
+    ide.wait_text(thread, "agent: Two");
+    ide.finish(thread);
+    assert!(!ide.shows(thread, "starts over"));
+    assert_eq!(world.claude.count(|did| matches!(did, Did::New { .. })), 1);
+    assert_eq!(world.claude.count(|did| matches!(did, Did::Resume { .. })), 1);
+}
+
+#[test]
+fn a_conversation_that_claude_deleted_starts_over() {
     let world = World::new();
     let mut ide = world.ide();
     let thread = ide.run_new("say One");
@@ -121,13 +140,13 @@ fn a_conversation_that_cannot_be_resumed_starts_over() {
     let mut ide = world.open();
     ide.run(thread, "say Two");
     ide.open_thread(thread);
-    assert!(ide.shows(thread, "Claude could not reopen this conversation"));
+    assert!(ide.shows(thread, "Claude no longer has this conversation"));
     assert!(ide.shows(thread, "agent: Two"));
     ide.quit();
     // The new one is the one that goes on.
     let mut ide = world.open();
     ide.run(thread, "say Three");
-    let notices = ide.shown(thread).into_iter().filter(|line| line.contains("could not reopen"));
+    let notices = ide.shown(thread).into_iter().filter(|line| line.contains("starts over"));
     assert_eq!(notices.count(), 0);
 }
 

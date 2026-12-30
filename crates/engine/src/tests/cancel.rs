@@ -50,7 +50,7 @@ fn while_the_session_is_resumed() {
     ide.say(thread, "say Three");
     world.claude.release("resume");
     ide.finish(thread);
-    assert!(!ide.shows(thread, "could not reopen"));
+    assert!(!ide.shows(thread, "starts over"));
     assert_eq!(world.claude.count(|did| matches!(did, Did::New { .. })), 1);
 }
 

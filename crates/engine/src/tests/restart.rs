@@ -25,7 +25,7 @@ fn everything_is_there_the_next_time() {
     ide.run(talk, "say Two");
     // Both go on with their conversations.
     assert_eq!(world.claude.count(|did| matches!(did, Did::New { .. })), 2);
-    assert!(!ide.shows(talk, "could not reopen"));
+    assert!(!ide.shows(talk, "starts over"));
 }
 
 #[test]
