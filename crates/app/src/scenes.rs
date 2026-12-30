@@ -1,9 +1,10 @@
 //! Named states for snapshots: `overworld --scene NAME --snap out.png`.
 
 use overworld_core::engine::{AgentStatus, Command, Event};
-use overworld_core::model::{ThreadState, Tool};
+use overworld_core::model::{Thread, ThreadId, ThreadState, Tool};
+use rune::Tx;
 
-use crate::demo;
+use crate::{demo, desktop};
 use crate::screens::chat::samples;
 use crate::screens::review::samples as review;
 use crate::screens::{explorer, new_thread, shell, worktree};
@@ -23,6 +24,26 @@ pub const ALL: &[Scene] = &[
     ("home-others", |s| {
         wait_for_user(s, &["Atalhos", "Medir", "Atualizar"]);
         s.home.others_open = true;
+    }),
+    ("home-many", |s| {
+        let many: Vec<_> = s.threads.iter().take(9).cloned().collect();
+        let project = s.projects[0].id;
+        s.threads.extend(many.into_iter().map(|t| Thread { id: ThreadId::new(), project, ..t }));
+    }),
+    ("quit", quit),
+    ("quit-idle", |s| {
+        for x in &mut s.threads {
+            x.state = ThreadState::Idle;
+        }
+        quit(s);
+    }),
+    ("quit-checking", |s| {
+        desktop::request_quit(s, &mut Tx::default());
+    }),
+    ("stopped", |s| s.fatal = Some("Não deu para abrir o banco de dados: o disco está cheio (os error 28)".into())),
+    ("chat-error", |s| {
+        open(s, "Tela de login");
+        s.apply(Event::Error("Não deu para trocar o modelo: o agente não respondeu.".into()));
     }),
     ("first-use", |s| first_use(s, AgentStatus::SignedOut)),
     ("first-use-downloading", |s| first_use(s, AgentStatus::Downloading { percent: 42 })),
@@ -104,6 +125,11 @@ pub const ALL: &[Scene] = &[
         shell::show_tool(s, Tool::Review);
     }),
 ];
+
+fn quit(s: &mut State) {
+    desktop::request_quit(s, &mut Tx::default());
+    s.pump();
+}
 
 fn first_use(s: &mut State, claude: AgentStatus) {
     *s = demo::first_use_state();
