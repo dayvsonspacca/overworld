@@ -9,6 +9,7 @@ use overworld_core::engine::{Command, Event};
 use overworld_core::model::{Project, ProjectId, Thread};
 use rune::{Cursor, Cx, El, FileDialogOptions, Icon, TextEdit, Tx, col, icon, row, text};
 
+pub use branches::load as show_branches;
 pub use composer::composer;
 
 use super::first_use;
@@ -144,7 +145,7 @@ pub fn add_project(_: &mut State, tx: &mut Tx) {
     });
 }
 
-fn add_folder(s: &mut State, path: PathBuf) {
+pub fn add_folder(s: &mut State, path: PathBuf) {
     dismiss(s);
     s.new_thread.add = AddProject::Checking(path.clone());
     s.send(Command::AddProject { path });
@@ -202,7 +203,8 @@ pub fn view(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
                     "Uma pasta com repositório git",
                     None,
                     add_project,
-                )),
+                ))
+                .children(add_problem(s, t)),
         );
     page(cx, "new-thread", body)
 }
@@ -324,9 +326,10 @@ mod tests {
     #[test]
     fn a_refused_folder_says_why() {
         let mut s = demo::state();
-        s.new_thread.add = AddProject::Checking("/tmp".into());
-        s.apply(Event::Error("não é um repositório git".into()));
-        assert!(matches!(&s.new_thread.add, AddProject::Failed(e) if e == "não é um repositório git"));
+        add_folder(&mut s, "/home/dayvson/Downloads".into());
+        s.pump();
+        assert!(matches!(&s.new_thread.add, AddProject::Failed(e) if e.starts_with("Downloads não é")));
+        assert_eq!(s.projects.len(), 4);
     }
 
     #[test]

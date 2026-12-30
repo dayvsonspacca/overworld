@@ -2,11 +2,10 @@
 
 use overworld_core::engine::Command;
 use overworld_core::model::{ProjectId, Thread};
-use rune::{Cursor, El, ScrollSpec, TextEdit, Tx, col, icon, row, text};
+use rune::{Cursor, El, ScrollSpec, TextEdit, Tx, col, row, text};
 use rune_kit::{Button, ControlSize, Skeleton, TextInput};
 
 use super::{chosen, wait_for_thread};
-use crate::icons;
 use crate::screens::first_use;
 use crate::state::State;
 use crate::theme::Look;
@@ -144,7 +143,7 @@ pub fn view(s: &State, t: Look) -> Option<El> {
 }
 
 fn note(t: Look, message: String) -> El {
-    text(message).font(t.ty.ui).color(t.c.text_muted).w_full().max_w(560.0)
+    text(message).font(t.ty.ui).color(t.c.text_muted).w_full().max_w(560.0).wrap()
 }
 
 fn filter(ui: &Ui, t: Look) -> El {
@@ -188,7 +187,6 @@ fn branch_row(s: &State, t: Look, project: ProjectId, branch: &str) -> El {
         .focusable(true)
         .focus_ring(2.0, -2.0, t.c.border_focus)
         .on_press(move |s: &mut State| pick(s, project, name.clone()))
-        .child(icon(&icons::BRANCH, 14.0).color(t.c.icon_faint))
         .child(
             text(branch.to_owned())
                 .font(t.ty.mono)

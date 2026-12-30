@@ -140,6 +140,11 @@ impl Engine for Demo {
             Command::Load => self.load(),
             Command::AddProject { path } => {
                 let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                // One folder that is refused, to see how it looks.
+                if name == "Downloads" {
+                    emit(Event::Error("Downloads não é um repositório git. Escolha outra pasta ou rode git init nela.".into()));
+                    return;
+                }
                 let projects = {
                     let mut d = self.data();
                     d.projects.push(Project { id: ProjectId::new(), name, path, remote: None });

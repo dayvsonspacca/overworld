@@ -44,8 +44,11 @@ pub fn view(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
     if !s.loaded {
         return page(cx, "home", body.child(loading(t)));
     }
+    let start = |layer, lines| {
+        col().w_full().gap(8.0).child(new_thread::composer(s, t, layer, lines)).children(new_thread::add_problem(s, t))
+    };
     if s.threads.is_empty() {
-        return page(cx, "home", body.child(first_thread(t)).child(new_thread::composer(s, t, layer, 3)));
+        return page(cx, "home", body.child(first_thread(t)).child(start(layer, 3)));
     }
     let mut list = col().key("recent").role("list").w_full().gap(2.0);
     for x in recent(s) {
@@ -59,7 +62,7 @@ pub fn view(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         }
     }
     let threads = col().w_full().gap(12.0).child(heading(t, "Últimas threads")).child(list);
-    page(cx, "home", body.child(threads).child(new_thread::composer(s, t, layer, 1)))
+    page(cx, "home", body.child(threads).child(start(layer, 1)))
 }
 
 fn heading(t: Look, label: &str) -> El {

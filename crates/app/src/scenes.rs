@@ -1,6 +1,6 @@
 //! Named states for snapshots: `overworld --scene NAME --snap out.png`.
 
-use overworld_core::engine::Event;
+use overworld_core::engine::{AgentStatus, Event};
 use overworld_core::model::{ThreadState, Tool};
 
 use crate::demo;
@@ -22,8 +22,21 @@ pub const ALL: &[Scene] = &[
         wait_for_user(s, &["Atalhos", "Medir", "Atualizar"]);
         s.home.others_open = true;
     }),
-    ("first-use", |s| *s = demo::first_use_state()),
+    ("first-use", |s| first_use(s, AgentStatus::SignedOut)),
+    ("first-use-downloading", |s| first_use(s, AgentStatus::Downloading { percent: 42 })),
+    ("first-use-ready", |s| first_use(s, AgentStatus::Ready)),
+    ("first-use-unavailable", |s| {
+        first_use(s, AgentStatus::Unavailable("não deu para baixar: sem conexão com a internet.".into()));
+    }),
+    ("signed-out", |s| s.apply(Event::Agent(AgentStatus::SignedOut))),
     ("new-thread", |s| new_thread::start(s, None)),
+    ("new-thread-branches", |s| branches(s, "loja-web")),
+    ("new-thread-refused", |s| {
+        new_thread::start(s, None);
+        new_thread::add_folder(s, "/home/dayvson/Downloads".into());
+        s.pump();
+    }),
+    ("new-thread-no-remote", |s| branches(s, "dotfiles")),
     ("chat", |s| open(s, "Tela de login")),
     ("chat-working", |s| open(s, "Carrinho")),
     ("chat-failed", |s| open(s, "Webhook")),
@@ -32,6 +45,18 @@ pub const ALL: &[Scene] = &[
     ("worktree", |s| tool(s, Tool::Worktree)),
     ("review", |s| tool(s, Tool::Review)),
 ];
+
+fn first_use(s: &mut State, claude: AgentStatus) {
+    *s = demo::first_use_state();
+    s.apply(Event::Agent(claude));
+}
+
+fn branches(s: &mut State, project: &str) {
+    let id = s.projects.iter().find(|p| p.name == project).map(|p| p.id);
+    new_thread::start(s, id);
+    new_thread::show_branches(s);
+    s.pump();
+}
 
 fn wait_for_user(s: &mut State, titles: &[&str]) {
     for x in &mut s.threads {

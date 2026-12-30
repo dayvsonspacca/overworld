@@ -3,7 +3,7 @@
 use rune::{Cursor, El, HasPopup, Tx, auto_grow, col, icon, row, text, text_input};
 use rune_kit::{Button, ButtonVariant, ControlSize, Menu, MenuItem};
 
-use super::{PROMPT, add_problem, add_project, adding, can_create, chosen, create, dismiss, pick_project};
+use super::{PROMPT, add_project, adding, can_create, chosen, create, dismiss, pick_project};
 use crate::components::problem;
 use crate::icons;
 use crate::screens::first_use;
@@ -64,7 +64,6 @@ pub fn composer(s: &State, t: Look, layer: &mut Vec<El>, lines: usize) -> El {
         .child(field_box)
         .children(first_use::obstacle(s, t))
         .children(s.new_thread.error.as_ref().map(|e| problem(t, e, dismiss)))
-        .children(add_problem(s, t))
 }
 
 /// The keys, once there is something to send.
