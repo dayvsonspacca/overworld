@@ -53,9 +53,10 @@ fn state(handle: AppHandle<State>, prefs: Prefs, demo: bool) -> State {
     s
 }
 
-/// Stays on this machine: on Windows, outside the roaming profile.
+/// Stays on this machine: on Windows, outside the roaming profile. Not just `overworld`, a folder
+/// that another project of the same name already uses.
 fn data_dir() -> anyhow::Result<PathBuf> {
-    let dirs = AppDirs::new("overworld").context("Could not find the home folder")?;
+    let dirs = AppDirs::new("overworld-ide").context("Could not find the home folder")?;
     Ok(if cfg!(windows) { dirs.state() } else { dirs.data() }.to_owned())
 }
 
