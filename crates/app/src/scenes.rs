@@ -6,6 +6,7 @@ use rune::Tx;
 
 use crate::{demo, desktop};
 use crate::screens::chat::samples;
+use crate::screens::library::samples as library;
 use crate::screens::review::samples as review;
 use crate::screens::settings::samples as settings;
 use crate::screens::{explorer, new_thread, shell, worktree};
@@ -76,6 +77,15 @@ pub const ALL: &[Scene] = &[
     }),
     ("settings-many", settings::many),
     ("settings-long", settings::long),
+    ("library", library::opened),
+    ("library-empty", library::empty),
+    ("library-new", library::new),
+    ("library-changed", library::changed),
+    ("library-discarding", library::discarding),
+    ("library-history", library::versions),
+    ("library-deleting", library::deleting),
+    ("library-imported", library::imported),
+    ("library-refused", library::refused),
     ("new-thread", |s| new_thread::start(s, None)),
     ("new-thread-branches", |s| branches(s, "web-shop")),
     ("new-thread-refused", |s| {
@@ -94,6 +104,7 @@ pub const ALL: &[Scene] = &[
     ("chat-unfolded", |s| chat(s, "Login screen", samples::unfolded)),
     ("chat-models", |s| chat(s, "How does Rune", samples::models)),
     ("chat-citing", |s| chat(s, "How does Rune", samples::citing)),
+    ("chat-skills", |s| chat(s, "How does Rune", samples::asking_for_skill)),
     ("chat-draft", |s| chat(s, "Login screen", samples::draft)),
     ("chat-offered", |s| chat(s, "Cart", samples::offered)),
     ("chat-sent", |s| chat(s, "Gate", samples::sent)),

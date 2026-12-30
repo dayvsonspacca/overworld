@@ -11,7 +11,7 @@ use rune_kit::{
     TextAreaMetrics,
 };
 
-use super::{Fit, mention, question, transcript};
+use super::{Fit, mention, question, skills, transcript};
 use crate::components::icon_button;
 use crate::icons;
 use crate::screens::connections::{model_label, model_name};
@@ -33,6 +33,9 @@ pub struct Draft {
     pub mention_row: usize,
     /// The `@` whose list the user closed.
     pub mention_closed: Option<usize>,
+    /// Which skill of the list is current, and whether the user closed the list.
+    pub skill_row: usize,
+    pub skills_closed: bool,
 }
 
 impl Draft {
@@ -84,7 +87,7 @@ pub fn stop(s: &mut State, thread: ThreadId) -> bool {
 }
 
 fn on_key(s: &mut State, thread: ThreadId, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if mention::on_key(s, thread, event) {
+    if mention::on_key(s, thread, event) || skills::on_key(s, thread, event) {
         return true;
     }
     // The field would only lose the focus.
@@ -125,6 +128,7 @@ pub fn on_stray_key(s: &mut State, thread: ThreadId, event: &KeyEvent, tx: &mut 
             draft(s, thread).edit.insert(typed);
             focus(s, thread);
             mention::edited(s, thread);
+            skills::edited(s, thread);
             true
         }
         _ => false,
@@ -168,7 +172,10 @@ pub fn view(s: &State, t: Look, thread: &Thread, fit: Fit, layer: &mut Vec<El>) 
         .label("Message")
         .placeholder(hint)
         .on_edit(move |s: &mut State| &mut self::draft(s, id).edit)
-        .on_change(move |s: &mut State, _: &mut Tx| mention::edited(s, id))
+        .on_change(move |s: &mut State, _: &mut Tx| {
+            mention::edited(s, id);
+            skills::edited(s, id);
+        })
         .on_key_preview(move |s: &mut State, event, tx| on_key(s, id, event, tx))
         .on_input_paste(move |s: &mut State, content, _| {
             let images = content.files().iter().any(|p| is_image(p));

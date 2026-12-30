@@ -1,5 +1,7 @@
 //! What each tool call is for the conversation.
 
+use std::borrow::Cow;
+
 use agent_client_protocol::v1::schema::{self as acp, Meta};
 use serde_json::Value;
 
@@ -39,11 +41,17 @@ pub(super) fn act(call: &acp::ToolCall) -> Act {
 
 /// The adapter writes titles such as `Read src/main.rs`. Those without a path or a query are
 /// reworded to match.
-pub(super) fn title(call: &acp::ToolCall) -> Option<&'static str> {
+pub(super) fn title(call: &acp::ToolCall) -> Option<Cow<'static, str>> {
     match (tool_name(call), call.title.as_str()) {
-        ("Read", "Read File") => Some("Read file"),
-        ("Write", "Preparing file…") => Some("Write file"),
-        ("WebSearch", "Web search") => Some("Search the web"),
+        ("Read", "Read File") => Some("Read file".into()),
+        ("Write", "Preparing file…") => Some("Write file".into()),
+        ("WebSearch", "Web search") => Some("Search the web".into()),
+        ("Skill", _) => {
+            let skill = input(call, "skill")?;
+            // The folder of the skill comes first.
+            let name = skill.rsplit(':').next().unwrap_or_default();
+            Some(format!("Use skill {name}").into())
+        }
         _ => None,
     }
 }

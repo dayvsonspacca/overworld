@@ -15,6 +15,7 @@ use crate::providers;
 
 const MAIN: &str = "/home/ana/loja";
 const WORKTREE: &str = "/home/ana/.local/share/overworld/loja/t1";
+const SKILLS: &str = "/home/ana/.local/share/overworld/sessions/t1/skill";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Answer {
@@ -45,17 +46,11 @@ fn linux() -> Machine {
 }
 
 fn with_worktree() -> Scope {
-    Scope {
-        main_dir: MAIN.into(),
-        worktree: Some(WORKTREE.into()),
-    }
+    Scope { main_dir: MAIN.into(), worktree: Some(WORKTREE.into()), skills: Some(SKILLS.into()) }
 }
 
 fn without_worktree() -> Scope {
-    Scope {
-        main_dir: MAIN.into(),
-        worktree: None,
-    }
+    Scope { main_dir: MAIN.into(), worktree: None, skills: Some(SKILLS.into()) }
 }
 
 /// From what the agent sends to what is decided.

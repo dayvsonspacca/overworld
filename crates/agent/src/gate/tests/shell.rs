@@ -215,3 +215,22 @@ fn deep_nesting_does_not_break_it() {
         assert_eq!(answer(&bash(&command, &without_worktree())), Move);
     }
 }
+
+#[test]
+fn the_script_of_a_skill_runs_as_any_other() {
+    let run = |command: &str, scope: &Scope, cwd: &str| {
+        let command = command.replace("SKILL", &format!("{SKILLS}/skills/pdf"));
+        answer(&decide_on(&linux(), &call("Bash", json!({ "command": command }), cwd), scope))
+    };
+    for (command, with, without) in [
+        ("cd SKILL && sh scripts/run.sh", Allow, Move),
+        ("sh SKILL/scripts/run.sh", Allow, Move),
+        ("cat SKILL/SKILL.md", Allow, Allow),
+        ("echo x > SKILL/SKILL.md", Ask, Move),
+        ("cd SKILL && rm -r scripts", Ask, Move),
+        ("cd SKILL/../../../../t2/skill && sh run.sh", Ask, Move),
+    ] {
+        assert_eq!(run(command, &with_worktree(), WORKTREE), with, "{command}");
+        assert_eq!(run(command, &without_worktree(), MAIN), without, "{command}");
+    }
+}

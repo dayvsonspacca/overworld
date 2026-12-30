@@ -12,6 +12,7 @@ use overworld_core::model::{MessageBody, Worktree};
 
 use crate::connection::Connected;
 use crate::core::{Core, lock};
+use crate::skills;
 use crate::slot::Slot;
 use crate::transcript::End;
 
@@ -31,7 +32,9 @@ impl Slot {
         }
         let shown = shown.trim().to_owned();
         self.say(core, MessageBody::User { text: shown });
-        self.start_turn(core, Prompt { text, images });
+        let known = core.check(core.store.skills()).unwrap_or_default();
+        let (skill, text) = skills::asked(&text, &known);
+        self.start_turn(core, Prompt { text, images, skill });
     }
 
     /// Runs a turn whose prompt is not shown.
@@ -98,7 +101,7 @@ impl Slot {
             // Left by a turn that ended before it was told to stop.
             let _ = self.moving.notify.notified().now_or_never();
             {
-                let mut connecting = std::pin::pin!(self.connect(core, connected));
+                let mut connecting = std::pin::pin!(self.connect(core, connected, prompt.skill.is_some()));
                 let result = tokio::select! {
                     result = &mut connecting => result,
                     () = self.stopped(since) => {
@@ -176,10 +179,7 @@ impl Slot {
 }
 
 pub(crate) fn text(text: &str) -> Prompt {
-    Prompt {
-        text: text.into(),
-        images: Vec::new(),
-    }
+    Prompt { text: text.into(), ..Prompt::default() }
 }
 
 async fn failure(core: &Core, error: PromptError) -> End {

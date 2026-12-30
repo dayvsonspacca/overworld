@@ -15,7 +15,7 @@ mod session;
 mod tools;
 mod updates;
 
-pub use adapter::{Act, Adapter, Guard, Refusal};
+pub use adapter::{Act, Adapter, Briefing, Guard, Refusal};
 pub use client::Agent;
 pub use prompt::Prompt;
 pub use session::{McpServer, Opened, PromptError, Session, SessionOptions, StopReason};

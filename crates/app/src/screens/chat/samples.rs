@@ -14,7 +14,7 @@ use crate::state::{Route, State};
 fn here(s: &State) -> Option<ThreadId> {
     match s.route {
         Route::Thread(id) => Some(id),
-        Route::Home | Route::NewThread | Route::Settings => None,
+        Route::Home | Route::NewThread | Route::Settings | Route::Library => None,
     }
 }
 
@@ -68,6 +68,10 @@ pub fn models(s: &mut State) {
 
 pub fn citing(s: &mut State) {
     write(s, "Move the lifetime to @s");
+}
+
+pub fn asking_for_skill(s: &mut State) {
+    write(s, "/");
 }
 
 /// A long draft with images, and the context nearly full.

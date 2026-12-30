@@ -7,7 +7,7 @@ use rune_kit::{Menu, MenuItem};
 use super::{go, toggle_sidebar};
 use crate::components::{icon_button, project_mark, state_label, state_mark};
 use crate::format::ago;
-use crate::screens::settings;
+use crate::screens::{library, settings};
 use crate::state::{Route, State};
 use crate::theme::Look;
 use crate::{desktop, icons};
@@ -38,7 +38,8 @@ pub fn full(s: &State, t: Look, _: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         .child(nav_row(t, &icons::HOME, "Home", "Ctrl+H", s.route == Route::Home, |s, _| go(s, Route::Home)))
         .child(nav_row(t, &icons::PLUS, "New thread", "Ctrl+N", s.route == Route::NewThread, |s, _| {
             super::new_thread::start(s, None);
-        }));
+        }))
+        .child(nav_row(t, &icons::BOOK, "Skills", "", s.route == Route::Library, library::open));
     let mut list = col().w_full().px(8.0).pb(16.0).gap(18.0);
     for p in &s.projects {
         list = list.child(project(s, t, p));
@@ -241,7 +242,10 @@ pub fn rail(s: &State, t: Look) -> El {
         .items_center()
         .child(row().h(super::header::HEIGHT).center_y().child(button(&icons::SIDEBAR, "Expand sidebar (Ctrl+B)", false, |s, _| toggle_sidebar(s))))
         .child(button(&icons::HOME, "Home (Ctrl+H)", s.route == Route::Home, |s, _| go(s, Route::Home)))
-        .child(button(&icons::PLUS, "New thread (Ctrl+N)", s.route == Route::NewThread, |s, _| super::new_thread::start(s, None)))
+        .child(button(&icons::PLUS, "New thread (Ctrl+N)", s.route == Route::NewThread, |s, _| {
+            super::new_thread::start(s, None)
+        }))
+        .child(button(&icons::BOOK, "Skills", s.route == Route::Library, library::open))
         .child(
             col()
                 .key("signs")

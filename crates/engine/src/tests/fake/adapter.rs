@@ -2,7 +2,7 @@
 
 use agent_client_protocol::v1::schema::Meta;
 use overworld_agent::gate::{Action, Intent, Shell};
-use overworld_agent::{Adapter, Guard, Refusal};
+use overworld_agent::{Adapter, Briefing, Guard, Refusal};
 use serde_json::{Value, json};
 
 pub struct Fake;
@@ -12,9 +12,13 @@ impl Adapter for Fake {
         true
     }
 
-    fn opening(&self, guard: Option<&Guard>) -> Meta {
+    fn opening(&self, guard: Option<&Guard>, briefing: &Briefing) -> Meta {
         let guard = guard.map(|guard| json!(guard.args));
-        Meta::from_iter([("fakeGuard".to_owned(), json!(guard))])
+        Meta::from_iter([("fakeGuard".to_owned(), json!(guard)), ("fakeSkills".to_owned(), json!(briefing.skills))])
+    }
+
+    fn skill_call(&self, name: &str) -> String {
+        format!("with {name}:")
     }
 
     fn intent(&self, input: &Value) -> Intent {

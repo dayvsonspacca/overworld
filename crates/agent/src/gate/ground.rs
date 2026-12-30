@@ -7,6 +7,7 @@ pub(super) struct Ground<'a> {
     pub(super) machine: &'a Machine,
     main: Place,
     worktree: Option<Place>,
+    skills: Option<Place>,
     /// Where the agent may leave drafts.
     drafts: Vec<Place>,
 }
@@ -17,6 +18,7 @@ pub(super) enum Zone {
     Main,
     /// Inside `.git` of the project.
     GitInternals,
+    Skills,
     Drafts,
     Outside,
 }
@@ -35,10 +37,8 @@ impl<'a> Ground<'a> {
         Self {
             machine,
             main: place(&scope.main_dir.to_string_lossy()),
-            worktree: scope
-                .worktree
-                .as_ref()
-                .map(|path| place(&path.to_string_lossy())),
+            worktree: scope.worktree.as_ref().map(|path| place(&path.to_string_lossy())),
+            skills: scope.skills.as_ref().map(|path| place(&path.to_string_lossy())),
             drafts: drafts.map(|path| place(path)).collect(),
         }
     }
@@ -65,8 +65,10 @@ impl<'a> Ground<'a> {
             let internal = rest.split('/').any(|part| self.machine.same(part, ".git"));
             return if internal { Zone::GitInternals } else { zone };
         }
-        let draft = |folder| self.machine.inside(place, folder).is_some();
-        if self.drafts.iter().any(draft) {
+        let draft = |folder: &Place| self.machine.inside(place, folder).is_some();
+        if self.skills.as_ref().is_some_and(draft) {
+            Zone::Skills
+        } else if self.drafts.iter().any(draft) {
             Zone::Drafts
         } else {
             Zone::Outside
@@ -94,12 +96,12 @@ impl<'a> Ground<'a> {
             Zone::Worktree | Zone::Drafts => Decision::Allow,
             Zone::Main if self.worktree.is_none() => Decision::NeedsWorktree,
             Zone::Main => self.main_is_protected(place),
-            Zone::GitInternals => Decision::Ask(format!(
-                "The agent is about to {verb} {shown}, which belongs to Git itself."
-            )),
-            Zone::Outside => Decision::Ask(format!(
-                "The agent is about to {verb} {shown}, outside the project."
-            )),
+            Zone::GitInternals => {
+                Decision::Ask(format!("The agent is about to {verb} {shown}, which belongs to Git itself."))
+            }
+            Zone::Skills | Zone::Outside => {
+                Decision::Ask(format!("The agent is about to {verb} {shown}, outside the project."))
+            }
         }
     }
 
@@ -108,6 +110,9 @@ impl<'a> Ground<'a> {
         let shown = self.machine.show(folder);
         match self.zone(folder) {
             Zone::Worktree | Zone::Drafts => Decision::Allow,
+            // A thread without a worktree gets one first, as with any other script.
+            Zone::Skills if self.worktree.is_none() => Decision::NeedsWorktree,
+            Zone::Skills => Decision::Allow,
             Zone::Main | Zone::GitInternals => match &self.worktree {
                 None => Decision::NeedsWorktree,
                 Some(worktree) => Decision::Deny(format!(

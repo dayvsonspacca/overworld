@@ -12,7 +12,7 @@ use rune::{Cx, El, FileDialogOptions, Icon, TextEdit, Tx, col, icon, row, text};
 pub use branches::load as show_branches;
 pub use composer::composer;
 
-use super::{connections, settings};
+use super::{connections, library, settings};
 use crate::components::{page, problem};
 use crate::icons;
 use crate::state::{Route, State};
@@ -72,6 +72,7 @@ pub fn on_event(s: &mut State, event: &Event) {
             match s.route {
                 Route::Home | Route::NewThread => s.open_thread(thread.id),
                 Route::Settings => settings::thread_created(s, thread.id),
+                Route::Library => library::thread_created(s, thread.id),
                 Route::Thread(_) => {}
             }
         }

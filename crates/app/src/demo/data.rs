@@ -9,6 +9,8 @@ use overworld_core::model::{
     Worktree, WorktreeInfo,
 };
 
+use overworld_core::skill::{Skill, SkillId};
+
 use super::chat;
 
 const MODELS: [(&str, &str); 4] =
@@ -33,6 +35,9 @@ pub struct Data {
     pub agent: AgentStatus,
     pub settings: Settings,
     pub models: Vec<Model>,
+    /// Every version of each one, in order.
+    pub skills: Vec<Skill>,
+    pub deleted_skills: HashSet<SkillId>,
     /// Projects taken off the list. Everything about them stays.
     pub removed: HashSet<ProjectId>,
 }
@@ -47,6 +52,8 @@ impl Default for Data {
             agent: AgentStatus::SignedOut,
             settings: Settings::default(),
             models: Vec::new(),
+            skills: Vec::new(),
+            deleted_skills: HashSet::new(),
             removed: HashSet::new(),
         }
     }
@@ -121,6 +128,7 @@ impl Data {
             worktrees,
             agent: AgentStatus::Ready,
             models: models(),
+            skills: super::skills::sample(now),
             ..Self::default()
         }
     }

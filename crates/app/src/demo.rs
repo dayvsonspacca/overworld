@@ -5,6 +5,7 @@ mod chat;
 mod data;
 mod engine;
 mod files;
+mod skills;
 
 use std::sync::{Arc, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};

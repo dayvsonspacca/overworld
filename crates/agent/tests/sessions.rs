@@ -5,19 +5,14 @@ mod fake;
 use std::time::Duration;
 
 use overworld_agent::{
-    Agent, Guard, Opened, Prompt, PromptError, Session, SessionOptions, StopReason, Update,
+    Agent, Briefing, Guard, Opened, Prompt, PromptError, Session, SessionOptions, StopReason, Update,
 };
 use overworld_core::model::{Model, Question, ToolKind, ToolState};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
 
 fn options(cwd: &str) -> SessionOptions {
-    SessionOptions {
-        cwd: cwd.into(),
-        model: None,
-        guard: None,
-        mcp_servers: Vec::new(),
-    }
+    SessionOptions { cwd: cwd.into(), model: None, guard: None, mcp_servers: Vec::new(), briefing: Briefing::default() }
 }
 
 async fn open() -> Opened {
@@ -26,13 +21,8 @@ async fn open() -> Opened {
 }
 
 async fn prompt(session: &Session, text: &str) -> Result<StopReason, PromptError> {
-    let prompt = Prompt {
-        text: text.into(),
-        images: Vec::new(),
-    };
-    timeout(Duration::from_secs(5), session.prompt(prompt))
-        .await
-        .expect("the turn never ended")
+    let prompt = Prompt { text: text.into(), ..Prompt::default() };
+    timeout(Duration::from_secs(5), session.prompt(prompt)).await.expect("the turn never ended")
 }
 
 /// What is already in the channel, without the updates of opening the session.

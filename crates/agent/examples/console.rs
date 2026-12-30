@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
-use overworld_agent::{Opened, Prompt, Session, SessionOptions, Update, process, providers};
+use overworld_agent::{Briefing, Opened, Prompt, Session, SessionOptions, Update, process, providers};
 use overworld_core::model::{Provider, Question};
 
 #[derive(Default)]
@@ -74,6 +74,7 @@ async fn main() -> Result<()> {
         model: args.model.clone(),
         guard: None,
         mcp_servers: Vec::new(),
+        briefing: Briefing::default(),
     };
     let start = Instant::now();
     let opened = match &args.resume {
@@ -93,12 +94,7 @@ async fn main() -> Result<()> {
             });
         }
         let start = Instant::now();
-        let end = session
-            .prompt(Prompt {
-                text,
-                images: Vec::new(),
-            })
-            .await;
+        let end = session.prompt(Prompt { text, ..Prompt::default() }).await;
         eprintln!("\n[{end:?} in {:?}]", start.elapsed());
 
         if let Some(folder) = args.move_to.take() {

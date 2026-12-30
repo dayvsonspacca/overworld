@@ -14,10 +14,7 @@ fn windows() -> Machine {
 }
 
 fn scope(worktree: bool) -> Scope {
-    Scope {
-        main_dir: MAIN.into(),
-        worktree: worktree.then(|| WORKTREE.into()),
-    }
+    Scope { main_dir: MAIN.into(), worktree: worktree.then(|| WORKTREE.into()), ..Scope::default() }
 }
 
 fn run(tool: &str, command: &str, scope: &Scope) -> Decision {

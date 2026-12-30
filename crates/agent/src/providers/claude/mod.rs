@@ -7,6 +7,7 @@ mod environment;
 mod hook;
 mod package;
 
+use std::borrow::Cow;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -19,7 +20,7 @@ use tokio::process::Command;
 pub(super) use self::hook::run_hook;
 use self::package::Executables;
 use super::{Backend, Progress};
-use crate::adapter::{Act, Adapter, Guard, Refusal};
+use crate::adapter::{Act, Adapter, Briefing, Guard, Refusal};
 use crate::gate::Intent;
 use crate::process::lock;
 use crate::{Agent, install};
@@ -34,29 +35,42 @@ impl Adapter for Claude {
         true
     }
 
-    fn opening(&self, guard: Option<&Guard>) -> Meta {
+    fn opening(&self, guard: Option<&Guard>, briefing: &Briefing) -> Meta {
         let mut settings = json!({
             "autoMemoryEnabled": false,
             // The other sessions of the user: neither seen nor heard. `SendMessage`
             // stays, because subagents need it too.
             "permissions": { "deny": ["ListAgents"] },
             "crossSessionInbound": "refuse",
+            // Only the skills of the user. The first option leaves one behind.
+            "disableBundledSkills": true,
+            "skillOverrides": { "plugin-authoring": "off" },
+            // The text of a skill could have commands that run before the gate sees them.
+            "disableSkillShellExecution": true,
         });
         if let Some(guard) = guard {
             // The settings of a project could turn ours off.
             settings["disableAllHooks"] = false.into();
             settings["hooks"] = hook::settings(guard);
         }
+        let skills = briefing.skills.iter().map(|folder| json!({ "type": "local", "path": folder }));
         let options = json!({
             // Only the instructions of the project, and nothing installed on the machine.
             "settingSources": ["project"],
             "strictMcpConfig": true,
             "allowDangerouslySkipPermissions": false,
             "settings": settings,
+            "plugins": skills.collect::<Vec<_>>(),
         });
         let mut meta = Meta::new();
         meta.insert("claudeCode".into(), json!({ "options": options }));
+        // Otherwise a conversation that is resumed goes on with the skills it had before.
+        meta.insert("systemPrompt".into(), json!({ "snapshot": false }));
         meta
+    }
+
+    fn skill_call(&self, name: &str) -> String {
+        format!("/skill:{name}")
     }
 
     fn intent(&self, input: &Value) -> Intent {
@@ -75,7 +89,7 @@ impl Adapter for Claude {
         calls::act(call)
     }
 
-    fn title(&self, call: &acp::ToolCall) -> Option<&'static str> {
+    fn title(&self, call: &acp::ToolCall) -> Option<Cow<'static, str>> {
         calls::title(call)
     }
 
@@ -167,7 +181,8 @@ mod tests {
             args: vec!["hook".into()],
         };
         for guard in [None, Some(&guard)] {
-            let meta = Claude.opening(guard);
+            let meta = Claude.opening(guard, &Briefing::default());
+            assert_eq!(meta["claudeCode"]["options"]["plugins"], json!([]));
             let options = &meta["claudeCode"]["options"];
             assert_eq!(options["settingSources"], json!(["project"]));
             assert_eq!(options["allowDangerouslySkipPermissions"], json!(false));
@@ -175,5 +190,18 @@ mod tests {
             let hook = options["settings"].pointer("/hooks/PreToolUse/0/hooks/0/command");
             assert_eq!(hook, guard.map(|_| json!("/ide")).as_ref());
         }
+    }
+
+    #[test]
+    fn a_session_only_has_the_skills_of_the_user() {
+        let briefing = Briefing { skills: Some("/data/skill".into()) };
+        let meta = Claude.opening(None, &briefing);
+        let options = &meta["claudeCode"]["options"];
+        assert_eq!(options["plugins"], json!([{ "type": "local", "path": "/data/skill" }]));
+        assert_eq!(options["settings"]["disableBundledSkills"], json!(true));
+        assert_eq!(options["settings"]["disableSkillShellExecution"], json!(true));
+        assert_eq!(meta["systemPrompt"], json!({ "snapshot": false }));
+        // The name of the folder, which the engine chooses.
+        assert_eq!(Claude.skill_call("rust"), "/skill:rust");
     }
 }

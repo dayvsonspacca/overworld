@@ -58,10 +58,8 @@ fn relative_paths_start_at_a_subfolder() {
 
 #[test]
 fn a_worktree_may_be_inside_the_main_folder() {
-    let scope = Scope {
-        main_dir: MAIN.into(),
-        worktree: Some(format!("{MAIN}/.worktrees/t1").into()),
-    };
+    let scope =
+        Scope { main_dir: MAIN.into(), worktree: Some(format!("{MAIN}/.worktrees/t1").into()), ..Scope::default() };
     let rows = [
         ("/home/ana/loja/.worktrees/t1/a.rs", Allow),
         ("/home/ana/loja/a.rs", Deny),

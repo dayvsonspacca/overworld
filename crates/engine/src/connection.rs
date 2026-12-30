@@ -6,12 +6,13 @@ use std::time::Instant;
 
 use futures::FutureExt;
 use overworld_agent::gate::Ticket;
-use overworld_agent::{Agent, Guard, Opened, PromptError, Session, SessionOptions, Update, mcp};
+use overworld_agent::{Agent, Briefing, Guard, Opened, PromptError, Session, SessionOptions, Update, mcp};
+use overworld_core::skill::SkillId;
 use tokio::sync::{mpsc, oneshot};
 
-use crate::core::{Core, lock, words};
-use crate::gatekeeper;
+use crate::core::{Core, blocking, lock, words};
 use crate::slot::Slot;
+use crate::{gatekeeper, skills};
 
 /// Each session is a process of tens of megabytes. Past this number, the one idle for longer is
 /// closed. Not sooner, because a server that the agent left running ends with its session.
@@ -23,6 +24,8 @@ pub(crate) struct Connected {
     agent_age: usize,
     pub folder: PathBuf,
     model: Option<String>,
+    /// Which version of each skill it has.
+    skills: Vec<(SkillId, u32)>,
     used: Instant,
     barrier: mpsc::Sender<oneshot::Sender<()>>,
     /// Without it, the gate refuses everything.
@@ -45,20 +48,25 @@ fn failed(error: &anyhow::Error) -> PromptError {
 }
 
 impl Slot {
-    /// Leaves in `connected` a session in the thread's folder and with its model.
+    /// Leaves in `connected` a session in the thread's folder and with its model. One that is open
+    /// keeps the skills it had, unless `needs_skills`.
     pub async fn connect(
         self: &Arc<Self>,
         core: &Arc<Core>,
         connected: &mut Option<Connected>,
+        needs_skills: bool,
     ) -> Result<(), PromptError> {
         self.forget_lost_worktree(core);
         let folder = self.folder(core).map_err(|error| failed(&error))?;
         let mut model = self.thread().model;
+        let available = core.store.skills().map_err(|error| failed(&error))?;
+        let versions: Vec<_> = available.iter().map(|skill| (skill.id, skill.version)).collect();
 
         if let Some(open) = connected
             && open.agent.is_alive()
             && open.agent_age == core.agent_age()
             && open.folder == folder
+            && (!needs_skills || open.skills == versions)
         {
             if open.model != model
                 && let Some(model) = &model
@@ -74,6 +82,9 @@ impl Slot {
         let agent_age = core.agent_age();
         let agent = core.agent().await?;
         core.close_idle_sessions(self).await;
+        let (data_dir, thread) = (core.data_dir.clone(), self.id);
+        let skills = blocking(move || skills::lay_out(&data_dir, thread, &available)).await;
+        let briefing = Briefing { skills: skills.map_err(|error| failed(&error))? };
         let ticket = core.gate.register(agent.adapter(), gatekeeper::handler(core, self, folder.clone()));
         let known = core.store.session(self.id).map_err(|error| failed(&error))?;
         // The one of the settings may no longer exist, and a new thread has to work even so.
@@ -84,6 +95,7 @@ impl Slot {
             model: model.clone().filter(|_| !may_fall_back),
             guard: Some(Guard::new(&core.exe, &ticket)),
             mcp_servers: vec![mcp::mcp_server(&core.exe, &ticket)],
+            briefing: briefing.clone(),
         };
         let opened = match &known {
             Some(id) => match agent.resume(id, options()).await {
@@ -132,6 +144,7 @@ impl Slot {
             agent_age,
             folder,
             model,
+            skills: versions,
             used: Instant::now(),
             barrier,
             _ticket: ticket,

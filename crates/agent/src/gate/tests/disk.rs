@@ -43,10 +43,7 @@ impl Disk {
         let mut machine = Machine::current();
         // The folders of the test are inside it.
         machine.temp.clear();
-        let scope = Scope {
-            main_dir: self.main.clone(),
-            worktree: Some(self.worktree.clone()),
-        };
+        let scope = Scope { main_dir: self.main.clone(), worktree: Some(self.worktree.clone()), ..Scope::default() };
         let input = call(tool, input, &self.worktree.to_string_lossy());
         decide_on(&machine, &input, &scope)
     }

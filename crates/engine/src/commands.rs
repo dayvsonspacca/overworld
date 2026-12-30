@@ -183,6 +183,17 @@ impl Core {
 
             Command::ChangeSettings(settings) => self.change_settings(settings)?,
 
+            Command::SaveSkill(draft) => self.behind(cause, move |core| core.save_skill(draft)),
+            Command::DeleteSkill { skill } => self.behind(cause, move |core| core.delete_skill(skill)),
+            Command::ImportSkill { path } => {
+                self.behind(cause, move |core| core.import_skill(&path));
+            }
+            Command::ListSkillVersions { skill } => self.tell_skill_versions(skill)?,
+            Command::ReadSkillVersion { skill, version } => self.tell_skill_version(skill, version)?,
+            Command::RestoreSkillVersion { skill, version } => {
+                self.behind(cause, move |core| core.restore_skill(skill, version));
+            }
+
             Command::SignIn(_) => self.sign_in(),
             Command::CheckAgent(_) => {
                 let core = self.clone();
@@ -199,6 +210,7 @@ impl Core {
     fn load(self: &Arc<Self>) -> Result<()> {
         self.repeat_agent_status();
         self.tell_settings();
+        self.tell_skills()?;
         self.tell_threads();
         {
             let _turn = lock(&self.projects);

@@ -17,7 +17,7 @@ type Emit = Arc<dyn Fn(Event) + Send + Sync>;
 #[derive(Clone)]
 pub struct Demo {
     data: Arc<Mutex<Data>>,
-    emit: Emit,
+    pub(super) emit: Emit,
     /// Answers take time, on another thread. Off, every answer is immediate.
     live: bool,
 }
@@ -27,7 +27,7 @@ impl Demo {
         Self { data: Arc::new(Mutex::new(data)), emit: Arc::new(emit), live }
     }
 
-    fn data(&self) -> MutexGuard<'_, Data> {
+    pub(super) fn data(&self) -> MutexGuard<'_, Data> {
         self.data.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -169,6 +169,7 @@ impl Demo {
         let agent = self.data().agent.clone();
         (self.emit)(Event::Agent { provider: Provider::default(), status: agent });
         self.say_settings();
+        self.say_skills();
         self.say_lists();
     }
 }
@@ -288,6 +289,12 @@ impl Engine for Demo {
                 self.put(id, MessageBody::Notice { text: format!("Continuing from `{branch}`.") });
                 self.turn(id);
             }
+            Command::SaveSkill(_)
+            | Command::DeleteSkill { .. }
+            | Command::ImportSkill { .. }
+            | Command::ListSkillVersions { .. }
+            | Command::ReadSkillVersion { .. }
+            | Command::RestoreSkillVersion { .. } => self.on_skill(command),
             Command::SignIn(provider) | Command::CheckAgent(provider) => self.sign_in(provider),
             Command::Quit => {}
         }

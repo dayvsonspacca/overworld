@@ -5,6 +5,7 @@ mod mention;
 mod prose;
 mod question;
 pub mod samples;
+mod skills;
 mod status;
 mod tools;
 mod transcript;
@@ -99,6 +100,7 @@ pub fn view(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         cx.wake_at_unix(at + prose::COPIED);
     }
     mention::popup(s, t, id, layer);
+    skills::popup(s, t, id, layer);
 
     let foot = col()
         .w_full()

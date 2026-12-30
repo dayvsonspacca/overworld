@@ -57,6 +57,7 @@ fn options(model: &str) -> Vec<SessionConfigOption> {
 impl Server {
     fn open(&self, id: &str, folder: PathBuf, meta: Option<Meta>) {
         let meta = serde_json::to_value(meta).unwrap();
+        *lock(&self.fake.skills) = meta["fakeSkills"].as_str().map(PathBuf::from);
         let open = Open {
             id: id.into(),
             folder,

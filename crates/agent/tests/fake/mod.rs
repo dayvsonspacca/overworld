@@ -13,7 +13,7 @@ use agent_client_protocol::v1::schema::{
 use agent_client_protocol::{
     Agent, ByteStreams, Client, Error, on_receive_notification, on_receive_request,
 };
-use overworld_agent::{Adapter, Guard};
+use overworld_agent::{Adapter, Briefing, Guard};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::sync::Notify;
@@ -28,7 +28,7 @@ pub type Transport = ByteStreams<
 pub struct Fake;
 
 impl Adapter for Fake {
-    fn opening(&self, _guard: Option<&Guard>) -> Meta {
+    fn opening(&self, _guard: Option<&Guard>, _briefing: &Briefing) -> Meta {
         from(json!({ "opened": true }))
     }
 

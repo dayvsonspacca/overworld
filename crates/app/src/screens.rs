@@ -6,6 +6,7 @@ pub mod connections;
 pub mod explorer;
 pub mod first_use;
 pub mod home;
+pub mod library;
 pub mod new_thread;
 pub mod review;
 pub mod settings;

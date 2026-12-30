@@ -4,7 +4,7 @@
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
-use overworld_agent::{Adapter, Agent, Prompt, PromptError, SessionOptions, process};
+use overworld_agent::{Adapter, Agent, Briefing, Prompt, PromptError, SessionOptions, process};
 use tokio::process::Command;
 
 struct Plain;
@@ -61,12 +61,10 @@ async fn a_dead_agent_explains_itself_and_leaves_nothing_behind() {
         model: None,
         guard: None,
         mcp_servers: Vec::new(),
+        briefing: Briefing::default(),
     };
     let session = agent.open(options).await.unwrap().session;
-    let prompt = Prompt {
-        text: "oi".into(),
-        images: Vec::new(),
-    };
+    let prompt = Prompt { text: "oi".into(), ..Prompt::default() };
     let end = tokio::time::timeout(Duration::from_secs(10), session.prompt(prompt)).await;
     let Err(PromptError::Failed(reason)) = end.expect("the turn never ended") else {
         panic!("a dead agent cannot end a turn");

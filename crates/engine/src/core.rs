@@ -29,6 +29,8 @@ pub(crate) struct Core {
     /// Held from reading the projects to telling the interface, so that two changes neither
     /// repeat a project nor arrive out of order.
     pub projects: Mutex<()>,
+    /// Held while the skills change, for the same reasons.
+    pub skills: Mutex<()>,
     /// See [`InUse`](crate::projects::InUse). A project comes once for each use.
     pub in_use: Mutex<Vec<ProjectId>>,
     pub preferences: Mutex<Preferences>,
@@ -48,6 +50,7 @@ impl Core {
             gate,
             slots: Mutex::default(),
             projects: Mutex::default(),
+            skills: Mutex::default(),
             in_use: Mutex::default(),
             emit,
             quitting: AtomicBool::new(false),

@@ -17,5 +17,6 @@ mod removal;
 mod restart;
 mod sessions;
 mod settings;
+mod skills;
 mod turns;
 mod worktrees;

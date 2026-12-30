@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use overworld_agent::gate::{Action, Decision, Gate, Handler, Reply, Request, Ticket};
 use overworld_agent::mcp::mcp_server;
-use overworld_agent::{Adapter, Guard, providers};
+use overworld_agent::{Adapter, Briefing, Guard, providers};
 use overworld_core::model::Provider;
 use serde_json::{Value, json};
 use tokio::task::spawn_blocking;
@@ -31,7 +31,7 @@ fn adapter() -> &'static dyn Adapter {
 /// The settings that a session is opened with.
 fn hook_settings(ticket: &Ticket) -> Value {
     let guard = Guard::new(&executable(), ticket);
-    adapter().opening(Some(&guard))["claudeCode"]["options"]["settings"].clone()
+    adapter().opening(Some(&guard), &Briefing::default())["claudeCode"]["options"]["settings"].clone()
 }
 
 /// Answers with what the command says.

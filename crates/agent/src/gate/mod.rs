@@ -29,11 +29,14 @@ pub use syntax::Dialect as Shell;
 pub(crate) use wire::ANSWERED_WITHIN;
 
 /// Where a thread works.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Scope {
     /// The project's own checkout, which no thread changes.
     pub main_dir: PathBuf,
     pub worktree: Option<PathBuf>,
+    /// The copies of the skills that its session has. Their scripts run as any command of the
+    /// thread, and changing them is changing something outside the project.
+    pub skills: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

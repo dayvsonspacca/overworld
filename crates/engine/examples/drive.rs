@@ -3,7 +3,7 @@
 //! Commands, each waiting for the thread to stop before the next one:
 //!   add PATH | new TEXT | say TEXT | open | retry | diff | deliver TEXT | push | pull | pushmain
 //!   worktrees | branches | continue BRANCH | cancel-after SECONDS TEXT
-//!   default MODEL | remove | sleep SECONDS
+//!   skill FOLDER | default MODEL | remove | sleep SECONDS
 //!
 //!   --model M     of new threads
 //!   --deny        refuses the permissions, instead of giving them
@@ -143,6 +143,10 @@ fn drive() -> Result<()> {
         let project = seen.project;
         let project = || project.context("No project yet");
         match command.as_str() {
+            "skill" => {
+                engine.send(Command::ImportSkill { path: value()?.into() });
+                seen.until(engine, |_, event| matches!(event, Event::SkillImported { .. } | Event::Error { .. }))?;
+            }
             "add" => {
                 engine.send(Command::AddProject { path: value()?.into() });
                 seen.until(engine, |_, event| {

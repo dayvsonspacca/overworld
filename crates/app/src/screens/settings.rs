@@ -14,7 +14,7 @@ use overworld_core::model::{Model, Settings, ThreadId};
 use rune::{El, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 
-use super::{connections, first_use, new_thread, shell};
+use super::{connections, first_use, library, new_thread, shell};
 use crate::components::problem;
 use crate::icons;
 use crate::state::{Route, State};
@@ -84,7 +84,7 @@ pub fn open(s: &mut State, tx: &mut Tx) {
 pub fn close(s: &mut State) {
     match s.settings.back {
         Route::Thread(id) if s.thread(id).is_some() => s.open_thread(id),
-        Route::NewThread => shell::go(s, Route::NewThread),
+        back @ (Route::NewThread | Route::Library) => shell::go(s, back),
         Route::Home | Route::Thread(_) | Route::Settings => shell::go(s, Route::Home),
     }
 }
@@ -93,6 +93,8 @@ pub fn close(s: &mut State) {
 pub fn thread_created(s: &mut State, thread: ThreadId) {
     if matches!(s.settings.back, Route::Home | Route::NewThread) {
         s.settings.back = Route::Thread(thread);
+    } else if s.settings.back == Route::Library {
+        library::thread_created(s, thread);
     }
 }
 

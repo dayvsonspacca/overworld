@@ -1,5 +1,6 @@
 //! What the IDE has to know about an agent beyond ACP. Each provider answers it in its own folder.
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use agent_client_protocol::v1::schema::{self as acp, Meta};
@@ -18,8 +19,13 @@ pub trait Adapter: Send + Sync {
 
     /// Goes with the request that opens or resumes a session. With a guard, it has to make every
     /// action of the agent and of its subagents go through the gate.
-    fn opening(&self, _guard: Option<&Guard>) -> Meta {
+    fn opening(&self, _guard: Option<&Guard>, _briefing: &Briefing) -> Meta {
         Meta::new()
+    }
+
+    /// What a message starts with to use a skill of the briefing.
+    fn skill_call(&self, name: &str) -> String {
+        format!("/{name}")
     }
 
     /// What the agent told the gate that it is about to do.
@@ -43,7 +49,7 @@ pub trait Adapter: Send + Sync {
     }
 
     /// A better title than the one that came.
-    fn title(&self, _call: &acp::ToolCall) -> Option<&'static str> {
+    fn title(&self, _call: &acp::ToolCall) -> Option<Cow<'static, str>> {
         None
     }
 
@@ -56,6 +62,14 @@ pub trait Adapter: Send + Sync {
     fn refusal_reason<'a>(&self, text: &'a str) -> &'a str {
         text
     }
+}
+
+/// What the IDE gives to a session, besides what the project has. It holds also for a conversation
+/// that is resumed, in place of what it had before.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Briefing {
+    /// A folder with only `skills/NAME/SKILL.md` and their supporting files.
+    pub skills: Option<PathBuf>,
 }
 
 /// How the agent reaches the gate: by starting `exe` with `args`.

@@ -11,6 +11,7 @@ use overworld_core::engine::Event;
 use overworld_core::model::{Tool, Worktree};
 
 use crate::core::{Core, blocking, lock, words};
+use crate::skills;
 use crate::slot::Slot;
 
 const GONE: &str = "Overworld is closing this thread, so the action was blocked.";
@@ -49,7 +50,8 @@ async fn judge(core: &Arc<Core>, slot: &Arc<Slot>, folder: &Path, intent: Intent
         Ok(project) => project.path,
         Err(error) => return Decision::Deny(words(&error)),
     };
-    let scope = Scope { main_dir, worktree };
+    let skills = Some(skills::folder(&core.data_dir, slot.id));
+    let scope = Scope { main_dir, worktree, skills };
     let call = intent.call.clone();
     // Reads the state of git, so it may block.
     let decision = blocking(move || Ok(decide(&intent, &scope))).await;

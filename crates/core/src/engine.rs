@@ -9,10 +9,11 @@ use crate::model::{
     Delivery, FileDiff, FileEntry, Message, MessageId, Model, Project, ProjectId, Provider, QuestionId,
     Settings, Thread, ThreadId, Tool, WorktreeInfo,
 };
+use crate::skill::{Skill, SkillDraft, SkillId, Version};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
-    /// Asks for `Settings`, `Threads` and `Projects`, in this order.
+    /// Asks for `Settings`, `Skills`, `Threads` and `Projects`, in this order.
     Load,
     AddProject { path: PathBuf },
     /// Takes the project and its threads off the lists. Nothing is deleted: the folder, the
@@ -51,6 +52,29 @@ pub enum Command {
     /// Replaces the settings. Answers with `Settings`.
     ChangeSettings(Settings),
 
+    /// Saves a new version. This and the commands that change skills answer with `Skills`.
+    SaveSkill(SkillDraft),
+    DeleteSkill {
+        skill: SkillId,
+    },
+    /// Copies the folder of a skill. Answers also with `SkillImported`.
+    ImportSkill {
+        path: PathBuf,
+    },
+    ListSkillVersions {
+        skill: SkillId,
+    },
+    /// Answers with `SkillVersion`.
+    ReadSkillVersion {
+        skill: SkillId,
+        version: u32,
+    },
+    /// Saves an old version again, as the newest.
+    RestoreSkillVersion {
+        skill: SkillId,
+        version: u32,
+    },
+
     /// The official sign-in of the provider, in the browser.
     SignIn(Provider),
     /// Installs the agent if needed and looks again whether it can be used. Never opens the browser.
@@ -65,7 +89,23 @@ pub enum Command {
 pub enum Event {
     /// `models` are those the agent offered the last time. Empty until the first session opens.
     /// Comes again when either changes.
-    Settings { settings: Settings, models: Vec<Model> },
+    Settings {
+        settings: Settings,
+        models: Vec<Model>,
+    },
+    /// By name.
+    Skills(Vec<Skill>),
+    /// `ignored` are the fields of the original that Overworld does not use.
+    SkillImported {
+        skill: SkillId,
+        ignored: Vec<String>,
+    },
+    /// Newest first.
+    SkillVersions {
+        skill: SkillId,
+        versions: Vec<Version>,
+    },
+    SkillVersion(Skill),
     Projects(Vec<Project>),
     Threads(Vec<Thread>),
     /// Created or changed.

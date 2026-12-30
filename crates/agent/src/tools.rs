@@ -43,7 +43,7 @@ fn title(adapter: &dyn Adapter, call: &acp::ToolCall, act: &Act) -> String {
             first.into()
         };
     }
-    adapter.title(call).unwrap_or(&call.title).into()
+    adapter.title(call).map_or_else(|| call.title.clone(), Into::into)
 }
 
 fn detail(

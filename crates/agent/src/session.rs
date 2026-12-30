@@ -16,7 +16,7 @@ use overworld_core::model::QuestionId;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::timeout;
 
-use crate::{Agent, Guard};
+use crate::{Agent, Briefing, Guard};
 use crate::live::Live;
 use crate::process::lock;
 use crate::prompt::{Prompt, content};
@@ -33,6 +33,7 @@ pub struct SessionOptions {
     /// Without it, the agent acts without asking the gate.
     pub guard: Option<Guard>,
     pub mcp_servers: Vec<McpServer>,
+    pub briefing: Briefing,
 }
 
 pub struct McpServer {
@@ -87,7 +88,7 @@ impl Agent {
         self.check_guard(&options)?;
         let request = NewSessionRequest::new(&options.cwd)
             .mcp_servers(mcp_servers(&options.mcp_servers))
-            .meta(self.adapter().opening(options.guard.as_ref()));
+            .meta(self.adapter().opening(options.guard.as_ref(), &options.briefing));
         self.set_up(None, request, options.model).await
     }
 
@@ -96,7 +97,7 @@ impl Agent {
         self.check_guard(&options)?;
         let request = ResumeSessionRequest::new(id.to_owned(), &options.cwd)
             .mcp_servers(mcp_servers(&options.mcp_servers))
-            .meta(self.adapter().opening(options.guard.as_ref()));
+            .meta(self.adapter().opening(options.guard.as_ref(), &options.briefing));
         self.set_up(Some(id.to_owned()), request, options.model)
             .await
     }
@@ -181,7 +182,8 @@ impl Session {
     pub async fn prompt(&self, prompt: Prompt) -> Result<StopReason, PromptError> {
         // Before reading the images, so it can already be stopped.
         let turn = self.live.begin_turn();
-        let content = tokio::task::spawn_blocking(move || content(prompt))
+        let adapter = self.agent.adapter();
+        let content = tokio::task::spawn_blocking(move || content(prompt, adapter))
             .await
             .map_err(anyhow::Error::from)
             .and_then(|content| content)

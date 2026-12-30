@@ -49,6 +49,8 @@ pub struct Fake {
     /// Of the agent that started last.
     kill: Mutex<CancellationToken>,
     installed: Mutex<Result<(), String>>,
+    /// The folder that the last session was opened with.
+    skills: Mutex<Option<PathBuf>>,
     /// Why no conversation can be resumed for now.
     no_resume: Mutex<Option<String>>,
 }
@@ -64,6 +66,7 @@ impl Fake {
             accepted: AtomicBool::new(true),
             kill: Mutex::default(),
             installed: Mutex::new(Ok(())),
+            skills: Mutex::default(),
             no_resume: Mutex::default(),
         })
     }
@@ -117,6 +120,10 @@ impl Fake {
     /// The agent deletes old conversations by itself.
     pub fn forget_conversations(&self) {
         lock(&self.left).clear();
+    }
+
+    pub fn skills(&self) -> Option<PathBuf> {
+        lock(&self.skills).clone()
     }
 
     pub fn did(&self) -> Vec<Did> {

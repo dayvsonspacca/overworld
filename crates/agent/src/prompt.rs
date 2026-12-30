@@ -6,19 +6,27 @@ use agent_client_protocol::v1::schema::{ContentBlock, ImageContent, TextContent}
 use anyhow::{Context, Result, bail};
 use base64::Engine;
 
+use crate::Adapter;
+
 #[derive(Clone, Debug, Default)]
 pub struct Prompt {
     pub text: String,
     pub images: Vec<PathBuf>,
+    /// One of the briefing, to use on `text`.
+    pub skill: Option<String>,
 }
 
-pub(crate) fn content(prompt: Prompt) -> Result<Vec<ContentBlock>> {
+pub(crate) fn content(prompt: Prompt, adapter: &dyn Adapter) -> Result<Vec<ContentBlock>> {
+    let text = match &prompt.skill {
+        Some(skill) => format!("{} {}", adapter.skill_call(skill), prompt.text).trim_end().to_owned(),
+        None => prompt.text,
+    };
     let mut content = Vec::new();
     for path in &prompt.images {
         content.push(ContentBlock::Image(image(path)?));
     }
-    if !prompt.text.is_empty() || content.is_empty() {
-        content.push(ContentBlock::Text(TextContent::new(prompt.text)));
+    if !text.is_empty() || content.is_empty() {
+        content.push(ContentBlock::Text(TextContent::new(text)));
     }
     Ok(content)
 }

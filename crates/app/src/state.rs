@@ -12,7 +12,7 @@ use overworld_core::model::{
 };
 
 use crate::desktop;
-use crate::screens::{chat, connections, explorer, home, new_thread, review, settings, shell, worktree};
+use crate::screens::{chat, connections, explorer, home, library, new_thread, review, settings, shell, worktree};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Route {
@@ -20,6 +20,7 @@ pub enum Route {
     Home,
     NewThread,
     Settings,
+    Library,
     Thread(ThreadId),
 }
 
@@ -77,6 +78,7 @@ pub struct State {
     pub review: review::Ui,
     pub connections: connections::Ui,
     pub settings: settings::Ui,
+    pub library: library::Ui,
     pub desktop: desktop::Ui,
 }
 
@@ -108,6 +110,7 @@ impl State {
             review: review::Ui::default(),
             connections: connections::Ui::default(),
             settings: settings::Ui::default(),
+            library: library::Ui::default(),
             desktop: desktop::Ui::default(),
         }
     }
@@ -142,6 +145,7 @@ impl State {
         review::on_event(self, &event);
         connections::on_event(self, &event);
         settings::on_event(self, &event);
+        library::on_event(self, &event);
         desktop::on_event(self, &event);
         match event {
             Event::Projects(projects) => {
@@ -184,9 +188,14 @@ impl State {
                 command: Some(Command::ListFiles { .. } | Command::ListWorktrees | Command::ListRemoteBranches { .. }),
                 ..
             } => {}
-            Event::Error { command, .. } if settings::explains(self, command.as_ref()) => {}
+            Event::Error { command, .. }
+                if settings::explains(self, command.as_ref()) || library::explains(self, command.as_ref()) => {}
             Event::Error { message, .. } => self.error = Some(message),
             Event::Settings { .. }
+            | Event::Skills(_)
+            | Event::SkillImported { .. }
+            | Event::SkillVersions { .. }
+            | Event::SkillVersion(_)
             | Event::OpenTool { .. }
             | Event::Files { .. }
             | Event::FileContent { .. }
@@ -245,7 +254,7 @@ impl State {
     pub fn current(&self) -> Option<&Thread> {
         match self.route {
             Route::Thread(id) => self.thread(id),
-            Route::Home | Route::NewThread | Route::Settings => None,
+            Route::Home | Route::NewThread | Route::Settings | Route::Library => None,
         }
     }
 
@@ -254,7 +263,7 @@ impl State {
     pub fn open_tool(&self) -> Option<Tool> {
         match self.route {
             Route::Thread(id) => self.shell.tools.get(&id).copied(),
-            Route::Home | Route::NewThread | Route::Settings => None,
+            Route::Home | Route::NewThread | Route::Settings | Route::Library => None,
         }
     }
 

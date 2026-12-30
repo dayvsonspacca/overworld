@@ -10,6 +10,7 @@ mod gatekeeper;
 mod note;
 mod projects;
 mod settings;
+mod skills;
 mod slot;
 #[cfg(test)]
 mod tests;

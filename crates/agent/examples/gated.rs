@@ -2,6 +2,8 @@
 //!
 //!   --worktree FOLDER   where the thread works. Without it, a change ends in `NeedsWorktree`
 //!   --model M           `haiku` by default
+//!   --skills FOLDER     has `skills/NAME/SKILL.md`
+//!   --resume ID         goes on with a session
 //!   --allow             gives every permission. Without it, refuses
 //!   --mute              the gate stops confirming what it receives
 //!
@@ -15,14 +17,14 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, ensure};
 use overworld_agent::gate::{Decision, Gate, Handler, Reply, Request, Scope, decide};
-use overworld_agent::{
-    Guard, Opened, Prompt, Session, SessionOptions, Update, mcp, process, providers,
-};
+use overworld_agent::{Briefing, Guard, Opened, Prompt, Session, SessionOptions, Update, mcp, process, providers};
 use overworld_core::model::Provider;
 
 struct Args {
     scope: Scope,
     model: String,
+    skills: Option<PathBuf>,
+    resume: Option<String>,
     allow: bool,
     mute: bool,
     message: String,
@@ -30,6 +32,7 @@ struct Args {
 
 fn args() -> Result<Args> {
     let (mut worktree, mut model, mut allow, mut mute) = (None, "haiku".into(), false, false);
+    let (mut skills, mut resume) = (None, None);
     let mut free = Vec::new();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -37,6 +40,8 @@ fn args() -> Result<Args> {
         match arg.as_str() {
             "--worktree" => worktree = Some(PathBuf::from(value()?).canonicalize()?),
             "--model" => model = value()?,
+            "--skills" => skills = Some(PathBuf::from(value()?).canonicalize()?),
+            "--resume" => resume = Some(value()?),
             "--allow" => allow = true,
             "--mute" => mute = true,
             _ => free.push(arg),
@@ -44,11 +49,10 @@ fn args() -> Result<Args> {
     }
     ensure!(free.len() == 2, "Expected a folder and a message");
     Ok(Args {
-        scope: Scope {
-            main_dir: PathBuf::from(&free[0]).canonicalize()?,
-            worktree,
-        },
+        scope: Scope { main_dir: PathBuf::from(&free[0]).canonicalize()?, worktree, skills: skills.clone() },
         model,
+        skills,
+        resume,
         allow,
         mute,
         message: free.remove(1),
@@ -120,17 +124,19 @@ async fn talk() -> Result<()> {
         model: Some(args.model),
         guard: Some(guard),
         mcp_servers: vec![mcp::mcp_server(&std::env::current_exe()?, &ticket)],
+        briefing: Briefing { skills: args.skills },
     };
-    let opened = agent.open(options).await?;
+    let opened = match &args.resume {
+        Some(id) => agent.resume(id, options).await?,
+        None => agent.open(options).await?,
+    };
+    println!("# session {}", opened.session.id());
     let _ = session.set(opened.session.clone());
     let start = Instant::now();
     tokio::spawn(follow(opened, args.allow, start));
 
     let session = session.get().context("No session")?;
-    let prompt = Prompt {
-        text: args.message,
-        images: Vec::new(),
-    };
+    let prompt = Prompt { text: args.message, ..Prompt::default() };
     let end = tokio::time::timeout(Duration::from_secs(180), session.prompt(prompt)).await;
     println!("\n[{end:?} in {:?}]", start.elapsed());
     session.close().await;
