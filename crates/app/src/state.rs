@@ -12,13 +12,14 @@ use overworld_core::model::{
 };
 
 use crate::desktop;
-use crate::screens::{chat, connections, explorer, home, new_thread, review, shell, worktree};
+use crate::screens::{chat, connections, explorer, home, new_thread, review, settings, shell, worktree};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Route {
     #[default]
     Home,
     NewThread,
+    Settings,
     Thread(ThreadId),
 }
 
@@ -36,7 +37,7 @@ pub enum Appearance {
     #[default]
     Dark,
     Light,
-    /// Whatever the system asks for. Snapshots use it, so `--theme` works.
+    /// Whatever the system uses. Snapshots choose it, so `--theme` works.
     System,
 }
 
@@ -75,6 +76,7 @@ pub struct State {
     pub worktree: worktree::Ui,
     pub review: review::Ui,
     pub connections: connections::Ui,
+    pub settings: settings::Ui,
     pub desktop: desktop::Ui,
 }
 
@@ -105,6 +107,7 @@ impl State {
             worktree: worktree::Ui::default(),
             review: review::Ui::default(),
             connections: connections::Ui::default(),
+            settings: settings::Ui::default(),
             desktop: desktop::Ui::default(),
         }
     }
@@ -138,15 +141,18 @@ impl State {
         worktree::on_event(self, &event);
         review::on_event(self, &event);
         connections::on_event(self, &event);
+        settings::on_event(self, &event);
         desktop::on_event(self, &event);
         match event {
             Event::Projects(projects) => {
                 self.projects = projects;
                 self.loaded = true;
+                shell::leave_what_is_gone(self);
             }
             Event::Threads(threads) => {
                 self.threads = threads;
                 self.sort_threads();
+                shell::leave_what_is_gone(self);
             }
             Event::ThreadChanged(thread) => self.thread_changed(thread),
             Event::Messages { thread, messages } => {
@@ -178,6 +184,7 @@ impl State {
                 command: Some(Command::ListFiles { .. } | Command::ListWorktrees | Command::ListRemoteBranches { .. }),
                 ..
             } => {}
+            Event::Error { command, .. } if settings::explains(self, command.as_ref()) => {}
             Event::Error { message, .. } => self.error = Some(message),
             Event::Settings { .. }
             | Event::OpenTool { .. }
@@ -238,7 +245,7 @@ impl State {
     pub fn current(&self) -> Option<&Thread> {
         match self.route {
             Route::Thread(id) => self.thread(id),
-            Route::Home | Route::NewThread => None,
+            Route::Home | Route::NewThread | Route::Settings => None,
         }
     }
 
@@ -247,7 +254,7 @@ impl State {
     pub fn open_tool(&self) -> Option<Tool> {
         match self.route {
             Route::Thread(id) => self.shell.tools.get(&id).copied(),
-            Route::Home | Route::NewThread => None,
+            Route::Home | Route::NewThread | Route::Settings => None,
         }
     }
 

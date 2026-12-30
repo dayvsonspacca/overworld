@@ -8,5 +8,6 @@ pub mod first_use;
 pub mod home;
 pub mod new_thread;
 pub mod review;
+pub mod settings;
 pub mod shell;
 pub mod worktree;

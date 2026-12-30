@@ -11,7 +11,7 @@ use crate::state::{Route, State};
 fn here(s: &State) -> Option<ThreadId> {
     match s.route {
         Route::Thread(id) => Some(id),
-        Route::Home | Route::NewThread => None,
+        Route::Home | Route::NewThread | Route::Settings => None,
     }
 }
 

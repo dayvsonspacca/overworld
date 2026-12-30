@@ -7,6 +7,7 @@ use rune::Tx;
 use crate::{demo, desktop};
 use crate::screens::chat::samples;
 use crate::screens::review::samples as review;
+use crate::screens::settings::samples as settings;
 use crate::screens::{explorer, new_thread, shell, worktree};
 use crate::state::State;
 
@@ -49,6 +50,32 @@ pub const ALL: &[Scene] = &[
         first_use(s, AgentStatus::Unavailable("could not download: no internet connection.".into()));
     }),
     ("signed-out", |s| s.apply(Event::Agent { provider: Provider::Claude, status: AgentStatus::SignedOut })),
+    ("settings", settings::opened),
+    ("settings-rail", |s| {
+        shell::toggle_sidebar(s);
+        settings::opened(s);
+    }),
+    ("settings-menu", |s| s.shell.menu_open = true),
+    ("settings-signed-out", |s| {
+        s.apply(Event::Agent { provider: Provider::Claude, status: AgentStatus::SignedOut });
+        settings::opened(s);
+    }),
+    ("settings-no-models", settings::no_models),
+    ("settings-models", settings::models),
+    ("settings-withdrawn", settings::withdrawn),
+    ("settings-removing", settings::removing),
+    ("settings-refused", settings::refused),
+    ("settings-add-refused", |s| {
+        settings::opened(s);
+        new_thread::add_folder(s, "/home/ana/Downloads".into());
+        s.pump();
+    }),
+    ("settings-adding", |s| {
+        settings::opened(s);
+        new_thread::wait_for_project(s, "/home/ana/Projects/notes".into());
+    }),
+    ("settings-many", settings::many),
+    ("settings-long", settings::long),
     ("new-thread", |s| new_thread::start(s, None)),
     ("new-thread-branches", |s| branches(s, "web-shop")),
     ("new-thread-refused", |s| {

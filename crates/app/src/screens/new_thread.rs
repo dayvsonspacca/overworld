@@ -12,7 +12,7 @@ use rune::{Cx, El, FileDialogOptions, Icon, TextEdit, Tx, col, icon, row, text};
 pub use branches::load as show_branches;
 pub use composer::composer;
 
-use super::connections;
+use super::{connections, settings};
 use crate::components::{page, problem};
 use crate::icons;
 use crate::state::{Route, State};
@@ -52,7 +52,10 @@ pub fn on_event(s: &mut State, event: &Event) {
     match event {
         // Without threads there is only one thing to do on Home: write.
         Event::Projects(_) if !s.loaded => s.new_thread.draft.focused = s.threads.is_empty(),
-        Event::Projects(projects) => project_added(s, projects),
+        Event::Projects(projects) => {
+            forget_removed(s, projects);
+            project_added(s, projects);
+        }
         Event::ThreadChanged(thread) if is_created(s, thread) => {
             let sent = s.new_thread.creating.take().and_then(|c| c.prompt);
             // What was written meanwhile, or never sent, stays.
@@ -61,8 +64,10 @@ pub fn on_event(s: &mut State, event: &Event) {
             }
             s.new_thread.project = None;
             s.new_thread.branches.close();
-            if matches!(s.route, Route::Home | Route::NewThread) {
-                s.open_thread(thread.id);
+            match s.route {
+                Route::Home | Route::NewThread => s.open_thread(thread.id),
+                Route::Settings => settings::thread_created(s, thread.id),
+                Route::Thread(_) => {}
             }
         }
         Event::RemoteBranches { project, branches } => s.new_thread.branches.arrived(*project, branches),
@@ -94,14 +99,29 @@ fn failed(s: &mut State, command: &Command, error: &str) {
     }
 }
 
+/// A project taken off the list does not stay chosen, nor come back chosen with its folder.
+fn forget_removed(s: &mut State, projects: &[Project]) {
+    let listed = |id: ProjectId| projects.iter().any(|p| p.id == id);
+    if s.new_thread.project.is_some_and(|id| !listed(id)) {
+        let last = s.threads.iter().map(|x| x.project).find(|id| listed(*id));
+        s.new_thread.project = last.or_else(|| projects.first().map(|p| p.id));
+        s.new_thread.branches.close();
+    }
+}
+
 fn project_added(s: &mut State, projects: &[Project]) {
+    // Shorter, the list answers a removal.
+    if projects.len() < s.projects.len() {
+        return;
+    }
     let AddProject::Checking(path) = &s.new_thread.add else { return };
     let added = projects.iter().find(|p| s.project(p.id).is_none());
     // Adding a known project again just picks it.
     let known = projects.iter().filter(|p| path.starts_with(&p.path));
     let picked = added.or_else(|| known.max_by_key(|p| p.path.components().count())).map(|p| p.id);
     s.new_thread.add = AddProject::Idle;
-    if let Some(id) = picked {
+    // Added in the settings, it is not for the message being written.
+    if let Some(id) = picked.filter(|_| s.route != Route::Settings) {
         pick_project(s, id);
     }
 }
@@ -137,7 +157,7 @@ fn pick_project(s: &mut State, id: ProjectId) {
 }
 
 /// One request at a time: an error does not say which one it answers.
-fn is_free(s: &State) -> bool {
+pub fn is_free(s: &State) -> bool {
     s.new_thread.creating.is_none() && adding(s).is_none()
 }
 
@@ -177,9 +197,13 @@ pub fn add_project(s: &mut State, tx: &mut Tx) {
 }
 
 pub fn add_folder(s: &mut State, path: PathBuf) {
-    dismiss(s);
-    s.new_thread.add = AddProject::Checking(path.clone());
+    wait_for_project(s, path.clone());
     s.send(Command::AddProject { path });
+}
+
+pub fn wait_for_project(s: &mut State, path: PathBuf) {
+    dismiss(s);
+    s.new_thread.add = AddProject::Checking(path);
 }
 
 /// The folder being checked, while the engine has not answered.
@@ -276,137 +300,4 @@ fn option(
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use crate::demo;
-    use overworld_core::model::ThreadId;
-
-    fn write(s: &mut State, text: &str) {
-        s.new_thread.draft = TextEdit::default();
-        s.new_thread.draft.insert(text);
-    }
-
-    #[test]
-    fn opens_the_thread_it_created_and_clears_the_draft() {
-        let mut s = demo::state();
-        let project = s.projects[3].id;
-        start(&mut s, Some(project));
-        write(&mut s, "  Change the logo\n");
-        create(&mut s, &mut Tx::default());
-        assert!(!can_create(&s), "a second Enter must not create another");
-        s.pump();
-        let thread = s.current().unwrap();
-        assert_eq!((thread.project, thread.title.as_str()), (project, "Change the logo"));
-        assert!(s.new_thread.draft.text.is_empty());
-    }
-
-    #[test]
-    fn a_thread_that_arrives_after_the_user_left_does_not_pull_them_back() {
-        let mut s = demo::state();
-        let other = s.threads[4].id;
-        write(&mut s, "Hi");
-        create(&mut s, &mut Tx::default());
-        s.open_thread(other);
-        s.pump();
-        assert_eq!(s.route, Route::Thread(other));
-    }
-
-    #[test]
-    fn other_threads_changing_do_not_count_as_the_created_one() {
-        let mut s = demo::state();
-        start(&mut s, None);
-        let known = s.threads[0].clone();
-        wait_for_thread(&mut s, known.project, None);
-        s.apply(Event::ThreadChanged(known.clone()));
-        let child = Thread { id: ThreadId::new(), parent: Some(known.id), ..known };
-        s.apply(Event::ThreadChanged(child));
-        assert_eq!(s.route, Route::NewThread);
-    }
-
-    #[test]
-    fn a_failure_keeps_the_text_and_shows_only_by_the_field() {
-        let mut s = demo::state();
-        write(&mut s, "Hi");
-        let project = chosen(&s).unwrap().id;
-        wait_for_thread(&mut s, project, Some("Hi".into()));
-        s.apply(Event::Error { command: Some(Command::ListWorktrees), message: "not this".into() });
-        assert!(!can_create(&s) && !shows(&s, "not this"), "still waiting");
-        let command = Some(Command::NewThread { project, prompt: "Hi".into() });
-        s.apply(Event::Error { command, message: "no disk".into() });
-        assert!(shows(&s, "no disk"));
-        assert!(can_create(&s));
-        dismiss(&mut s);
-        assert_eq!(s.error, None);
-    }
-
-    #[test]
-    fn the_project_used_last_comes_chosen() {
-        let mut s = demo::state();
-        let last = s.threads[0].project;
-        start(&mut s, None);
-        assert_eq!(chosen(&s).unwrap().id, last);
-    }
-
-    #[test]
-    fn the_project_does_not_change_when_another_thread_moves() {
-        let mut s = demo::state();
-        start(&mut s, None);
-        let before = chosen(&s).unwrap().id;
-        let mut other = s.threads.iter().find(|x| x.project != before).unwrap().clone();
-        other.updated_at = s.now + 1;
-        s.apply(Event::ThreadChanged(other));
-        assert_ne!(s.threads[0].project, before);
-        assert_eq!(chosen(&s).unwrap().id, before);
-    }
-
-    #[test]
-    fn continuing_a_branch_keeps_the_message_not_sent() {
-        let mut s = demo::state();
-        write(&mut s, "Hi");
-        let project = chosen(&s).unwrap().id;
-        wait_for_thread(&mut s, project, None);
-        s.send(Command::ContinueBranch { project, branch: "feature/coupon".into() });
-        s.pump();
-        assert_eq!(s.current().unwrap().title, "feature/coupon");
-        assert_eq!(s.new_thread.draft.text, "Hi");
-    }
-
-    #[test]
-    fn a_known_folder_picks_the_innermost_project() {
-        let mut s = demo::state();
-        let mut inner = s.projects[0].clone();
-        inner.id = ProjectId::new();
-        inner.path = s.projects[0].path.join("site");
-        s.projects.push(inner.clone());
-        s.new_thread.add = AddProject::Checking(inner.path.clone());
-        s.apply(Event::Projects(s.projects.clone()));
-        assert_eq!(chosen(&s).unwrap().id, inner.id);
-    }
-
-    #[test]
-    fn an_added_project_comes_chosen() {
-        let mut s = demo::state();
-        add_folder(&mut s, "/home/ana/Projects/fresh".into());
-        s.pump();
-        assert_eq!(chosen(&s).unwrap().name, "fresh");
-        assert_eq!(adding(&s), None);
-    }
-
-    #[test]
-    fn a_refused_folder_says_why() {
-        let mut s = demo::state();
-        add_folder(&mut s, "/home/ana/Downloads".into());
-        s.pump();
-        assert!(matches!(&s.new_thread.add, AddProject::Failed(e) if e.starts_with("Downloads is not")));
-        assert_eq!(s.projects.len(), 4);
-    }
-
-    #[test]
-    fn a_project_without_remote_is_not_asked_for_branches() {
-        let mut s = demo::state();
-        let local = s.projects.iter().find(|p| p.remote.is_none()).unwrap().id;
-        start(&mut s, Some(local));
-        branches::load(&mut s);
-        assert!(!s.pump());
-    }
-}
+mod tests;

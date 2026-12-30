@@ -11,11 +11,13 @@ use rune::{Cx, El, Spring, col, icon, row, text};
 use rune_kit::shell::SplitPane;
 use rune_kit::{Button, ButtonVariant};
 
-use super::{chat, explorer, first_use, home, new_thread, review, worktree};
+use super::{chat, explorer, first_use, home, new_thread, review, settings, worktree};
 use crate::components::problem;
 use crate::state::{Route, State};
 use crate::theme::Look;
 use crate::{desktop, icons};
+
+pub use header::HEIGHT as HEADER;
 
 const RAIL: f32 = 52.0;
 const SIDEBAR: f32 = 264.0;
@@ -112,6 +114,19 @@ fn restore_sidebar(s: &mut State) {
     }
 }
 
+/// Goes Home when what was on screen is no longer on the lists.
+pub fn leave_what_is_gone(s: &mut State) {
+    let gone = match s.route {
+        Route::Thread(id) => s.thread(id).is_none(),
+        // The setup screen takes over, and what follows it is not the settings.
+        Route::Settings => first_use::needed(s),
+        Route::Home | Route::NewThread => false,
+    };
+    if gone {
+        go(s, Route::Home);
+    }
+}
+
 /// Called by `State::open_thread`: brings back the tool the thread had open.
 pub fn thread_opened(s: &mut State, id: ThreadId) {
     match s.shell.tools.get(&id).copied() {
@@ -154,6 +169,7 @@ fn main_area(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El 
     let Some(thread) = s.current() else {
         return match s.route {
             Route::NewThread => new_thread::view(s, t, cx, layer),
+            Route::Settings => settings::view(s, t, layer),
             Route::Home | Route::Thread(_) => home::view(s, t, cx, layer),
         };
     };

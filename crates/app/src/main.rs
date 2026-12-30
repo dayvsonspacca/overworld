@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use rune::{App, AppSpec, Cursor, Cx, El, Key, KeyEvent, Tx};
 
-use screens::{new_thread, shell};
+use screens::{new_thread, settings, shell};
 use state::{Appearance, Route, State};
 
 /// How often relative times such as "5 min ago" are refreshed.
@@ -56,6 +56,7 @@ fn on_key(s: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Command('b') => shell::toggle_sidebar(s),
         Key::Command('h') => shell::go(s, Route::Home),
         Key::Command('n') => new_thread::start(s, None),
+        Key::Command(',') => settings::open(s, tx),
         Key::Command('q') => desktop::request_quit(s, tx),
         _ => return false,
     }
@@ -89,6 +90,17 @@ mod tests {
     use rune::{Env, Runtime};
 
     use super::*;
+
+    #[test]
+    fn the_settings_open_by_their_key_and_not_over_the_setup() {
+        let key = KeyEvent { key: Key::Command(','), mods: rune::Mods::default() };
+        let mut s = demo::state();
+        assert!(on_key(&mut s, &key, &mut Tx::default()));
+        assert_eq!(s.route, Route::Settings);
+        let mut s = demo::first_use_state();
+        on_key(&mut s, &key, &mut Tx::default());
+        assert_eq!(s.route, Route::Home);
+    }
 
     const CONTROLS: [&str; 10] =
         ["button", "checkbox", "link", "menuitem", "menuitemradio", "option", "radio", "switch", "tab", "treeitem"];

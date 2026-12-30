@@ -7,11 +7,13 @@ use rune_kit::{Menu, MenuItem};
 use super::{go, toggle_sidebar};
 use crate::components::{icon_button, project_mark, state_label, state_mark};
 use crate::format::ago;
-use crate::state::{Appearance, Route, State};
+use crate::screens::settings;
+use crate::state::{Route, State};
 use crate::theme::Look;
 use crate::{desktop, icons};
 
 const ROW: f32 = 32.0;
+const FOOT: f32 = 44.0;
 /// Threads listed per project before "Show more".
 const SHOWN: usize = 6;
 
@@ -187,17 +189,12 @@ fn footer(s: &State, t: Look, layer: &mut Vec<El>) -> El {
         .trigger(icon_button(t, &icons::MORE, "More options", |s, _| s.shell.menu_open = !s.shell.menu_open))
         .open(s.shell.menu_open)
         .on_close(|s: &mut State| s.shell.menu_open = false)
-        .item(MenuItem::new(if s.appearance == Appearance::Light { "Use dark theme" } else { "Use light theme" }).on_select(|s: &mut State| {
-            s.appearance = if s.appearance == Appearance::Light { Appearance::Dark } else { Appearance::Light };
-            if let Some(prefs) = &mut s.desktop.prefs {
-                prefs.save_appearance(s.appearance);
-            }
-        }))
-        .item(MenuItem::new("Quit Overworld").on_select_tx(desktop::request_quit))
+        .item(MenuItem::new("Settings").shortcut("Ctrl+,").on_select_tx(settings::open))
+        .item(MenuItem::new("Quit Overworld").shortcut("Ctrl+Q").on_select_tx(desktop::request_quit))
         .build(t, layer);
     row()
         .w_full()
-        .h(44.0)
+        .h(FOOT)
         .pl(16.0)
         .pr(10.0)
         .center_y()
@@ -255,5 +252,11 @@ pub fn rail(s: &State, t: Look) -> El {
                 .scroll(ScrollSpec::default())
                 .scroll_edge_fade(20.0)
                 .child(list),
+        )
+        .child(
+            row()
+                .h(FOOT)
+                .center_y()
+                .child(button(&icons::SETTINGS, "Settings (Ctrl+,)", s.route == Route::Settings, settings::open)),
         )
 }
