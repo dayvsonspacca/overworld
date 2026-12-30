@@ -148,9 +148,11 @@ fn a_message_asked_before_the_delivery_comes_first() {
     let mut ide = world.ide();
     let thread = ide.run_new("write a.txt 1");
     for _ in 0..10 {
-        ide.send(Command::SendPrompt { thread, text: "say Wait".into(), images: Vec::new() });
+        world.claude.hold("turn");
+        ide.send(Command::SendPrompt { thread, text: "pause turn".into(), images: Vec::new() });
         let error = deliver(&mut ide, thread, "Early").unwrap_err();
         assert!(error.message.contains("still working"), "{}", error.message);
+        world.claude.release("turn");
         ide.finish(thread);
     }
     // And as soon as it ends, the thread is free.

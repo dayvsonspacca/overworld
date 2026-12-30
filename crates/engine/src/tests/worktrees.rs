@@ -129,8 +129,10 @@ fn a_message_asked_before_the_removal_comes_first() {
     let thread = ide.run_new("write a.txt 1");
     let folder = ide.folder(thread);
     for _ in 0..10 {
-        ide.send(Command::SendPrompt { thread, text: "say Wait".into(), images: Vec::new() });
+        world.claude.hold("turn");
+        ide.send(Command::SendPrompt { thread, text: "pause turn".into(), images: Vec::new() });
         ide.refused(remove(std::slice::from_ref(&folder), true));
+        world.claude.release("turn");
         assert_eq!(ide.rest(thread), ThreadState::Finished);
     }
 }

@@ -118,7 +118,9 @@ fn drive() -> Result<()> {
     let (sender, events) = channel();
     let sender = Mutex::new(sender);
     let engine = overworld_engine::start(data_dir, move |event| {
-        let _ = sender.lock().map(|sender| sender.send(event));
+        if let Ok(sender) = sender.lock() {
+            let _ = sender.send(event);
+        }
     })?;
     let engine = &*engine;
     let mut seen = Seen {
