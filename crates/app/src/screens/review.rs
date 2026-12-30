@@ -197,9 +197,17 @@ pub fn on_event(s: &mut State, event: &Event) {
         }
         // The contract has no error of its own for a diff.
         Event::Error(error) => {
-            for review in s.review.threads.values_mut().filter(|r| r.asked) {
-                (review.asked, review.again) = (false, false);
+            let mut again = Vec::new();
+            for (thread, review) in s.review.threads.iter_mut().filter(|(_, r)| r.asked) {
+                review.asked = false;
                 review.error = Some(error.clone());
+                if std::mem::take(&mut review.again) {
+                    again.push(*thread);
+                }
+            }
+            // The error may be about something else, and the files did change.
+            for thread in again {
+                ask(s, thread);
             }
         }
         _ => {}
@@ -378,5 +386,10 @@ mod tests {
         s.apply(Event::Error("O disco está cheio.".into()));
         let review = s.review.get(id).unwrap();
         assert!(review.changes.is_some() && review.error.is_some() && !review.asked);
+
+        (s.review.of(id).asked, s.review.of(id).again) = (true, true);
+        s.apply(Event::Error("O agente não respondeu.".into()));
+        assert!(s.pump(), "what changed meanwhile is still asked for");
+        assert!(s.review.get(id).unwrap().error.is_none());
     }
 }

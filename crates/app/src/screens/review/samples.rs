@@ -90,6 +90,14 @@ pub fn diverged(s: &mut State) {
     stage(s, Stage::Failed(Action::Push, error.into()));
 }
 
+/// As long as git gets when a hook speaks.
+pub fn long_error(s: &mut State) {
+    form(s);
+    let files: String = (1..=30).map(|i| format!("\n  src/telas/conta/campo_{i:02}.rs: formatação")).collect();
+    let error = format!("O hook de pre-commit recusou o commit:{files}");
+    stage(s, Stage::Failed(Action::Deliver(Delivery::PullRequest), error));
+}
+
 /// Files without text, long paths, and more files than fit in the list.
 pub fn many(s: &mut State) {
     let Some(id) = here(s) else { return };

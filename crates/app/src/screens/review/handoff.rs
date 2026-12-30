@@ -1,7 +1,7 @@
 //! Handing the work over: which step it is at, and what may be done next.
 
 use overworld_core::engine::Command;
-use overworld_core::model::{Delivery, Thread, ThreadId};
+use overworld_core::model::{Delivery, Thread, ThreadId, ThreadState};
 use rune::TextEdit;
 
 use crate::state::State;
@@ -124,11 +124,23 @@ fn default_message(thread: &Thread) -> String {
     letters.next().into_iter().flat_map(char::to_uppercase).chain(letters).collect()
 }
 
+/// Why nothing can be handed over right now, if so.
+#[must_use]
+pub fn busy(s: &State, thread: ThreadId) -> Option<&'static str> {
+    if s.thread(thread).is_some_and(|t| t.state == ThreadState::Working) {
+        return Some("Espere o agente terminar o turno");
+    }
+    s.review.get(thread).is_some_and(|r| r.handoff.is_running()).then_some("Espere a entrega em andamento")
+}
+
 pub fn deliver(s: &mut State, thread: ThreadId) {
+    if busy(s, thread).is_some() {
+        return;
+    }
     let how = chosen(s, thread);
     let handoff = &mut s.review.of(thread).handoff;
     let message = handoff.message.text.trim().to_owned();
-    if message.is_empty() || handoff.is_running() {
+    if message.is_empty() {
         return;
     }
     handoff.message.focused = false;
@@ -144,11 +156,15 @@ pub fn run(s: &mut State, thread: ThreadId, action: Action) {
         Action::Pull => Command::PullBranch { thread },
         Action::PushMain => Command::PushMain { thread },
     };
-    let handoff = &mut s.review.of(thread).handoff;
-    if handoff.is_running() {
+    // Sending `main` does not touch what the agent is editing.
+    let free = match action {
+        Action::PushMain => !s.review.of(thread).handoff.is_running(),
+        _ => busy(s, thread).is_none(),
+    };
+    if !free {
         return;
     }
-    handoff.stage = Stage::Running(action);
+    s.review.of(thread).handoff.stage = Stage::Running(action);
     s.send(command);
 }
 
@@ -207,6 +223,18 @@ mod tests {
 
     fn stage(s: &State, id: ThreadId) -> &Stage {
         &s.review.get(id).unwrap().handoff.stage
+    }
+
+    #[test]
+    fn nothing_is_handed_over_while_the_agent_works() {
+        let (mut s, id) = login();
+        open(&mut s, id);
+        s.threads.iter_mut().find(|t| t.id == id).unwrap().state = ThreadState::Working;
+        deliver(&mut s, id);
+        assert_eq!(*stage(&s, id), Stage::Form);
+        run(&mut s, id, Action::Push);
+        assert_eq!(*stage(&s, id), Stage::Form);
+        assert!(!s.pump(), "nothing was sent");
     }
 
     #[test]

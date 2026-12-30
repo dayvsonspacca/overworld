@@ -1,8 +1,8 @@
 //! The panel under the diff: how to deliver, what is running, and how it ended.
 
 use overworld_core::model::{Delivery, ThreadId, ThreadState};
-use rune::{Cursor, El, Key, KeyEvent, Transition, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, CopyButton, TextArea};
+use rune::{Color, Cursor, El, Key, KeyEvent, Transition, Tx, col, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, CopyButton, TextArea, popover};
 
 use super::diff;
 use super::handoff::{self, Action, Stage};
@@ -19,7 +19,7 @@ pub fn view(s: &State, t: Look, thread: ThreadId) -> Option<El> {
         Stage::Failed(Action::Deliver(_), error) => form(s, t, thread, Some(error)),
         Stage::Running(action) => running(s, t, thread, *action),
         Stage::Done(action, result) => done(s, t, thread, *action, result),
-        Stage::Failed(action, error) => failed(t, thread, *action, error),
+        Stage::Failed(action, error) => failed(s, t, thread, *action, error),
     };
     Some(
         col()
@@ -76,9 +76,10 @@ fn form(s: &State, t: Look, thread: ThreadId, error: Option<&str>) -> El {
         .build(t)
         .key("commit-message");
 
-    let ready = !state.message.text.trim().is_empty();
+    let busy = handoff::busy(s, thread);
+    let ready = busy.is_none() && !state.message.text.trim().is_empty();
     let mut foot = row().w_full().gap(8.0).center_y().child(
-        text("O que está sem commit entra junto. Ctrl+Enter entrega.")
+        text(busy.unwrap_or("O que está sem commit entra junto. Ctrl+Enter entrega."))
             .font(t.ty.text_xsmall)
             .color(t.c.text_muted)
             .grow(1.0)
@@ -119,7 +120,9 @@ fn form(s: &State, t: Look, thread: ThreadId, error: Option<&str>) -> El {
 /// whichever button is left near.
 fn leave(s: &mut State, thread: ThreadId, tx: &mut Tx, act: fn(&mut State, ThreadId)) {
     act(s, thread);
-    tx.focus(diff::key(thread), false);
+    if !s.review.get(thread).is_some_and(|r| r.handoff.is_choosing()) {
+        tx.focus(diff::key(thread), false);
+    }
 }
 
 fn on_key(s: &mut State, thread: ThreadId, event: &KeyEvent, tx: &mut Tx) -> bool {
@@ -246,7 +249,7 @@ fn done(s: &State, t: Look, thread: ThreadId, action: Action, result: &str) -> E
                 .leading_with(|ink| icon(&icons::UPLOAD, 14.0).color(ink))
                 .on_press(move |s: &mut State| handoff::run(s, thread, Action::PushMain)),
         ),
-        Action::Pull => Some(button("Subir").on_press(move |s: &mut State| handoff::run(s, thread, Action::Push))),
+        Action::Pull => Some(button("Subir").disabled(handoff::busy(s, thread).is_some()).on_press(move |s: &mut State| handoff::run(s, thread, Action::Push))),
         _ => None,
     };
     outcome(t, thread, icon(&icons::CHECK, 16.0).color(t.done), words)
@@ -278,21 +281,27 @@ fn address(t: Look, url: &str) -> El {
         .child(copy)
 }
 
-fn failed(t: Look, thread: ThreadId, action: Action, error: &str) -> El {
+fn failed(s: &State, t: Look, thread: ThreadId, action: Action, error: &str) -> El {
     let title = match action {
         Action::Deliver(_) => "A entrega parou",
         Action::Push => "A branch não foi enviada",
         Action::Pull => "As mudanças do remoto não entraram",
         Action::PushMain => "A main não foi enviada. O merge continua neste PC.",
     };
-    let words = words(t, title).child(reason(t, error));
+    let words = words(t, title).child(reason(t, error, t.c.text_muted));
+    let busy = handoff::busy(s, thread);
     let button = |label: &str, next: Action| {
-        Button::new(label)
+        let button = Button::new(label)
+            .disabled(busy.is_some() && next != Action::PushMain)
             .variant(ButtonVariant::Neutral)
             .control_size(ControlSize::Small)
             .on_press(move |s: &mut State| handoff::run(s, thread, next))
             .build(t)
-            .key(label.to_owned())
+            .key(label.to_owned());
+        match busy {
+            Some(why) => button.help(why),
+            None => button,
+        }
     };
     let next = if handoff::is_conflict(error) {
         resolve(t, thread, action, error)
@@ -346,16 +355,13 @@ fn problem(t: Look, error: &str) -> El {
         .w_full()
         .gap(10.0)
         .child(row().h(20.0).center_y().child(icon(&icons::ALERT, 16.0).color(t.failed)))
-        .child(col().grow(1.0).min_w(0.0).child(reason(t, error).color(t.c.text_base)))
+        .child(col().grow(1.0).min_w(0.0).child(reason(t, error, t.c.text_base)))
 }
 
-fn reason(t: Look, error: &str) -> El {
-    text(error.trim().to_owned())
-        .font(t.ty.text_small)
-        .color(t.c.text_muted)
-        .w_full()
-        .wrap_anywhere()
-        .selectable(true)
+/// What git said, which may be long.
+fn reason(t: Look, error: &str, ink: Color) -> El {
+    let words = text(error.trim().to_owned()).font(t.ty.text_small).color(ink).w_full().wrap_anywhere().selectable(true);
+    col().w_full().max_h(120.0).child(popover::fit_scroll(col().w_full().child(words)))
 }
 
 fn sentence(words: &str) -> String {

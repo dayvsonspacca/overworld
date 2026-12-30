@@ -65,8 +65,13 @@ impl Comments {
         let Some(path) = changes.files().get(lines.file).map(|f| f.path.clone()) else { return };
         // A selection may cross sides. The line it ended at is the one meant.
         let one_side = lines.start.side == lines.end.side;
-        let start = if one_side { lines.start.line } else { lines.end.line };
-        let at = LineRef::new(lines.end.side, start.max(lines.end.line));
+        let (mut start, mut end) = (if one_side { lines.start.line } else { lines.end.line }, lines.end);
+        // Side by side, an unchanged line also counts as the old one. The agent has the new one.
+        if end.side == Side::Old && changes.stays(lines.file, end.line) {
+            start = changes.today(lines.file, start);
+            end = LineRef::new(Side::New, changes.today(lines.file, end.line));
+        }
+        let at = LineRef::new(end.side, start.max(end.line));
         self.list.retain(|c| c.sent.is_some() || !c.is_blank());
         self.list.iter_mut().for_each(|c| c.edit.focused = false);
         if let Some(open) = self.list.iter_mut().find(|c| c.sent.is_none() && c.path == path && c.at == at) {
@@ -78,7 +83,7 @@ impl Comments {
         let mut edit = TextEdit::default();
         edit.focused = true;
         self.next += 1;
-        let first = start.min(lines.end.line);
+        let first = start.min(end.line);
         self.list.push(Comment { id: self.next, path, at, first, removed, edit, sent: None });
     }
 
@@ -325,6 +330,18 @@ mod tests {
         assert_eq!(request(range(Side::New, 2, 2)), "volta isto");
         assert_eq!(request(range(Side::Old, 2, 2)), "Sobre a linha que você removeu: dois\n\nvolta isto");
         assert_eq!(request(range(Side::New, 2, 1)), "Sobre as linhas 1 a 2.\n\nvolta isto");
+    }
+
+    #[test]
+    fn an_unchanged_line_is_the_one_the_agent_has() {
+        let changes = changes("zero\num\n");
+        let mut comments = Comments::default();
+        comments.start(&changes, range(Side::Old, 1, 1));
+        assert_eq!(comments.list[0].at, LineRef::new(Side::New, 2));
+        assert!(comments.list[0].removed.is_none());
+        comments.start(&changes, range(Side::Old, 2, 2));
+        assert_eq!(comments.list[0].at, LineRef::new(Side::Old, 2));
+        assert_eq!(comments.list[0].removed.as_deref(), Some("dois"));
     }
 
     #[test]

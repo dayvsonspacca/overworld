@@ -120,6 +120,21 @@ impl Changes {
         self.files.iter().position(|f| f.path == path)
     }
 
+    /// Whether a line of the old side is still in the file, so the new side has it too.
+    #[must_use]
+    pub fn stays(&self, file: usize, line: u32) -> bool {
+        self.diff.files().get(file).is_some_and(|change| {
+            let mut lines = change.hunks.iter().flat_map(|h| &h.lines);
+            !lines.any(|l| l.old == Some(line) && l.new.is_none())
+        })
+    }
+
+    /// The line of the new side in the place of one of the old side.
+    #[must_use]
+    pub fn today(&self, file: usize, line: u32) -> u32 {
+        self.diff.files().get(file).map_or(line, |change| follow(change, line))
+    }
+
     /// Opens whatever hides a line.
     pub fn reveal(&mut self, file: usize, at: LineRef) {
         self.diff.set_collapsed(file, false);

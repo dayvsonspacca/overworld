@@ -95,6 +95,7 @@ pub const ALL: &[Scene] = &[
     ("review-merged", |s| review(s, review::merged)),
     ("review-conflict", |s| review(s, review::conflict)),
     ("review-long-error", |s| review(s, review::long_error)),
+    ("review-long-error", |s| review(s, review::long_error)),
     ("review-diverged", |s| review(s, review::diverged)),
     ("review-loading", |s| review(s, review::loading)),
     ("review-failed", |s| review(s, review::failed)),

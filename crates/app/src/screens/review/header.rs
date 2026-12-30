@@ -1,6 +1,6 @@
 //! The strip over the diff: how much changed, a way to each file, and handing the work over.
 
-use overworld_core::model::{Thread, ThreadId, ThreadState};
+use overworld_core::model::{Thread, ThreadId};
 use rune::{Cursor, El, TextEdit, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Placement, Popover, SegmentedControl, TextInput, popover};
 
@@ -60,7 +60,7 @@ fn modes(s: &State, t: Look) -> El {
 fn send(s: &State, t: Look, thread: &Thread, fit: Fit) -> El {
     let id = thread.id;
     let remote = handoff::has_remote(s, id);
-    let busy = is_busy(s, thread);
+    let busy = handoff::busy(s, id);
     let branch = thread.worktree.as_ref().map(|w| w.branch.clone()).unwrap_or_default();
     let help = match (remote, busy) {
         (false, _) => "O projeto não tem repositório remoto".to_owned(),
@@ -89,19 +89,11 @@ fn send(s: &State, t: Look, thread: &Thread, fit: Fit) -> El {
         .help(help)
 }
 
-/// Why nothing can be handed over right now.
-fn is_busy(s: &State, thread: &Thread) -> Option<&'static str> {
-    if thread.state == ThreadState::Working {
-        return Some("Espere o agente terminar o turno");
-    }
-    s.review.get(thread.id).is_some_and(|r| r.handoff.is_running()).then_some("Espere a entrega em andamento")
-}
-
 /// "Entregar". Only one button of the panel has the colour of the user's turn, so this one
 /// goes quiet while the form is open and once the work was delivered.
 fn deliver(s: &State, t: Look, thread: &Thread) -> El {
     let id = thread.id;
-    let busy = is_busy(s, thread);
+    let busy = handoff::busy(s, id);
     let (open, delivered) = s.review.get(id).map_or((false, false), |r| (r.handoff.is_choosing(), r.handoff.delivered));
     if !open && !delivered {
         let button = turn_button(t, "Entregar", busy.is_none(), move |s, _| handoff::open(s, id)).h(28.0);
