@@ -27,7 +27,7 @@ Grafite puxado para o verde, dois níveis e pouca borda.
 
 ## Tipografia
 
-**Atkinson Hyperlegible Next** para tudo e **Atkinson Hyperlegible Mono** para código, caminhos, branches e números de diff. Foram desenhadas para não confundir `Il1` e `O0`, o que importa aqui.
+**Atkinson Hyperlegible Next** para tudo e **JetBrains Mono** para código, caminhos, branches e números de diff. As duas foram desenhadas para não confundir `Il1` e `O0`, o que importa aqui.
 
 | Uso | Token | Tamanho/linha |
 |---|---|---|

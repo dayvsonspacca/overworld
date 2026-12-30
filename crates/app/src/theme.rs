@@ -11,9 +11,9 @@ use rune_kit::{
 /// Fonts bundled with the app: sans, mono.
 pub const FONTS: &[&[u8]] = &[
     include_bytes!("../assets/fonts/AtkinsonHyperlegibleNext.ttf"),
-    include_bytes!("../assets/fonts/AtkinsonHyperlegibleMono.ttf"),
+    include_bytes!("../assets/fonts/JetBrainsMono.ttf"),
 ];
-pub const FAMILIES: (&str, &str) = ("Atkinson Hyperlegible Next", "Atkinson Hyperlegible Mono");
+pub const FAMILIES: (&str, &str) = ("Atkinson Hyperlegible Next", "JetBrains Mono");
 
 /// The widest a line of chat prose gets.
 pub const PROSE: f32 = 720.0;
@@ -80,6 +80,8 @@ fn build(dark: bool) -> Theme {
     c.border_base = text.alpha(if dark { 0.12 } else { 0.15 });
     c.hover = text.alpha(0.055);
     c.pressed = text.alpha(0.095);
+    // The kit lights the top of solid buttons with `white`. Ours are flat.
+    c.white = c.bg_contrast;
     c.scrim = Color::BLACK.alpha(if dark { 0.5 } else { 0.28 });
 
     let state = |hue: f32, chroma: f32| StateColors {
@@ -140,7 +142,7 @@ fn build(dark: bool) -> Theme {
     Theme {
         turn,
         turn_ink: oklch(0.240, 0.045, 75.0),
-        turn_soft: oklcha(0.810, 0.150, 82.0, if dark { 0.10 } else { 0.18 }),
+        turn_soft: oklcha(0.810, 0.150, 82.0, if dark { 0.065 } else { 0.15 }),
         turn_text: pick(turn, oklch(0.495, 0.110, 68.0)),
         working: sky,
         done: k.c.success.icon,

@@ -30,6 +30,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     };
     let t = theme::theme(dark);
     cx.focus_ring(2.0, 1.0, t.c.border_focus);
+    cx.press_on_return();
     let mut layer = Vec::new();
     let body = shell::view(s, t, cx, &mut layer);
     rune_kit::root(body, layer)

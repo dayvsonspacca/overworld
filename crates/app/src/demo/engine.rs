@@ -85,6 +85,11 @@ impl Demo {
                     return;
                 }
                 demo.wait(28);
+                if let Some(Message { body: MessageBody::Agent { text }, .. }) =
+                    demo.data().messages.get_mut(&thread).and_then(|list| list.iter_mut().find(|m| m.id == message))
+                {
+                    text.push_str(piece);
+                }
                 (demo.emit)(Event::MessageDelta { thread, message, text: piece.into() });
             }
             demo.change(thread, |t| {
