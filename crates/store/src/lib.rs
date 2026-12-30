@@ -3,6 +3,7 @@
 //! Everything here is synchronous. Rows are ready to be synced between
 //! machines later; `migrations/1.sql` describes them.
 
+mod messages;
 mod open;
 mod projects;
 mod threads;
