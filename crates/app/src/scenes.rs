@@ -6,7 +6,7 @@ use overworld_core::model::{ThreadState, Tool};
 use crate::demo;
 use crate::screens::chat::samples;
 use crate::screens::review::samples as review;
-use crate::screens::{explorer, new_thread, shell};
+use crate::screens::{explorer, new_thread, shell, worktree};
 use crate::state::State;
 
 type Scene = (&'static str, fn(&mut State));
@@ -76,6 +76,13 @@ pub const ALL: &[Scene] = &[
     ("explorer-unlisted", |s| explorer(s, explorer::samples::unlisted)),
     ("explorer-long", |s| explorer(s, explorer::samples::long)),
     ("worktree", |s| tool(s, Tool::Worktree)),
+    ("worktree-selected", |s| worktree(s, worktree::samples::selected)),
+    ("worktree-asking", |s| worktree(s, worktree::samples::asking)),
+    ("worktree-running", |s| worktree(s, worktree::samples::running)),
+    ("worktree-done", |s| worktree(s, worktree::samples::done)),
+    ("worktree-refused", |s| worktree(s, worktree::samples::refused)),
+    ("worktree-loading", |s| worktree(s, worktree::samples::loading)),
+    ("worktree-none", |s| worktree(s, worktree::samples::none)),
     ("review", |s| tool(s, Tool::Review)),
     ("review-split", |s| review(s, review::split)),
     ("review-comment", |s| review(s, review::comment)),
@@ -135,6 +142,11 @@ fn explorer(s: &mut State, then: fn(&mut State)) {
         s.send(Command::LoadDiff { thread });
         s.pump();
     }
+    then(s);
+}
+
+fn worktree(s: &mut State, then: fn(&mut State)) {
+    tool(s, Tool::Worktree);
     then(s);
 }
 
