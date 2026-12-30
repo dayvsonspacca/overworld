@@ -29,8 +29,8 @@ Feche o app com Quit, rode `scripts/cargo.sh build -p overworld` em `~/Projetos/
 ## Próximos passos
 
 1. Ajustes que surgirem do uso.
-2. **Etapa 2: Agents & Skills e Port.** Em debate. Decidido: não há perfis nem agente padrão. A conversa principal usa todas as skills, e os agentes escritos são especialistas arrastados para a thread. O app não vem com nenhum agente ou skill: o Dayvson cria os dele, inclusive o de setup, e eles vêm do server. Até a etapa 3, eles ficam só no PC. A skill segue o padrão aberto, e o agente tem três níveis de permissão (spec do produto, seção 5). A tela é uma página inteira aberta pela sidebar. Próximo ponto: a Port. Depois, a spec da etapa.
-3. Etapa 3: Server e Docs. Depois, Design e, por último, Review de PRs.
+2. **Etapa 2: Agents & Skills.** A [spec](specs/2026-12-30-agents-skills.md) está escrita e espera a aprovação do Dayvson. Depois, os três testes da seção 9 dela, o plano e o código. Não haverá perfis nem agente padrão, e o app não vem com nenhum agente ou skill.
+3. Etapa 3: Server e Docs. Depois, Design e, por último, Review de PRs. A Port foi adiada, sem etapa definida.
 
 Cada etapa segue debate, spec, plano e código.
 
