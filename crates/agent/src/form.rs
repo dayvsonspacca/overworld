@@ -12,6 +12,8 @@ use overworld_core::model::{Question, QuestionId, QuestionOption};
 const CUSTOM_SUFFIX: &str = "_custom";
 /// What the adapter says when the questions are in the fields.
 const GENERIC_MESSAGE: &str = "Please answer the following questions.";
+/// How the adapter names the fields of `AskUserQuestion`.
+const ASK_USER_PREFIX: &str = "question_";
 
 /// One question of the form.
 #[derive(Clone, Debug)]
@@ -77,15 +79,13 @@ pub(crate) fn fields(message: &str, schema: &ElicitationSchema) -> Option<Vec<Fi
     }
 
     let message = message.trim();
-    match fields.as_mut_slice() {
-        [only] if !message.is_empty() => {
-            // The label of a single question is only a header for the message.
-            only.text = message.into();
+    if !message.is_empty() && message != GENERIC_MESSAGE {
+        match fields.as_mut_slice() {
+            // Its label is only a header for the message.
+            [only] if only.key.starts_with(ASK_USER_PREFIX) => only.text = message.into(),
+            [first, ..] => first.text = format!("{message}\n\n{}", first.text),
+            [] => {}
         }
-        [first, ..] if !message.is_empty() && message != GENERIC_MESSAGE => {
-            first.text = format!("{message}\n\n{}", first.text);
-        }
-        _ => {}
     }
     Some(fields)
 }
@@ -323,6 +323,21 @@ mod tests {
             json!({ "question_0_custom": "Roxo" })
         );
         assert_eq!(answered(&fields[0], " "), json!({}));
+    }
+
+    #[test]
+    fn keeps_the_label_that_says_what_to_fill_in() {
+        let text = |message: &str, key: &str| {
+            let field = json!({ "type": "string", "description": "Chave do projeto" });
+            let form = schema(json!({ "type": "object", "properties": { key: field } }));
+            fields(message, &form).unwrap()[0].question().text
+        };
+        assert_eq!(text("Qual projeto?", "question_0"), "Qual projeto?");
+        assert_eq!(text(GENERIC_MESSAGE, "question_0"), "Chave do projeto");
+        assert_eq!(
+            text("Configure o Jira", "chave"),
+            "Configure o Jira\n\nChave do projeto"
+        );
     }
 
     #[test]

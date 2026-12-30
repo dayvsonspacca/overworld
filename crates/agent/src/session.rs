@@ -1,19 +1,17 @@
 //! A conversation with the agent in one folder.
 
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use agent_client_protocol::v1::schema::{
-    self as acp, CancelNotification, CloseSessionRequest, ContentBlock, ImageContent,
-    McpServerStdio, Meta, NewSessionRequest, NewSessionResponse, PromptRequest,
-    ResumeSessionRequest, ResumeSessionResponse, SessionConfigOption,
-    SetSessionConfigOptionRequest, TextContent,
+    self as acp, CancelNotification, CloseSessionRequest, McpServerStdio, Meta, NewSessionRequest,
+    NewSessionResponse, PromptRequest, ResumeSessionRequest, ResumeSessionResponse,
+    SessionConfigOption, SetSessionConfigOptionRequest,
 };
 use agent_client_protocol::{Error, ErrorCode, JsonRpcRequest, JsonRpcResponse};
 use anyhow::{Context, Result, anyhow, bail};
-use base64::Engine;
 use overworld_core::model::QuestionId;
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
@@ -22,10 +20,12 @@ use tokio::time::timeout;
 use crate::Agent;
 use crate::live::Live;
 use crate::process::lock;
+use crate::prompt::{Prompt, content};
 use crate::updates::{MODE, MODEL, Update, select};
 
-const OPEN_TIMEOUT: Duration = Duration::from_secs(120);
+const RESPONSE_TIMEOUT: Duration = Duration::from_secs(120);
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(10);
+const TOO_SLOW: &str = "O agente demorou demais para responder";
 
 pub struct SessionOptions {
     pub cwd: PathBuf,
@@ -46,12 +46,6 @@ pub struct McpServer {
 pub struct Opened {
     pub session: Session,
     pub updates: mpsc::UnboundedReceiver<Update>,
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct Prompt {
-    pub text: String,
-    pub images: Vec<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,14 +130,12 @@ impl Agent {
             })
             .map_err(|error| PromptError::Failed(error.message))?;
 
-        let (session, options) = match timeout(OPEN_TIMEOUT, opened).await {
+        let (session, options) = match timeout(RESPONSE_TIMEOUT, opened).await {
             Ok(Ok(Ok(opened))) => opened,
             Ok(Ok(Err(error))) => return Err(self.prompt_error(&error).await),
             Ok(Err(_)) => return Err(PromptError::Failed("O agente parou de responder".into())),
             Err(_) => {
-                return Err(PromptError::Failed(
-                    "O agente demorou demais para responder".into(),
-                ));
+                return Err(PromptError::Failed(TOO_SLOW.into()));
             }
         };
         match session.prepare(&options, model).await {
@@ -171,21 +163,20 @@ impl Session {
 
     /// Sends a message and waits for the turn to end. By then, all its updates were sent.
     pub async fn prompt(&self, prompt: Prompt) -> Result<StopReason, PromptError> {
+        // Before reading the images, so it can already be stopped.
+        let turn = self.live.begin_turn();
         let content = tokio::task::spawn_blocking(move || content(prompt))
             .await
             .map_err(anyhow::Error::from)
             .and_then(|content| content)
             .map_err(|error| PromptError::Failed(format!("{error:#}")))?;
 
-        let _turn = self.live.begin_turn();
         let request = PromptRequest::new(self.id().to_owned(), content);
-        let response = self
-            .agent
-            .connection()
-            .send_request(request)
-            .block_task()
-            .await;
-        match response {
+        let sent = turn.unless_stopped(|| self.agent.connection().send_request(request));
+        let Some(response) = sent else {
+            return Ok(StopReason::Cancelled);
+        };
+        match response.block_task().await {
             Ok(response) => Ok(match response.stop_reason {
                 acp::StopReason::EndTurn => StopReason::EndTurn,
                 acp::StopReason::Cancelled => StopReason::Cancelled,
@@ -239,11 +230,11 @@ impl Session {
         // It may come from the user's own settings, and could skip the permission requests.
         const MANUAL: &str = "default";
 
-        if select(options, MODE).is_some() {
-            let options = self.set(MODE, MANUAL).await?;
-            if select(&options, MODE).is_none_or(|(mode, _)| mode != MANUAL) {
-                bail!("O agente não aceitou pedir permissão antes de agir");
-            }
+        let manual = |options: &[SessionConfigOption]| {
+            select(options, MODE).is_some_and(|(mode, _)| mode == MANUAL)
+        };
+        if !manual(options) && !manual(&self.set(MODE, MANUAL).await?) {
+            bail!("O agente não aceitou pedir permissão antes de agir");
         }
         if let Some(model) = model
             && select(options, MODEL).is_none_or(|(current, _)| current != model)
@@ -259,12 +250,10 @@ impl Session {
             option.to_owned(),
             acp::SessionConfigValueId::new(value),
         );
-        let response = self
-            .agent
-            .connection()
-            .send_request(request)
-            .block_task()
-            .await;
+        let response = self.agent.connection().send_request(request).block_task();
+        let response = timeout(RESPONSE_TIMEOUT, response)
+            .await
+            .context(TOO_SLOW)?;
         match response {
             Ok(response) => {
                 lock(&self.live.translator).config(&response.config_options);
@@ -337,48 +326,6 @@ fn merge(into: &mut Value, from: &Value) {
     }
 }
 
-fn content(prompt: Prompt) -> Result<Vec<ContentBlock>> {
-    let mut content = Vec::new();
-    for path in &prompt.images {
-        content.push(ContentBlock::Image(image(path)?));
-    }
-    if !prompt.text.is_empty() || content.is_empty() {
-        content.push(ContentBlock::Text(TextContent::new(prompt.text)));
-    }
-    Ok(content)
-}
-
-fn image(path: &Path) -> Result<ImageContent> {
-    let bytes = std::fs::read(path)
-        .with_context(|| format!("Não foi possível ler a imagem {}", path.display()))?;
-    // The content tells better than the name.
-    let kind = match bytes.as_slice() {
-        [0x89, b'P', b'N', b'G', ..] => "image/png",
-        [0xFF, 0xD8, 0xFF, ..] => "image/jpeg",
-        [b'G', b'I', b'F', b'8', ..] => "image/gif",
-        [
-            b'R',
-            b'I',
-            b'F',
-            b'F',
-            _,
-            _,
-            _,
-            _,
-            b'W',
-            b'E',
-            b'B',
-            b'P',
-            ..,
-        ] => "image/webp",
-        _ => bail!("{} não é uma imagem PNG, JPEG, GIF ou WebP", path.display()),
-    };
-    Ok(ImageContent::new(
-        base64::engine::general_purpose::STANDARD.encode(bytes),
-        kind,
-    ))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -395,21 +342,6 @@ mod tests {
         assert_eq!(
             claude_meta(&Value::Null)["claudeCode"]["options"]["settingSources"],
             json!(["project"])
-        );
-    }
-
-    #[test]
-    fn recognizes_images_by_content() {
-        let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("foto.txt");
-        std::fs::write(&path, b"\x89PNG\r\n").unwrap();
-        assert_eq!(image(&path).unwrap().mime_type, "image/png");
-        std::fs::write(&path, b"texto").unwrap();
-        assert!(
-            image(&path)
-                .unwrap_err()
-                .to_string()
-                .contains("não é uma imagem")
         );
     }
 }

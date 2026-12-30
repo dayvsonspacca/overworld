@@ -69,6 +69,9 @@ pub fn start() -> Transport {
                     if request.cwd.ends_with("deslogado") {
                         return responder.respond_with_error(Error::auth_required());
                     }
+                    if request.cwd.ends_with("sem-modo") {
+                        return responder.respond(NewSessionResponse::new("s2"));
+                    }
                     responder.respond(
                         NewSessionResponse::new("s1").config_options(options("opus", "auto")),
                     )?;
@@ -97,6 +100,7 @@ pub fn start() -> Transport {
                     let value = serde_json::to_value(&request.value).unwrap()["value"].clone();
                     let value = value.as_str().unwrap();
                     let options = match (&*request.config_id.0, value) {
+                        _ if &*request.session_id.0 == "s2" => Vec::new(),
                         ("mode", "default") => options("opus", "default"),
                         ("model", "opus" | "haiku") => options(value, "default"),
                         _ => return responder.respond_with_error(Error::invalid_params()),
@@ -223,6 +227,24 @@ async fn turn(
                 "m1",
                 &serde_json::to_string(&answer).unwrap(),
             )?;
+        }
+        "confirmação" => {
+            let request: CreateElicitationRequest = from(json!({
+                "sessionId": id, "mode": "form", "message": "Apagar o banco?",
+                "requestedSchema": { "type": "object", "properties": {} },
+            }));
+            let answer = connection.send_request(request).block_task().await?;
+            say(
+                &connection,
+                &id,
+                "m1",
+                &serde_json::to_string(&answer).unwrap(),
+            )?;
+        }
+        "tardia" => {
+            let patch = json!({ "sessionUpdate": "tool_call_update", "toolCallId": "t1",
+                "content": [] });
+            update(&connection, &id, patch)?;
         }
         "arquivo" => {
             let request = ReadTextFileRequest::new(id.clone(), "/etc/passwd");

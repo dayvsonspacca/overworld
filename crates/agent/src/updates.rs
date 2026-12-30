@@ -6,7 +6,7 @@ use agent_client_protocol::v1::schema::{
     self as acp, ContentBlock, SessionConfigKind, SessionConfigOption, SessionConfigSelectOptions,
     SessionUpdate, ToolCallStatus,
 };
-use overworld_core::model::{Question, ToolCall, Usage};
+use overworld_core::model::{Question, QuestionId, ToolCall, Usage};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::tools::{self, Refusal};
@@ -18,6 +18,8 @@ pub enum Update {
     /// The whole call, new or changed. `ToolCall::key` says which.
     Tool(ToolCall),
     Question(Question),
+    /// The question can no longer be answered: the agent withdrew it or the turn was stopped.
+    QuestionClosed(QuestionId),
     Models {
         current: Option<String>,
         available: Vec<String>,
@@ -34,9 +36,11 @@ pub(crate) struct Translator {
     tools: HashMap<acp::ToolCallId, Call>,
     models: Option<Update>,
     usage: Option<Usage>,
-    turns: usize,
-    /// The user stopped the turn, so a call that fails now was not refused.
-    stopping: bool,
+    /// Numbers of the turns in progress. The next one may begin before a stopped one ends.
+    turns: Vec<u64>,
+    last_turn: u64,
+    /// The user stopped the turns up to this one.
+    stopped: u64,
 }
 
 struct Call {
@@ -53,8 +57,9 @@ impl Translator {
             tools: HashMap::new(),
             models: None,
             usage: None,
-            turns: 0,
-            stopping: false,
+            turns: Vec::new(),
+            last_turn: 0,
+            stopped: 0,
         }
     }
 
@@ -63,30 +68,38 @@ impl Translator {
         let _ = self.out.send(update);
     }
 
-    pub(crate) fn begin_turn(&mut self) {
-        self.turns += 1;
-        self.message = None;
-        self.stopping = false;
-        // Finished calls still change until the turn ends. Unfinished ones may be in background.
-        self.tools.retain(|_, tool| {
-            !matches!(
-                tool.call.status,
-                ToolCallStatus::Completed | ToolCallStatus::Failed
-            )
-        });
+    pub(crate) fn begin_turn(&mut self) -> u64 {
+        if self.turns.is_empty() {
+            self.message = None;
+            // Finished calls still change until the turn ends. Unfinished ones may be in
+            // background.
+            self.tools.retain(|_, tool| {
+                !matches!(
+                    tool.call.status,
+                    ToolCallStatus::Completed | ToolCallStatus::Failed
+                )
+            });
+        }
+        self.last_turn += 1;
+        self.turns.push(self.last_turn);
+        self.last_turn
     }
 
-    pub(crate) fn stop_turn(&mut self) {
-        self.stopping = self.turns > 0;
+    pub(crate) fn stop_turns(&mut self) {
+        self.stopped = self.last_turn;
     }
 
-    pub(crate) fn end_turn(&mut self) {
-        self.turns -= 1;
-        self.stopping &= self.turns > 0;
+    pub(crate) fn end_turn(&mut self, number: u64) {
+        self.turns.retain(|turn| *turn != number);
     }
 
+    pub(crate) fn stopped(&self, number: u64) -> bool {
+        number <= self.stopped
+    }
+
+    /// Whether a stopped turn did not end yet.
     pub(crate) fn stopping(&self) -> bool {
-        self.stopping
+        self.turns.iter().any(|turn| self.stopped(*turn))
     }
 
     pub(crate) fn update(&mut self, update: SessionUpdate) {
@@ -122,6 +135,10 @@ impl Translator {
             SessionUpdate::ToolCallUpdate(update) => {
                 let id = update.tool_call_id;
                 let refusal = tools::refusal(update.meta.as_ref());
+                // The end of a call from an earlier turn, without what it was.
+                if !self.tools.contains_key(&id) && update.fields.title.is_none() {
+                    return;
+                }
                 let tool = self.tools.entry(id.clone()).or_insert_with(|| Call {
                     call: acp::ToolCall::new(id.clone(), ""),
                     refusal: None,
@@ -155,6 +172,7 @@ impl Translator {
     }
 
     fn tool(&mut self, id: &acp::ToolCallId) {
+        let stopping = self.stopping();
         let Some(tool) = self.tools.get_mut(id) else {
             return;
         };
@@ -165,7 +183,7 @@ impl Translator {
         // Claude Code reports as refused by the user a command that the interruption killed.
         let refusal = match tool.refusal {
             Some(Refusal::Rule) => Some(Refusal::Rule),
-            _ if self.stopping => Some(Refusal::Stopped),
+            _ if stopping => Some(Refusal::Stopped),
             other => other,
         };
         let next = tools::translate(&tool.call, refusal);

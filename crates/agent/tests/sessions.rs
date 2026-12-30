@@ -170,6 +170,7 @@ async fn cancelling_closes_the_open_question() {
     let question = question(&mut updates).await;
     session.cancel().await;
     assert_eq!(turn.await.unwrap(), Ok(StopReason::Cancelled));
+    assert!(arrived(&mut updates).contains(&Update::QuestionClosed(question.id)));
     assert!(session.answer(question.id, "sim".into()).await.is_err());
 }
 
@@ -269,4 +270,64 @@ async fn resuming_does_not_repeat_the_conversation() {
         prompt(&reopened.session, "texto").await,
         Ok(StopReason::EndTurn)
     );
+}
+
+#[tokio::test]
+async fn a_form_without_fields_is_confirmed_by_the_user() {
+    let Opened {
+        session,
+        mut updates,
+    } = open().await;
+    for (label, action) in [("Confirmar", "accept"), ("Recusar", "decline")] {
+        let turn = tokio::spawn({
+            let session = session.clone();
+            async move { prompt(&session, "confirmação").await }
+        });
+        let question = question(&mut updates).await;
+        assert_eq!(question.text, "Apagar o banco?");
+        let option = question.options.iter().find(|option| option.label == label);
+        let key = option.unwrap().key.clone();
+        session.answer(question.id, key).await.unwrap();
+        turn.await.unwrap().unwrap();
+        assert!(text(&mut updates).contains(action));
+    }
+}
+
+#[tokio::test]
+async fn a_late_patch_does_not_blank_a_finished_call() {
+    let Opened {
+        session,
+        mut updates,
+    } = open().await;
+    prompt(&session, "ferramenta").await.unwrap();
+    arrived(&mut updates);
+    prompt(&session, "tardia").await.unwrap();
+    assert_eq!(arrived(&mut updates), []);
+}
+
+#[tokio::test]
+async fn a_message_stopped_before_it_is_sent_never_goes() {
+    let Opened {
+        session,
+        mut updates,
+    } = open().await;
+    let turn = prompt(&session, "texto");
+    tokio::pin!(turn);
+    // One poll starts the turn, and leaves it waiting for the content.
+    assert!(poll(turn.as_mut()).is_pending());
+    session.cancel().await;
+    assert_eq!(turn.await, Ok(StopReason::Cancelled));
+    assert_eq!(arrived(&mut updates), []);
+    assert_eq!(prompt(&session, "texto").await, Ok(StopReason::EndTurn));
+}
+
+fn poll<F: Future>(future: std::pin::Pin<&mut F>) -> std::task::Poll<F::Output> {
+    future.poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
+}
+
+#[tokio::test]
+async fn does_not_open_without_the_manual_mode() {
+    let agent = Agent::over(fake::start()).await.unwrap();
+    let error = agent.open(options("/sem-modo")).await.err();
+    assert!(matches!(error, Some(PromptError::Failed(_))), "{error:?}");
 }

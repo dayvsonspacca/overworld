@@ -66,13 +66,15 @@ impl Questions {
         Ok(())
     }
 
-    pub(crate) fn forget(&self, id: QuestionId) {
-        lock(&self.0).open.remove(&id);
+    /// Whether it was still open.
+    pub(crate) fn forget(&self, id: QuestionId) -> bool {
+        lock(&self.0).open.remove(&id).is_some()
     }
 
-    pub(crate) fn cancel_all(&self) {
+    /// Returns the ones that were open.
+    pub(crate) fn cancel_all(&self) -> Vec<QuestionId> {
         let mut state = lock(&self.0);
         state.epoch += 1;
-        state.open.clear();
+        state.open.drain().map(|(id, _)| id).collect()
     }
 }

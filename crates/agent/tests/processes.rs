@@ -15,7 +15,7 @@ answer() {
     printf '{"jsonrpc":"2.0","id":%s,"result":%s}\n' "$id" "$1"
 }
 answer '{"protocolVersion":1,"agentCapabilities":{}}'
-answer '{"sessionId":"s1"}'
+answer '{"sessionId":"s1","configOptions":[{"id":"mode","name":"Mode","type":"select","currentValue":"default","options":[{"value":"default","name":"Manual"}]}]}'
 read -r line
 echo "falta memória" >&2
 # Holds the pipes open, as a server left behind would.

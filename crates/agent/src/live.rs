@@ -31,7 +31,7 @@ impl Sessions {
             questions: Questions::default(),
         });
         if let Some(replaced) = lock(&self.0).insert(id.into(), live.clone()) {
-            replaced.questions.cancel_all();
+            replaced.close_questions();
         }
         live
     }
@@ -68,14 +68,23 @@ pub(crate) struct Live {
 impl Live {
     /// Lasts until the guard is dropped.
     pub(crate) fn begin_turn(self: &Arc<Self>) -> Turn {
-        lock(&self.translator).begin_turn();
-        Turn(self.clone())
+        let number = lock(&self.translator).begin_turn();
+        Turn {
+            live: self.clone(),
+            number,
+        }
     }
 
     /// Closes the open questions and refuses new ones until the turn ends.
     pub(crate) fn stop(&self) {
-        lock(&self.translator).stop_turn();
-        self.questions.cancel_all();
+        lock(&self.translator).stop_turns();
+        self.close_questions();
+    }
+
+    fn close_questions(&self) {
+        for id in self.questions.cancel_all() {
+            lock(&self.translator).send(Update::QuestionClosed(id));
+        }
     }
 
     /// Epoch for the questions of a request that just arrived, or `None` while stopping.
@@ -90,18 +99,25 @@ impl Live {
         question: Question,
         check: impl Fn(&str) -> Result<()> + Send + 'static,
     ) -> Option<String> {
-        /// Forgets the question if the agent gives up waiting.
-        struct Open<'a>(&'a Questions, QuestionId);
+        /// Closes the question if the agent gives up waiting.
+        struct Open<'a>(&'a Live, QuestionId);
         impl Drop for Open<'_> {
             fn drop(&mut self) {
-                self.0.forget(self.1);
+                if self.0.questions.forget(self.1) {
+                    lock(&self.0.translator).send(Update::QuestionClosed(self.1));
+                }
             }
         }
 
         let id = question.id;
-        let answer = self.questions.open(epoch, id, Box::new(check))?;
-        let _open = Open(&self.questions, id);
-        lock(&self.translator).send(Update::Question(question));
+        let answer = {
+            // Held so that nobody can close the question before it is shown.
+            let translator = lock(&self.translator);
+            let answer = self.questions.open(epoch, id, Box::new(check))?;
+            translator.send(Update::Question(question));
+            answer
+        };
+        let _open = Open(self, id);
         answer.await.ok()
     }
 
@@ -156,6 +172,11 @@ impl Live {
         let Some(fields) = form::fields(&request.message, &form.requested_schema) else {
             return Ok(CreateElicitationResponse::new(ElicitationAction::Decline));
         };
+        if fields.is_empty() {
+            return Ok(CreateElicitationResponse::new(
+                self.confirmation(epoch, request.message, cancelled).await,
+            ));
+        }
         let answers = async {
             let mut content = BTreeMap::new();
             for field in fields {
@@ -179,13 +200,62 @@ impl Live {
             None => ElicitationAction::Cancel,
         }))
     }
+
+    /// A form with nothing to fill in only wants to know whether to go ahead.
+    async fn confirmation(
+        &self,
+        epoch: u64,
+        message: String,
+        cancelled: RequestCancellation,
+    ) -> ElicitationAction {
+        let option = |key: &str, label: &str| QuestionOption {
+            key: key.into(),
+            label: label.into(),
+            detail: None,
+        };
+        let question = Question {
+            id: QuestionId::new(),
+            text: message,
+            options: vec![option("accept", "Confirmar"), option("decline", "Recusar")],
+            free_text: false,
+            answer: None,
+        };
+        let check = |answer: &str| {
+            ensure!(
+                ["accept", "decline"].contains(&answer),
+                "Escolha uma das opções"
+            );
+            Ok(())
+        };
+        let answer = tokio::select! {
+            answer = self.ask(epoch, question, check) => answer,
+            () = cancelled.cancelled() => None,
+        };
+        match answer.as_deref() {
+            Some("accept") => ElicitationAction::Accept(ElicitationAcceptAction::new()),
+            Some(_) => ElicitationAction::Decline,
+            None => ElicitationAction::Cancel,
+        }
+    }
 }
 
-pub(crate) struct Turn(Arc<Live>);
+pub(crate) struct Turn {
+    live: Arc<Live>,
+    number: u64,
+}
+
+impl Turn {
+    /// Runs `send`, unless the turn was already stopped. A stop that comes meanwhile waits, so
+    /// the agent hears of it after what was sent.
+    pub(crate) fn unless_stopped<T>(&self, send: impl FnOnce() -> T) -> Option<T> {
+        let translator = lock(&self.live.translator);
+        (!translator.stopped(self.number)).then(send)
+    }
+}
 
 impl Drop for Turn {
     fn drop(&mut self) {
-        lock(&self.0.translator).end_turn();
+        lock(&self.live.translator).end_turn(self.number);
     }
 }
 
