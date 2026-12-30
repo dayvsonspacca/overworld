@@ -130,9 +130,7 @@ fn on_worktree(core: &Core, slot: &Slot, step: Step) -> Handoff {
     match step {
         Step::Deliver { how, message } => {
             let repo = Repo::open(&worktree.path)?;
-            let current = repo.worktrees()?.into_iter().find(|w| w.path == worktree.path);
-            let base = current.map_or(worktree.base.clone(), |current| current.base);
-            if diff(&worktree.path, &base)?.is_empty() {
+            if diff(&worktree.path, &worktrees::current_base(&repo, &worktree)?)?.is_empty() {
                 return other("There are no changes to deliver.");
             }
             commit_all(&worktree.path, &message)?;
@@ -166,8 +164,14 @@ fn merge(core: &Core, slot: &Slot, repo: &Repo, worktree: &Worktree, message: &s
     let main = repo.default_branch()?;
     match repo.squash_merge(&worktree.branch, message)? {
         MergeOutcome::Merged { commit } => {
-            // Only makes the next delivery easier. This one is done.
-            let _ = catch_up(&worktree.path, &commit);
+            // Only prepares the next delivery. This one is done.
+            if catch_up(&worktree.path, &commit).is_ok() {
+                slot.change(core, |thread| {
+                    if let Some(worktree) = &mut thread.worktree {
+                        worktree.base.clone_from(&commit);
+                    }
+                });
+            }
             let short = commit.get(..7).unwrap_or(&commit);
             slot.notice(core, format!("Merged into {main} as {short}."));
             Ok(format!("Everything is in one commit on {main}: {short}"))

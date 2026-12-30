@@ -171,11 +171,16 @@ impl State {
                 self.models.insert(thread, available);
             }
             Event::Agent(status) => self.agent = Some(status),
-            Event::Error(error) => self.error = Some(error),
+            // Said in the place that waits for it, which the user may not have open.
+            Event::Error {
+                command: Some(Command::ListFiles { .. } | Command::ListWorktrees | Command::ListRemoteBranches { .. }),
+                ..
+            } => {}
+            Event::Error { message, .. } => self.error = Some(message),
             Event::OpenTool { .. }
             | Event::Files { .. }
             | Event::FileContent { .. }
-            | Event::Worktrees(_)
+            | Event::Worktrees { .. }
             | Event::Diff { .. }
             | Event::Delivered { .. }
             | Event::Pushed { .. }

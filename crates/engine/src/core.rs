@@ -8,7 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
 use overworld_agent::gate::Gate;
-use overworld_core::engine::Event;
+use overworld_core::engine::{Command, Event};
 use overworld_core::model::{Project, ProjectId, Thread, ThreadId, Timestamp};
 use overworld_store::Store;
 
@@ -57,13 +57,24 @@ impl Core {
         }
     }
 
-    pub fn error(&self, error: &anyhow::Error) {
-        self.emit(Event::Error(words(error)));
+    /// Tells the user that `command` failed.
+    pub fn failed(&self, command: Command, error: &anyhow::Error) {
+        self.emit(Event::Error {
+            command: Some(command),
+            message: words(error),
+        });
     }
 
-    /// Tells the user when `result` failed.
+    /// Tells the user when something done behind the scenes, such as saving, failed.
     pub fn check<T>(&self, result: Result<T>) -> Option<T> {
-        result.inspect_err(|error| self.error(error)).ok()
+        result
+            .inspect_err(|error| {
+                self.emit(Event::Error {
+                    command: None,
+                    message: words(error),
+                });
+            })
+            .ok()
     }
 
     pub fn quit(&self) {

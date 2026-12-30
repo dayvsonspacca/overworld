@@ -28,6 +28,7 @@ pub enum Command {
     ReadFile { thread: ThreadId, path: String },
 
     ListWorktrees,
+    /// Answers with `Worktrees` at the end, after an `Error` if some could not be removed.
     RemoveWorktrees { paths: Vec<PathBuf>, discard_changes: bool },
 
     LoadDiff { thread: ThreadId },
@@ -42,8 +43,11 @@ pub enum Command {
     ListRemoteBranches { project: ProjectId },
     ContinueBranch { project: ProjectId, branch: String },
 
-    /// Official Anthropic sign-in.
+    /// Official Anthropic sign-in, in the browser.
     SignIn,
+    /// Installs Claude if needed and looks again whether it can be used. Never opens the browser.
+    /// Both answer with `Agent`, even when nothing changed.
+    CheckAgent,
     /// Stops every process the IDE started. The exception to "never block": it
     /// returns once they are gone, so the app can exit right after.
     Quit,
@@ -66,15 +70,24 @@ pub enum Event {
     OpenTool { thread: ThreadId, tool: Tool, files: Vec<String> },
     Files { thread: ThreadId, entries: Vec<FileEntry> },
     FileContent { thread: ThreadId, path: String, content: Result<String, String> },
-    Worktrees(Vec<WorktreeInfo>),
-    Diff { thread: ThreadId, files: Vec<FileDiff> },
+    Worktrees { worktrees: Vec<WorktreeInfo>, unreadable: Vec<UnreadableProject> },
+    /// Empty when nothing changed, which is not the same as a failure.
+    Diff { thread: ThreadId, result: Result<Vec<FileDiff>, String> },
     Delivered { thread: ThreadId, result: Result<String, HandoffError> },
     Pushed { thread: ThreadId, result: Result<String, HandoffError> },
     RemoteBranches { project: ProjectId, branches: Vec<String> },
 
     Agent(AgentStatus),
-    /// Something failed outside any thread.
-    Error(String),
+    /// A failure that no other event carries, with the command it answers. `None` when it comes
+    /// from something the user did not ask for, such as saving.
+    Error { command: Option<Command>, message: String },
+}
+
+/// A project whose worktrees could not be listed, such as one in a drive that is not there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnreadableProject {
+    pub project: ProjectId,
+    pub reason: String,
 }
 
 /// Why a thread could not be delivered or pushed.

@@ -20,7 +20,7 @@ pub const ALL: &[Scene] = &[
         s.threads.clear();
         s.new_thread.draft.focused = true;
     }),
-    ("home-error", |s| s.apply(Event::Error("Could not read the database: the disk is full.".into()))),
+    ("home-error", |s| s.apply(Event::Error { command: None, message: "Could not read the database: the disk is full.".into() })),
     ("home-others", |s| {
         wait_for_user(s, &["Hyprland", "Measure", "Upgrade"]);
         s.home.others_open = true;
@@ -40,7 +40,7 @@ pub const ALL: &[Scene] = &[
     ("stopped", |s| s.fatal = Some("Could not open the database: the disk is full (os error 28)".into())),
     ("chat-error", |s| {
         open(s, "Login screen");
-        s.apply(Event::Error("Could not change the model: the agent did not answer.".into()));
+        s.apply(Event::Error { command: None, message: "Could not change the model: the agent did not answer.".into() });
     }),
     ("first-use", |s| first_use(s, AgentStatus::SignedOut)),
     ("first-use-downloading", |s| first_use(s, AgentStatus::Downloading { percent: 42 })),

@@ -66,7 +66,7 @@ pub fn on_event(s: &mut State, event: &Event) {
             }
         }
         Event::RemoteBranches { project, branches } => s.new_thread.branches.arrived(*project, branches),
-        Event::Error(error) => failed(s, error),
+        Event::Error { command: Some(command), message } => failed(s, command, message),
         _ => {}
     }
 }
@@ -76,15 +76,21 @@ fn is_created(s: &State, thread: &Thread) -> bool {
     asked && thread.parent.is_none() && s.thread(thread.id).is_none()
 }
 
-/// The contract does not say which command an error answers, so it goes to the one in progress.
-fn failed(s: &mut State, error: &str) {
+fn failed(s: &mut State, command: &Command, error: &str) {
     let ui = &mut s.new_thread;
-    if ui.creating.take().is_some() {
-        ui.error = Some(error.to_owned());
-    } else if matches!(ui.add, AddProject::Checking(_)) {
-        ui.add = AddProject::Failed(error.to_owned());
-    } else {
-        ui.branches.failed(error);
+    match command {
+        Command::NewThread { project, .. } | Command::ContinueBranch { project, .. } => {
+            if ui.creating.take_if(|c| c.project == *project).is_some() {
+                ui.error = Some(error.to_owned());
+            }
+        }
+        Command::AddProject { path } => {
+            if matches!(&ui.add, AddProject::Checking(p) if p == path) {
+                ui.add = AddProject::Failed(error.to_owned());
+            }
+        }
+        Command::ListRemoteBranches { project } => ui.branches.failed(*project, error),
+        _ => {}
     }
 }
 
@@ -324,7 +330,10 @@ mod tests {
         write(&mut s, "Hi");
         let project = chosen(&s).unwrap().id;
         wait_for_thread(&mut s, project, Some("Hi".into()));
-        s.apply(Event::Error("no disk".into()));
+        s.apply(Event::Error { command: Some(Command::ListWorktrees), message: "not this".into() });
+        assert!(!can_create(&s) && !shows(&s, "not this"), "still waiting");
+        let command = Some(Command::NewThread { project, prompt: "Hi".into() });
+        s.apply(Event::Error { command, message: "no disk".into() });
         assert!(shows(&s, "no disk"));
         assert!(can_create(&s));
         dismiss(&mut s);

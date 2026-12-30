@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Result, bail};
-use overworld_core::engine::Event;
+use overworld_core::engine::{Command, Event, UnreadableProject};
 use overworld_core::model::{CleanupReason, Project, Timestamp, Worktree, WorktreeInfo};
 use overworld_git::{Repo, dir_size};
 
@@ -35,6 +35,16 @@ pub(crate) fn folder(data_dir: &Path, project: &Project, name: &str) -> PathBuf 
     let id = project.id.0.simple().to_string();
     let project = format!("{}-{}", slug(&project.name), &id[id.len() - 4..]);
     data_dir.join("worktrees").join(project).join(name)
+}
+
+/// The commit that a diff of the worktree starts from. Git's own answer follows a branch that was
+/// rebased, and ours is what was last delivered.
+pub(crate) fn current_base(repo: &Repo, worktree: &Worktree) -> Result<String> {
+    let found = repo.worktrees()?.into_iter().find(|w| w.path == worktree.path);
+    match found {
+        Some(found) => repo.newer(&found.base, &worktree.base),
+        None => Ok(worktree.base.clone()),
+    }
 }
 
 /// Files with changes in the project's own folder. Only informs, so an error counts as none.
@@ -82,15 +92,18 @@ pub(crate) fn slug(text: &str) -> String {
 
 impl Core {
     pub fn list_worktrees(&self) -> Result<()> {
-        let mut rows = Vec::new();
+        let (mut worktrees, mut unreadable) = (Vec::new(), Vec::new());
         for project in self.store.projects()? {
             // One project with a problem does not hide the others.
             match self.worktrees_of(&project) {
-                Ok(found) => rows.extend(found),
-                Err(error) => self.error(&error.context(project.name)),
+                Ok(found) => worktrees.extend(found),
+                Err(error) => unreadable.push(UnreadableProject {
+                    project: project.id,
+                    reason: words(&error),
+                }),
             }
         }
-        self.emit(Event::Worktrees(rows));
+        self.emit(Event::Worktrees { worktrees, unreadable });
         Ok(())
     }
 
@@ -135,16 +148,21 @@ impl Core {
 
     pub async fn remove_worktrees(self: &Arc<Self>, paths: Vec<PathBuf>, discard: bool) {
         let mut failures = Vec::new();
-        for path in paths {
+        for path in paths.clone() {
             if let Err(error) = self.remove_worktree(path, discard).await {
                 failures.push(words(&error));
             }
         }
         if !failures.is_empty() {
-            self.emit(Event::Error(failures.join("\n")));
+            self.emit(Event::Error {
+                command: Some(Command::RemoveWorktrees {
+                    paths,
+                    discard_changes: discard,
+                }),
+                message: failures.join("\n"),
+            });
         }
-        let core = self.clone();
-        self.check(blocking(move || core.list_worktrees()).await);
+        self.behind(Command::ListWorktrees, Core::list_worktrees);
     }
 
     async fn remove_worktree(self: &Arc<Self>, path: PathBuf, discard: bool) -> Result<()> {

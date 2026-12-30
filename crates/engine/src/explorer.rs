@@ -7,6 +7,7 @@ use overworld_git::{Repo, diff, list_files, read_file};
 
 use crate::core::{Core, words};
 use crate::slot::Slot;
+use crate::worktrees::current_base;
 
 impl Slot {
     pub fn list_files(&self, core: &Core) -> Result<()> {
@@ -28,24 +29,18 @@ impl Slot {
         });
     }
 
-    pub fn load_diff(&self, core: &Core) -> Result<()> {
-        // Answered even when it fails, or the interface would wait forever.
-        let files = self.changes();
+    pub fn load_diff(&self, core: &Core) {
         core.emit(Event::Diff {
             thread: self.id,
-            files: files.as_ref().cloned().unwrap_or_default(),
+            result: self.changes().map_err(|error| words(&error)),
         });
-        files.map(drop)
     }
 
     fn changes(&self) -> Result<Vec<FileDiff>> {
         let Some(worktree) = self.worktree() else {
             return Ok(Vec::new());
         };
-        // The branch may have been rebased since it was created.
-        let current = Repo::open(&worktree.path)?.worktrees()?;
-        let current = current.into_iter().find(|w| w.path == worktree.path);
-        let base = current.map_or(worktree.base, |current| current.base);
+        let base = current_base(&Repo::open(&worktree.path)?, &worktree)?;
         diff(&worktree.path, &base)
     }
 }

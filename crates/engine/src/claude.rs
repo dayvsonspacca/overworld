@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use anyhow::Result;
 use futures::future::BoxFuture;
 use overworld_agent::{Adapter, Agent, PromptError, adapter, auth};
-use overworld_core::engine::{AgentStatus, Event};
+use overworld_core::engine::{AgentStatus, Command, Event};
 
 use crate::core::{Core, blocking, lock, words};
 
@@ -48,7 +48,7 @@ impl Core {
         }
     }
 
-    /// Says again what is known about Claude, to an interface that just arrived.
+    /// Says again what is known about Claude, to who just arrived or asked.
     pub fn repeat_agent_status(&self) {
         let last = lock(&self.claude.status);
         if let Some(status) = last.clone() {
@@ -105,17 +105,17 @@ impl Core {
     pub fn sign_in(self: &Arc<Self>) {
         let core = self.clone();
         let task = tokio::spawn(async move {
-            let known = core.prepare_agent().await;
-            if known != Err(PromptError::SignedOut) {
-                return;
+            if core.prepare_agent().await == Err(PromptError::SignedOut) {
+                if let Err(error) = core.claude.backend.sign_in().await {
+                    core.failed(Command::SignIn, &error);
+                    return;
+                }
+                // A running adapter may remember that nobody was signed in.
+                *core.claude.agent.lock().await = None;
+                let _ = core.prepare_agent().await;
             }
-            if let Err(error) = core.claude.backend.sign_in().await {
-                core.error(&error);
-                return;
-            }
-            // A running adapter may remember that nobody was signed in.
-            *core.claude.agent.lock().await = None;
-            let _ = core.prepare_agent().await;
+            // An answer, even when nothing changed.
+            core.repeat_agent_status();
         });
         if let Some(last) = lock(&self.claude.signing_in).replace(task.abort_handle()) {
             last.abort();

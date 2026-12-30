@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 
 use anyhow::{Context, Result, bail};
 
-use crate::command::{Run, config, git, resolve};
+use crate::command::{Run, config, git, is_ancestor, resolve};
 use crate::worktree::entries;
 
 /// `git merge-tree --write-tree` first shipped in this version.
@@ -94,6 +94,13 @@ impl Repo {
             }
         }
         current_branch(&self.root)?.context("Could not find the default branch of the repository.")
+    }
+
+    /// Which of two commits comes later in the same line of history, or `one` when neither does.
+    pub fn newer(&self, one: &str, other: &str) -> Result<String> {
+        let later = resolve(&self.root, &format!("{other}^{{commit}}"))?.is_some()
+            && is_ancestor(&self.root, one, other)?;
+        Ok(if later { other } else { one }.to_owned())
     }
 
     /// Commit checked out in the main checkout.

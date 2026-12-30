@@ -48,13 +48,13 @@ pub(crate) fn start(
         core.add_slot(thread).recover(&core);
     }
 
-    let (commands, mut received) = mpsc::unbounded_channel();
+    let (commands, mut received) = mpsc::unbounded_channel::<Command>();
     let worker = core.clone();
     runtime.spawn(async move {
         // In order, so that a stop never gets ahead of the message it stops.
         while let Some(command) = received.recv().await {
-            if let Err(error) = worker.run(command).await {
-                worker.error(&error);
+            if let Err(error) = worker.run(command.clone()).await {
+                worker.failed(command, &error);
             }
         }
     });
@@ -93,9 +93,12 @@ impl Drop for Running {
 impl Core {
     /// Returns soon: what takes long goes on by itself.
     async fn run(self: &Arc<Self>, command: Command) -> Result<()> {
+        let cause = command.clone();
         match command {
             Command::Load => self.load()?,
-            Command::AddProject { path } => self.behind(move |core| core.add_project(&path)),
+            Command::AddProject { path } => {
+                self.behind(cause, move |core| core.add_project(&path));
+            },
             Command::NewThread { project, prompt } => {
                 self.project(project)?;
                 let slot = self.new_thread(project, title_of(&prompt), None)?;
@@ -127,21 +130,24 @@ impl Core {
             }
 
             Command::ListFiles { thread } => {
-                self.on_thread(thread, |core, slot| slot.list_files(core))?;
+                self.on_thread(cause, thread, |core, slot| slot.list_files(core))?;
             }
-            Command::ReadFile { thread, path } => self.on_thread(thread, move |core, slot| {
+            Command::ReadFile { thread, path } => self.on_thread(cause, thread, move |core, slot| {
                 slot.read_file(core, path);
                 Ok(())
             })?,
             Command::LoadDiff { thread } => {
-                self.on_thread(thread, |core, slot| slot.load_diff(core))?;
+                self.on_thread(cause, thread, |core, slot| {
+                    slot.load_diff(core);
+                    Ok(())
+                })?;
             }
             Command::CommentLine { thread, path, line, text } => {
                 let text = format!("In `{path}`, line {line}:\n\n{text}");
                 self.slot(thread)?.send(self, text, Vec::new());
             }
 
-            Command::ListWorktrees => self.behind(Core::list_worktrees),
+            Command::ListWorktrees => self.behind(cause, Core::list_worktrees),
             Command::RemoveWorktrees { paths, discard_changes } => {
                 let core = self.clone();
                 tokio::spawn(async move { core.remove_worktrees(paths, discard_changes).await });
@@ -154,16 +160,25 @@ impl Core {
             Command::PullBranch { thread } => self.hand_off_later(thread, Step::Pull),
             Command::PushMain { thread } => self.hand_off_later(thread, Step::PushMain),
             Command::ListRemoteBranches { project } => {
-                self.behind(move |core| remote_branches(core, project));
+                self.behind(cause, move |core| remote_branches(core, project));
             }
             Command::ContinueBranch { project, branch } => {
                 let core = self.clone();
                 tokio::spawn(async move {
-                    core.check(core.continue_branch(project, branch).await);
+                    if let Err(error) = core.continue_branch(project, branch).await {
+                        core.failed(cause, &error);
+                    }
                 });
             }
 
             Command::SignIn => self.sign_in(),
+            Command::CheckAgent => {
+                let core = self.clone();
+                tokio::spawn(async move {
+                    let _ = core.prepare_agent().await;
+                    core.repeat_agent_status();
+                });
+            }
             Command::Quit => {}
         }
         Ok(())
@@ -183,21 +198,28 @@ impl Core {
     }
 
     /// Runs what blocks without holding the next commands.
-    fn behind(self: &Arc<Self>, work: impl FnOnce(&Core) -> Result<()> + Send + 'static) {
+    pub fn behind(
+        self: &Arc<Self>,
+        cause: Command,
+        work: impl FnOnce(&Core) -> Result<()> + Send + 'static,
+    ) {
         let core = self.clone();
         tokio::spawn(async move {
             let worker = core.clone();
-            core.check(blocking(move || work(&worker)).await);
+            if let Err(error) = blocking(move || work(&worker)).await {
+                core.failed(cause, &error);
+            }
         });
     }
 
     fn on_thread(
         self: &Arc<Self>,
+        cause: Command,
         thread: ThreadId,
         work: impl FnOnce(&Core, &Slot) -> Result<()> + Send + 'static,
     ) -> Result<()> {
         let slot = self.slot(thread)?;
-        self.behind(move |core| work(core, &slot));
+        self.behind(cause, move |core| work(core, &slot));
         Ok(())
     }
 

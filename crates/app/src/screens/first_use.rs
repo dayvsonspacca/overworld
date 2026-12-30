@@ -21,7 +21,7 @@ pub struct Ui {
 }
 
 pub fn on_event(s: &mut State, event: &Event) {
-    if matches!(event, Event::Agent(_) | Event::Error(_)) {
+    if matches!(event, Event::Agent(_) | Event::Error { command: Some(Command::SignIn), .. }) {
         s.first_use.signing_in = false;
     }
 }
@@ -57,10 +57,15 @@ pub fn needed(s: &State) -> bool {
     s.loaded && s.projects.is_empty()
 }
 
-/// Opens the sign-in. It is also how to try again when Claude is unavailable: the engine has to
-/// get Claude running before it can sign in.
+/// The next step to have Claude: the sign-in in the browser, or another look when it is not even
+/// running.
 fn sign_in(s: &mut State, _: &mut Tx) {
-    s.first_use.signing_in = matches!(claude(s), Claude::SignedOut | Claude::SigningIn);
+    if matches!(claude(s), Claude::Unavailable(_)) {
+        s.agent = None;
+        s.send(Command::CheckAgent);
+        return;
+    }
+    s.first_use.signing_in = true;
     s.send(Command::SignIn);
 }
 
@@ -320,6 +325,8 @@ mod tests {
         let mut s = demo::state();
         s.agent = Some(AgentStatus::Unavailable("no internet".into()));
         sign_in(&mut s, &mut Tx::default());
-        assert!(matches!(claude(&s), Claude::Unavailable("no internet")));
+        assert!(matches!(claude(&s), Claude::Unknown), "looking again");
+        s.pump();
+        assert!(matches!(claude(&s), Claude::Ready));
     }
 }

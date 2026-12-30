@@ -39,3 +39,14 @@ fn a_delivered_branch_delivers_again_on_the_same_lines() {
     }
     assert_eq!(common::read(&sandbox.main(), "same.txt"), "two\n");
 }
+
+#[test]
+fn the_newer_commit_is_the_later_one_of_the_same_history() {
+    let sandbox = Sandbox::new();
+    let (dir, repo) = (&sandbox.main(), sandbox.repo());
+    let one = repo.head().unwrap();
+    let two = commit(dir, "two.txt", "2");
+    assert_eq!(repo.newer(&one, &two).unwrap(), two);
+    assert_eq!(repo.newer(&two, &one).unwrap(), two);
+    assert_eq!(repo.newer(&one, &"0".repeat(40)).unwrap(), one);
+}

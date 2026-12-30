@@ -36,7 +36,7 @@ pub fn failed(s: &mut State) {
 
 pub fn unchanged(s: &mut State) {
     if let Some(id) = here(s) {
-        s.apply(Event::Diff { thread: id, files: Vec::new() });
+        s.apply(Event::Diff { thread: id, result: Ok(Vec::new()) });
     }
 }
 
@@ -125,7 +125,7 @@ pub fn many(s: &mut State) {
         let after = format!("pub const ORDER: u8 = {i};\n");
         files.push(file(path, "pub const ORDER: u8 = 0;\n", &after, 1, 1));
     }
-    s.apply(Event::Diff { thread: id, files });
+    s.apply(Event::Diff { thread: id, result: Ok(files) });
 }
 
 pub fn file_list(s: &mut State) {

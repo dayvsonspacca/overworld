@@ -48,8 +48,8 @@ impl Ui {
         }
     }
 
-    pub fn failed(&mut self, error: &str) {
-        if matches!(self.list, List::Loading(_)) {
+    pub fn failed(&mut self, project: ProjectId, error: &str) {
+        if matches!(self.list, List::Loading(p) if p == project) {
             self.list = List::Failed(error.to_owned());
         }
     }

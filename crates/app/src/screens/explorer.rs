@@ -76,7 +76,7 @@ pub fn on_event(s: &mut State, event: &Event) {
             }
         }
         // Whoever asked for the diff, it says which files changed.
-        Event::Diff { thread, files } => {
+        Event::Diff { thread, result: Ok(files) } => {
             s.explorer.files_mut(*thread).changed = files.iter().map(|f| f.path.clone()).collect();
         }
         Event::OpenTool { thread, tool: Tool::Explorer, files } if !files.is_empty() => {
@@ -99,9 +99,9 @@ pub fn on_event(s: &mut State, event: &Event) {
                 opened(s, now.id);
             }
         }
-        Event::Error(error) => {
-            for files in s.explorer.threads.values_mut() {
-                files.list_failed(error);
+        Event::Error { command: Some(Command::ListFiles { thread }), message } => {
+            if let Some(files) = s.explorer.threads.get_mut(thread) {
+                files.list_failed(message);
             }
         }
         _ => {}

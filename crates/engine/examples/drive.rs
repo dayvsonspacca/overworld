@@ -144,7 +144,7 @@ fn drive() -> Result<()> {
             "add" => {
                 engine.send(Command::AddProject { path: value()?.into() });
                 seen.until(engine, |_, event| {
-                    matches!(event, Event::Projects(_) | Event::Error(_))
+                    matches!(event, Event::Projects(_) | Event::Error { .. })
                 })?;
             }
             "new" => {
@@ -195,12 +195,12 @@ fn drive() -> Result<()> {
             }
             "worktrees" => {
                 engine.send(Command::ListWorktrees);
-                seen.until(engine, |_, event| matches!(event, Event::Worktrees(_)))?;
+                seen.until(engine, |_, event| matches!(event, Event::Worktrees { .. }))?;
             }
             "branches" => {
                 engine.send(Command::ListRemoteBranches { project: project()? });
                 seen.until(engine, |_, event| {
-                    matches!(event, Event::RemoteBranches { .. } | Event::Error(_))
+                    matches!(event, Event::RemoteBranches { .. } | Event::Error { .. })
                 })?;
             }
             "continue" => {

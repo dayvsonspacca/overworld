@@ -147,7 +147,8 @@ impl Engine for Demo {
                 let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 // One folder that is refused, to see how it looks.
                 if name == "Downloads" {
-                    emit(Event::Error("Downloads is not a Git repository. Choose another folder or run `git init` in it.".into()));
+                    let message = "Downloads is not a Git repository. Choose another folder or run `git init` in it.".into();
+                    emit(Event::Error { command: Some(Command::AddProject { path }), message });
                     return;
                 }
                 let projects = {
@@ -203,7 +204,7 @@ impl Engine for Demo {
             }
             Command::ListWorktrees => {
                 let rows = self.data().worktrees.clone();
-                emit(Event::Worktrees(rows));
+                emit(Event::Worktrees { worktrees: rows, unreadable: Vec::new() });
             }
             Command::RemoveWorktrees { paths, discard_changes: _ } => {
                 let rows = {
@@ -211,12 +212,12 @@ impl Engine for Demo {
                     d.worktrees.retain(|w| !paths.contains(&w.worktree.path));
                     d.worktrees.clone()
                 };
-                emit(Event::Worktrees(rows));
+                emit(Event::Worktrees { worktrees: rows, unreadable: Vec::new() });
             }
             Command::LoadDiff { thread } => {
                 let has_worktree = self.data().threads.iter().any(|t| t.id == thread && t.worktree.is_some());
                 let files = if has_worktree { files::diffs() } else { Vec::new() };
-                emit(Event::Diff { thread, files });
+                emit(Event::Diff { thread, result: Ok(files) });
             }
             Command::CommentLine { thread, path, line, text } => {
                 self.put(thread, MessageBody::User { text: format!("In `{path}`, line {line}:\n\n{text}") });
@@ -243,7 +244,7 @@ impl Engine for Demo {
                 self.put(id, MessageBody::Notice { text: format!("Continuing from `{branch}`.") });
                 self.turn(id);
             }
-            Command::SignIn => self.sign_in(),
+            Command::SignIn | Command::CheckAgent => self.sign_in(),
             Command::Quit => {}
         }
     }

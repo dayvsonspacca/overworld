@@ -46,5 +46,5 @@ pub fn loading(s: &mut State) {
 }
 
 pub fn none(s: &mut State) {
-    s.apply(Event::Worktrees(Vec::new()));
+    s.apply(Event::Worktrees { worktrees: Vec::new(), unreadable: Vec::new() });
 }

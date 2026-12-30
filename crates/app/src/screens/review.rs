@@ -186,28 +186,22 @@ pub fn on_event(s: &mut State, event: &Event) {
                 ask(s, *thread);
             }
         }
-        Event::Diff { thread, files } => arrived(s, *thread, files),
+        Event::Diff { thread, result: Ok(files) } => arrived(s, *thread, files),
+        // What is on screen stays, marked as old.
+        Event::Diff { thread, result: Err(error) } => {
+            let review = s.review.of(*thread);
+            review.asked = false;
+            review.error = Some(error.clone());
+            if std::mem::take(&mut review.again) {
+                ask(s, *thread);
+            }
+        }
         Event::Delivered { thread, result } => s.review.of(*thread).handoff.delivered(result),
         Event::Pushed { thread, result } => {
             s.review.of(*thread).handoff.pushed(result);
             // Pulling brings changes.
             if result.is_ok() {
                 ask(s, *thread);
-            }
-        }
-        // The contract has no error of its own for a diff.
-        Event::Error(error) => {
-            let mut again = Vec::new();
-            for (thread, review) in s.review.threads.iter_mut().filter(|(_, r)| r.asked) {
-                review.asked = false;
-                review.error = Some(error.clone());
-                if std::mem::take(&mut review.again) {
-                    again.push(*thread);
-                }
-            }
-            // The error may be about something else, and the files did change.
-            for thread in again {
-                ask(s, thread);
             }
         }
         _ => {}
@@ -370,7 +364,7 @@ mod tests {
         ask(&mut s, id);
         ask(&mut s, id);
         assert!(!s.pump(), "nothing was sent");
-        s.apply(Event::Diff { thread: id, files: Vec::new() });
+        s.apply(Event::Diff { thread: id, result: Ok(Vec::new()) });
         assert!(s.review.get(id).unwrap().asked, "asked once more for what changed meanwhile");
         s.pump();
         let review = s.review.get(id).unwrap();
@@ -383,12 +377,14 @@ mod tests {
         shell::show_tool(&mut s, Tool::Review);
         s.pump();
         s.review.of(id).asked = true;
-        s.apply(Event::Error("The disk is full.".into()));
+        s.apply(Event::Error { command: None, message: "Something else.".into() });
+        assert!(s.review.get(id).unwrap().asked, "other failures are not about the diff");
+        s.apply(Event::Diff { thread: id, result: Err("The disk is full.".into()) });
         let review = s.review.get(id).unwrap();
         assert!(review.changes.is_some() && review.error.is_some() && !review.asked);
 
         (s.review.of(id).asked, s.review.of(id).again) = (true, true);
-        s.apply(Event::Error("The agent did not answer.".into()));
+        s.apply(Event::Diff { thread: id, result: Err("The disk is full.".into()) });
         assert!(s.pump(), "what changed meanwhile is still asked for");
         assert!(s.review.get(id).unwrap().error.is_none());
     }

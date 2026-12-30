@@ -6,7 +6,7 @@ mod confirm;
 mod list;
 pub mod samples;
 
-use overworld_core::engine::Event;
+use overworld_core::engine::{Command, Event, UnreadableProject};
 use overworld_core::model::{ThreadId, ThreadState, Tool, WorktreeInfo};
 use rune::{Cx, El, col, row, text};
 use rune_kit::{Button, ControlSize};
@@ -27,6 +27,8 @@ const NARROW: f32 = 540.0;
 #[derive(Default)]
 pub struct Ui {
     listing: Listing,
+    /// Projects whose worktrees may be out of date, and why.
+    unreadable: Vec<UnreadableProject>,
     cleaning: Cleaning,
     menu: Option<list::Menu>,
 }
@@ -41,20 +43,26 @@ enum Listing {
 
 pub fn on_event(s: &mut State, event: &Event) {
     match event {
-        Event::Worktrees(rows) => {
-            cleaning::listed(&mut s.worktree.cleaning, rows);
-            s.worktree.listing = Listing::Ready(rows.clone());
+        Event::Worktrees { worktrees, unreadable } => {
+            let mut rows = worktrees.clone();
+            // Not being able to look does not mean that they are gone.
+            let lost = |w: &&WorktreeInfo| unreadable.iter().any(|u| u.project == w.project);
+            rows.extend(cleaning::rows(s).iter().filter(lost).cloned());
+            cleaning::listed(&mut s.worktree.cleaning, &rows);
+            s.worktree.listing = Listing::Ready(rows);
+            s.worktree.unreadable.clone_from(unreadable);
             // Said here already, so not over the whole window too.
             if s.open_tool() == Some(Tool::Worktree) && s.error == s.worktree.cleaning.error {
                 s.error = None;
             }
         }
-        Event::Error(error) => {
-            if cleaning::failed(&mut s.worktree.cleaning, error) {
-                // Some may be gone already.
-                cleaning::refresh(s);
-            } else if matches!(s.worktree.listing, Listing::Loading) {
-                s.worktree.listing = Listing::Failed(error.clone());
+        Event::Error { command: Some(Command::RemoveWorktrees { .. }), message } => {
+            cleaning::failed(&mut s.worktree.cleaning, message);
+        }
+        Event::Error { command: Some(Command::ListWorktrees), message } => {
+            cleaning::list_failed(&mut s.worktree.cleaning, message);
+            if matches!(s.worktree.listing, Listing::Loading) {
+                s.worktree.listing = Listing::Failed(message.clone());
             }
         }
         Event::ThreadChanged(now) => {
@@ -95,6 +103,9 @@ pub fn view(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
                 .build(t)
                 .key("retry-worktrees"),
         ),
+        Listing::Ready(rows) if rows.is_empty() && !s.worktree.unreadable.is_empty() => {
+            message(t, "Could not read the projects", &unread(s))
+        }
         Listing::Ready(rows) if rows.is_empty() => message(
             t,
             "No worktrees",
@@ -102,14 +113,34 @@ pub fn view(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         ),
         Listing::Ready(_) => list::view(s, t, narrow, layer),
     };
+    let partial = matches!(&s.worktree.listing, Listing::Ready(rows) if !rows.is_empty())
+        && !s.worktree.unreadable.is_empty();
+    let partial = partial.then(|| {
+        row()
+            .key("unreadable")
+            .w_full()
+            .px(16.0)
+            .py(8.0)
+            .child(text(unread(s)).font(t.ty.text_small).color(t.c.text_muted).w_full().wrap_anywhere())
+    });
     confirm::view(s, t, layer);
     col()
         .key("worktree")
         .w_full()
         .h_full()
         .child(header(s, t))
+        .children(partial)
         .child(col().w_full().grow(1.0).min_h(0.0).child(body))
         .children(bar::view(s, t))
+}
+
+/// Which projects could not be read, and why.
+fn unread(s: &State) -> String {
+    let lines = s.worktree.unreadable.iter().map(|u| {
+        let name = s.project(u.project).map_or("A project", |p| p.name.as_str());
+        format!("Could not read {name}: {}", u.reason)
+    });
+    lines.collect::<Vec<_>>().join("\n")
 }
 
 fn header(s: &State, t: Look) -> El {

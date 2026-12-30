@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use overworld_core::engine::Command;
+use overworld_core::engine::{Command, UnreadableProject};
 use overworld_core::model::{Thread, ThreadId, ThreadState, WorktreeInfo};
 use rune::{El, Tx, WakeKey, col, row, text};
 use rune_kit::{Button, ButtonVariant, Dialog};
@@ -26,6 +26,8 @@ pub struct Ask {
     visible: bool,
     /// Threads whose changes were not pushed. `None` while the engine checks.
     unsent: Option<Vec<Unsent>>,
+    /// Why some worktrees could not be checked.
+    unchecked: Vec<String>,
 }
 
 struct Unsent {
@@ -49,6 +51,7 @@ pub fn request(s: &mut State, tx: &mut Tx) {
         patience_ends: tx.clock() + PATIENCE.as_secs_f64(),
         visible: false,
         unsent: (!has_worktrees).then(Vec::new),
+        unchecked: Vec::new(),
     });
     if busy {
         show(s);
@@ -79,20 +82,37 @@ pub fn tick(s: &mut State, clock: f64) -> bool {
 }
 
 /// The engine answered what exists in each worktree.
-pub fn checked(s: &mut State, rows: &[WorktreeInfo]) {
+pub fn checked(s: &mut State, rows: &[WorktreeInfo], unreadable: &[UnreadableProject]) {
     let busy = working(s).next().is_some();
+    // Without worktrees there is nothing to lose there.
+    let matters = |id| s.threads.iter().any(|t| t.project == id && t.worktree.is_some());
+    let unchecked = unreadable.iter().filter(|u| matters(u.project)).map(|u| {
+        let name = s.project(u.project).map_or("A project", |p| p.name.as_str());
+        format!("{name}: {}", u.reason)
+    });
+    let unchecked: Vec<String> = unchecked.collect();
     let Some(ask) = &mut s.desktop.quit else { return };
     let unsent: Vec<Unsent> = rows
         .iter()
         .filter(|w| w.uncommitted_files > 0 || w.unpushed_commits > 0)
         .filter_map(|w| Some(Unsent { thread: w.thread?, files: w.uncommitted_files, commits: w.unpushed_commits }))
         .collect();
-    let nothing_to_say = unsent.is_empty() && !busy;
+    let nothing_to_say = unsent.is_empty() && unchecked.is_empty() && !busy;
     ask.unsent = Some(unsent);
+    ask.unchecked = unchecked;
     if nothing_to_say {
         s.desktop.quit = None;
         s.effects.push(Effect::Quit);
     } else {
+        show(s);
+    }
+}
+
+/// The engine could not check anything.
+pub fn unchecked(s: &mut State, reason: &str) {
+    if let Some(ask) = &mut s.desktop.quit {
+        ask.unsent = Some(Vec::new());
+        ask.unchecked = vec![reason.to_owned()];
         show(s);
     }
 }
@@ -124,6 +144,10 @@ pub fn view(s: &State, t: Look, layer: &mut Vec<El>) {
             body = body.child(section(t, "Changes that exist only on this computer", unsent.len(), rows));
         }
         Some(_) => {}
+    }
+    if !ask.unchecked.is_empty() {
+        let words = format!("Could not check for unpushed changes. {}", ask.unchecked.join("\n"));
+        body = body.child(text(words).font(t.ty.ui).color(t.c.text_muted).w_full().wrap_anywhere());
     }
     let footer = row()
         .w_full()
@@ -210,7 +234,7 @@ mod tests {
         assert!(s.desktop.quit.as_ref().is_some_and(|ask| ask.visible));
 
         s.effects.clear();
-        checked(&mut s, &[]);
+        checked(&mut s, &[], &[]);
         assert!(s.desktop.quit.is_none());
         assert_eq!(s.effects, [Effect::Quit]);
     }

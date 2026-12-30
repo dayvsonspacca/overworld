@@ -120,8 +120,10 @@ fn save_placement(s: &mut State) {
 }
 
 pub fn on_event(s: &mut State, event: &Event) {
-    if let Event::Worktrees(rows) = event {
-        quit::checked(s, rows);
+    match event {
+        Event::Worktrees { worktrees, unreadable } => quit::checked(s, worktrees, unreadable),
+        Event::Error { command: Some(Command::ListWorktrees), message } => quit::unchecked(s, message),
+        _ => {}
     }
 }
 

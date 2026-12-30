@@ -227,18 +227,24 @@ pub fn listed(cleaning: &mut Cleaning, rows: &[WorktreeInfo]) {
     }
 }
 
-/// Something failed, and the contract does not say what. Counts as the deletion under way, or as
-/// the check before one, which then does not happen. Returns whether there was a deletion.
-pub fn failed(cleaning: &mut Cleaning, error: &str) -> bool {
-    let was_running = cleaning.running.take().is_some();
+/// A deletion stopped halfway. The list of what is left comes right after.
+pub fn failed(cleaning: &mut Cleaning, error: &str) {
+    if cleaning.running.take().is_some() {
+        cleaning.error = Some(error.to_owned());
+    }
+}
+
+/// Without knowing what is there now, the deletion that waited for it does not happen.
+pub fn list_failed(cleaning: &mut Cleaning, error: &str) {
+    cleaning.refreshing = cleaning.refreshing.saturating_sub(1);
     let was_checking = std::mem::take(&mut cleaning.checking);
     if was_checking {
         cleaning.asking = None;
     }
-    if was_running || was_checking {
+    // The engine says it could not list what is left.
+    if cleaning.running.take().is_some() || was_checking {
         cleaning.error = Some(error.to_owned());
     }
-    was_running
 }
 
 #[cfg(test)]
@@ -246,7 +252,7 @@ pub fn failed(cleaning: &mut Cleaning, error: &str) -> bool {
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use overworld_core::engine::{Engine, Event};
+    use overworld_core::engine::{Engine, Event, UnreadableProject};
     use overworld_core::model::{Project, ProjectId, Thread, ThreadId, Worktree};
 
     use super::*;
@@ -273,10 +279,30 @@ mod tests {
         }
     }
 
+    fn list(worktrees: Vec<WorktreeInfo>) -> Event {
+        Event::Worktrees { worktrees, unreadable: Vec::new() }
+    }
+
+    #[test]
+    fn a_project_that_cannot_be_read_does_not_look_deleted() {
+        let (gone, other) = (info("gone", 0, 0, None), info("other", 0, 0, None));
+        let project = gone.project;
+        let (mut s, _spy) = state(vec![gone, other]);
+        toggle(&mut s, Path::new("gone"));
+        toggle(&mut s, Path::new("other"));
+        delete_selected(&mut s);
+        let reason = "The folder does not exist.".to_owned();
+        let unreadable = vec![UnreadableProject { project, reason }];
+        s.apply(Event::Worktrees { worktrees: Vec::new(), unreadable });
+        assert_eq!(s.worktree.cleaning.done, None);
+        assert_eq!(rows(&s).len(), 1);
+        assert!(s.worktree.cleaning.error.is_some());
+    }
+
     fn state(rows: Vec<WorktreeInfo>) -> (State, Arc<Spy>) {
         let spy = Arc::new(Spy::default());
         let mut s = State::new(spy.clone(), Inbox::default(), 0);
-        s.apply(Event::Worktrees(rows));
+        s.apply(list(rows));
         (s, spy)
     }
 
@@ -299,7 +325,7 @@ mod tests {
         assert!(removals(&spy).is_empty(), "asks first");
         delete_asked(&mut s);
         assert!(removals(&spy).is_empty(), "waits for what is there now");
-        s.apply(Event::Worktrees(vec![info("clean", 0, 0, None), info("dirty", 5, 0, None)]));
+        s.apply(list(vec![info("clean", 0, 0, None), info("dirty", 5, 0, None)]));
         delete_asked(&mut s);
         assert_eq!(removals(&spy), [(vec!["clean".into()], false), (vec!["dirty".into()], true)]);
     }
@@ -311,7 +337,7 @@ mod tests {
         select_candidates(&mut s);
         delete_selected(&mut s);
         assert_eq!(removals(&spy), [(vec!["a".into()], false)]);
-        s.apply(Event::Worktrees(vec![info("b", 0, 0, None)]));
+        s.apply(list(vec![info("b", 0, 0, None)]));
         assert_eq!(s.worktree.cleaning.done, Some((1, 100)));
         assert!(s.worktree.cleaning.selected.is_empty());
     }
@@ -345,7 +371,9 @@ mod tests {
     fn a_failed_check_deletes_nothing() {
         let (mut s, spy) = state(vec![info("dirty", 4, 0, None)]);
         ask(&mut s, vec!["dirty".into()]);
-        s.apply(Event::Error("The disk is gone.".into()));
+        s.apply(Event::Error { command: None, message: "Something else.".into() });
+        assert!(s.worktree.cleaning.asking.is_some());
+        s.apply(Event::Error { command: Some(Command::ListWorktrees), message: "The disk is gone.".into() });
         delete_asked(&mut s);
         assert!(s.worktree.cleaning.asking.is_none() && removals(&spy).is_empty());
     }
@@ -356,7 +384,7 @@ mod tests {
         toggle(&mut s, Path::new("a"));
         toggle(&mut s, Path::new("b"));
         delete_selected(&mut s);
-        s.apply(Event::Worktrees(vec![info("b", 0, 0, None)]));
+        s.apply(list(vec![info("b", 0, 0, None)]));
         assert!(s.worktree.cleaning.running.is_none());
         assert_eq!(s.worktree.cleaning.error.as_deref(), Some("1 worktree is still on disk. Try deleting again."));
     }
