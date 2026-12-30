@@ -67,6 +67,8 @@ fn tooltip(waiting: usize) -> String {
 /// A map tile seen from above: a diamond outline, with a lit centre when it is the user's turn.
 fn icon(turn: bool) -> TrayIcon {
     let centre = (SIZE as f32 - 1.0) / 2.0;
+    // Windows cannot tint an icon with two colours, and its taskbar may be light or dark.
+    let outline = if turn && cfg!(windows) { [0x86, 0x90, 0x8A] } else { [0xE8, 0xEC, 0xE9] };
     let mut pixels = Vec::with_capacity((SIZE * SIZE * 4) as usize);
     for y in 0..SIZE {
         for x in 0..SIZE {
@@ -74,7 +76,7 @@ fn icon(turn: bool) -> TrayIcon {
             let edge = (dx + dy) / std::f32::consts::SQRT_2;
             let ring = (1.9 - (edge - 8.6).abs()).clamp(0.0, 1.0);
             let dot = (if turn { 5.2 } else { 2.8 } - dx.hypot(dy)).clamp(0.0, 1.0);
-            let rgb = if turn && dot > 0.0 { [0xF5, 0xB8, 0x3D] } else { [0xE8, 0xEC, 0xE9] };
+            let rgb = if turn && dot > 0.0 { [0xF5, 0xB8, 0x3D] } else { outline };
             pixels.extend(rgb);
             pixels.push((ring.max(dot) * 255.0).round() as u8);
         }

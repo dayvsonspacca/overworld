@@ -60,6 +60,10 @@ Hierarquia por peso e tom, não por tamanho. Nada abaixo de 12. Prosa com no má
 - **Sua vez** (`components::turn_button`): calêndula. Só para responder, aprovar e "Entregar".
 - **Comum**: `Neutral`. **Discreto**: `Ghost` ou `GhostMuted`. **Perigo**: `Danger`, sempre com o que será perdido escrito ao lado.
 
+## Fora da janela
+
+O ícone da bandeja é um losango, um pedaço de mapa visto de cima. O centro acende em amarelo quando alguma thread espera o usuário: é o mesmo código de cor da janela. Notificação só existe para o que o usuário não está vendo, e some quando ele abre a thread.
+
 ## Texto
 
 Português do Brasil, curto e direto. O botão diz o que faz ("Apagar 3 worktrees", não "Confirmar"). Erro diz o que houve e o que fazer. Vazio diz o próximo passo. Tempo relativo: "agora", "há 5 min", "há 3 h", "ontem", "12 dez".
