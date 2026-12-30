@@ -178,7 +178,7 @@ fn never_loses_a_body_from_a_newer_version() {
         let MessageBody::Notice { text } = &read[1].body else {
             panic!("expected a notice, got {:?}", read[1].body);
         };
-        assert!(text.contains("versão mais nova"), "{text}");
+        assert!(text.contains("newer version"), "{text}");
 
         // Saving back what was read is harmless, and anything else is refused.
         store.save_message(thread, &read[1]).unwrap();

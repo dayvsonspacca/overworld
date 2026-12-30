@@ -92,9 +92,7 @@ fn version(connection: &Connection) -> Result<usize> {
     let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
     match usize::try_from(version) {
         Ok(version) if version <= MIGRATIONS.len() => Ok(version),
-        _ => bail!(
-            "Eles foram criados por uma versão mais nova do Overworld. Atualize o Overworld para usá-los."
-        ),
+        _ => bail!("It was created by a newer version of Overworld. Update Overworld to use it."),
     }
 }
 
@@ -125,7 +123,7 @@ fn migrate(connection: &mut Connection) -> Result<Uuid> {
     for migration in &MIGRATIONS[version..] {
         transaction
             .execute_batch(migration)
-            .context("Não consegui atualizar os dados para esta versão.")?;
+            .context("Could not update the data to this version")?;
     }
     if version < MIGRATIONS.len() {
         transaction.pragma_update(None, "user_version", MIGRATIONS.len() as i64)?;

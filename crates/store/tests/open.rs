@@ -62,10 +62,7 @@ fn refuses_a_newer_version_without_touching_it() {
     let before = fs::read(&path).unwrap();
 
     let error = Store::open(&path).err().unwrap();
-    assert!(
-        format!("{error:#}").contains("versão mais nova"),
-        "{error:#}"
-    );
+    assert!(format!("{error:#}").contains("newer version"), "{error:#}");
     assert_eq!(fs::read(&path).unwrap(), before);
 }
 

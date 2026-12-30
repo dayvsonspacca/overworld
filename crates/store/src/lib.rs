@@ -29,7 +29,7 @@ impl Store {
     /// Opens the database, creating or migrating it when needed.
     pub fn open(path: &Path) -> Result<Self> {
         let (connection, machine) = open::open(path)
-            .with_context(|| format!("Não consegui abrir os dados em {}.", path.display()))?;
+            .with_context(|| format!("Could not open the data in {}", path.display()))?;
         Ok(Self {
             connection: Mutex::new(connection),
             machine,
@@ -62,7 +62,7 @@ fn now() -> Timestamp {
 fn path_text(path: &Path) -> Result<&str> {
     path.to_str().with_context(|| {
         format!(
-            "O caminho {} tem caracteres que não consigo salvar.",
+            "The path {} has characters that cannot be saved.",
             path.display()
         )
     })

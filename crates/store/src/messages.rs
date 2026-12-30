@@ -6,7 +6,8 @@ use uuid::Uuid;
 use crate::{Store, now};
 
 /// Shown in place of a body that this version cannot read.
-const UNREADABLE: &str = "Esta mensagem foi salva por uma versão mais nova do Overworld. Atualize o Overworld para vê-la.";
+const UNREADABLE: &str =
+    "This message was saved by a newer version of Overworld. Update Overworld to see it.";
 
 impl Store {
     /// The messages of the thread, in the order they were first saved.
@@ -15,7 +16,7 @@ impl Store {
     /// the database.
     pub fn messages(&self, thread: ThreadId) -> Result<Vec<Message>> {
         self.read_messages(thread)
-            .context("Não consegui ler as mensagens da thread.")
+            .context("Could not read the messages of the thread")
     }
 
     fn read_messages(&self, thread: ThreadId) -> rusqlite::Result<Vec<Message>> {
@@ -37,7 +38,7 @@ impl Store {
     /// Adds the message to the end of the thread, or replaces it where it is.
     pub fn save_message(&self, thread: ThreadId, message: &Message) -> Result<()> {
         self.write_message(thread, message)
-            .context("Não consegui salvar a mensagem.")
+            .context("Could not save the message")
     }
 
     fn write_message(&self, thread: ThreadId, message: &Message) -> Result<()> {
@@ -63,7 +64,7 @@ impl Store {
                      ?3, ?4, ?5, ?6)"
             }
             Some(saved) => {
-                ensure!(saved.thread == thread, "Ela pertence a outra thread.");
+                ensure!(saved.thread == thread, "It belongs to another thread.");
                 match saved.body {
                     Some(body) if body == message.body && saved.at == message.at => return Ok(()),
                     Some(_) => {
@@ -73,7 +74,7 @@ impl Store {
                     }
                     None if message.body == unreadable() => return Ok(()),
                     None => bail!(
-                        "Ela foi salva por uma versão mais nova do Overworld e não pode ser alterada por esta."
+                        "It was saved by a newer version of Overworld, and this one cannot change it."
                     ),
                 }
             }

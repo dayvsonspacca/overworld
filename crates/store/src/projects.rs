@@ -12,7 +12,7 @@ impl Store {
     pub fn projects(&self) -> Result<Vec<Project>> {
         let mut projects = self
             .read_projects()
-            .context("Não consegui ler os projetos.")?;
+            .context("Could not read the projects")?;
         projects.sort_by_cached_key(|project| (project.name.to_lowercase(), project.id));
         Ok(projects)
     }
@@ -39,7 +39,7 @@ impl Store {
     pub fn save_project(&self, project: &Project) -> Result<()> {
         let path = path_text(&project.path)?;
         self.write_project(project, path)
-            .with_context(|| format!("Não consegui salvar o projeto {}.", project.name))
+            .with_context(|| format!("Could not save the project {}", project.name))
     }
 
     fn write_project(&self, project: &Project, path: &str) -> Result<()> {
@@ -80,6 +80,6 @@ impl Store {
                 .query_row([remote], |row| Ok(ProjectId(Uuid::from_bytes(row.get(0)?))))
                 .optional()
         };
-        find().context("Não consegui procurar o projeto.")
+        find().context("Could not look for the project")
     }
 }

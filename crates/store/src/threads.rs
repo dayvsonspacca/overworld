@@ -8,7 +8,7 @@ use crate::{Store, now, path_text};
 impl Store {
     /// The threads that belong to this machine, last updated first.
     pub fn threads(&self) -> Result<Vec<Thread>> {
-        self.read_threads().context("Não consegui ler as threads.")
+        self.read_threads().context("Could not read the threads")
     }
 
     fn read_threads(&self) -> rusqlite::Result<Vec<Thread>> {
@@ -26,7 +26,7 @@ impl Store {
     /// keeps its owner.
     pub fn save_thread(&self, thread: &Thread) -> Result<()> {
         self.write_thread(thread)
-            .with_context(|| format!("Não consegui salvar a thread {}.", thread.title))
+            .with_context(|| format!("Could not save the thread {}", thread.title))
     }
 
     fn write_thread(&self, thread: &Thread) -> Result<()> {
@@ -82,7 +82,7 @@ impl Store {
                 .query_row([thread.0.as_bytes()], |row| row.get(0))
                 .optional()
         };
-        let session = find().context("Não consegui ler a sessão da thread.")?;
+        let session = find().context("Could not read the session of the thread")?;
         Ok(session.flatten())
     }
 
@@ -98,8 +98,8 @@ impl Store {
                 )?
                 .execute((thread.0.as_bytes(), session, now()))
         };
-        let found = update().context("Não consegui salvar a sessão da thread.")?;
-        ensure!(found == 1, "A thread da sessão não existe.");
+        let found = update().context("Could not save the session of the thread")?;
+        ensure!(found == 1, "The thread of the session does not exist.");
         Ok(())
     }
 }
