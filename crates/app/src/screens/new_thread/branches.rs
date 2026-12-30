@@ -5,7 +5,7 @@ use overworld_core::model::{ProjectId, Thread};
 use rune::{Cursor, El, ScrollSpec, TextEdit, Tx, col, row, text};
 use rune_kit::{Button, ControlSize, Skeleton, TextInput};
 
-use super::{chosen, wait_for_thread};
+use super::{chosen, is_free, wait_for_thread};
 use crate::screens::first_use;
 use crate::state::State;
 use crate::theme::Look;
@@ -91,8 +91,8 @@ fn thread_on<'a>(s: &'a State, project: ProjectId, branch: &str) -> Option<&'a T
 fn pick(s: &mut State, project: ProjectId, branch: String) {
     if let Some(id) = thread_on(s, project, &branch).map(|x| x.id) {
         s.open_thread(id);
-    } else if s.new_thread.creating.is_none() && first_use::claude_ready(s) {
-        wait_for_thread(s, project);
+    } else if is_free(s) && first_use::claude_ready(s) {
+        wait_for_thread(s, project, None);
         s.send(Command::ContinueBranch { project, branch });
     }
 }

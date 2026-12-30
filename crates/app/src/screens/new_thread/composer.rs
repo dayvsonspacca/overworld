@@ -3,7 +3,7 @@
 use rune::{Cursor, El, HasPopup, Tx, auto_grow, col, icon, row, text, text_input};
 use rune_kit::{Button, ButtonVariant, ControlSize, Menu, MenuItem};
 
-use super::{PROMPT, add_project, adding, can_create, chosen, create, dismiss, pick_project};
+use super::{PROMPT, add_project, adding, can_create, chosen, create, dismiss, pick_project, pin_project};
 use crate::components::problem;
 use crate::icons;
 use crate::screens::first_use;
@@ -23,6 +23,7 @@ pub fn composer(s: &State, t: Look, layer: &mut Vec<El>, lines: usize) -> El {
         .indent_with_tab(false)
         .no_focus_ring()
         .on_edit(|s: &mut State| &mut s.new_thread.draft)
+        .on_input_change(|s: &mut State, _: &mut Tx| pin_project(s))
         .on_submit(create);
     let ready = can_create(s);
     let bar = row()
@@ -111,7 +112,12 @@ fn project_menu(s: &State, t: Look, layer: &mut Vec<El>) -> El {
             MenuItem::new(p.name.clone())
                 .key(format!("{id:?}"))
                 .radio(chosen.is_some_and(|c| c.id == id))
-                .on_select(move |s: &mut State| pick_project(s, id)),
+                // The menu leaves a choice of one among many open.
+                .on_select_tx(move |s: &mut State, tx: &mut Tx| {
+                    s.new_thread.projects_open = false;
+                    pick_project(s, id);
+                    tx.focus(PROMPT, false);
+                }),
         );
     }
     menu.separator()

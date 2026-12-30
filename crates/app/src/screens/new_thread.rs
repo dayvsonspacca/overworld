@@ -27,11 +27,17 @@ pub struct Ui {
     /// What the user picked. [`chosen`] falls back to the project used last.
     project: Option<ProjectId>,
     pub projects_open: bool,
-    /// The project of a thread asked for that has not arrived yet.
-    creating: Option<ProjectId>,
+    creating: Option<Creating>,
     error: Option<String>,
     add: AddProject,
     pub branches: branches::Ui,
+}
+
+/// A thread asked for that has not arrived yet.
+struct Creating {
+    project: ProjectId,
+    /// The message sent, unless the thread continues a branch.
+    prompt: Option<String>,
 }
 
 #[derive(Default)]
@@ -48,8 +54,12 @@ pub fn on_event(s: &mut State, event: &Event) {
         Event::Projects(_) if !s.loaded => s.new_thread.draft.focused = s.threads.is_empty(),
         Event::Projects(projects) => project_added(s, projects),
         Event::ThreadChanged(thread) if is_created(s, thread) => {
-            s.new_thread.creating = None;
-            s.new_thread.draft = TextEdit::default();
+            let sent = s.new_thread.creating.take().and_then(|c| c.prompt);
+            // What was written meanwhile, or never sent, stays.
+            if sent.as_deref() == Some(s.new_thread.draft.text.trim()) {
+                s.new_thread.draft = TextEdit::default();
+            }
+            s.new_thread.project = None;
             s.new_thread.branches.close();
             if matches!(s.route, Route::Home | Route::NewThread) {
                 s.open_thread(thread.id);
@@ -62,7 +72,8 @@ pub fn on_event(s: &mut State, event: &Event) {
 }
 
 fn is_created(s: &State, thread: &Thread) -> bool {
-    s.new_thread.creating == Some(thread.project) && thread.parent.is_none() && s.thread(thread.id).is_none()
+    let asked = s.new_thread.creating.as_ref().is_some_and(|c| c.project == thread.project);
+    asked && thread.parent.is_none() && s.thread(thread.id).is_none()
 }
 
 /// The contract does not say which command an error answers, so it goes to the one in progress.
@@ -81,7 +92,8 @@ fn project_added(s: &mut State, projects: &[Project]) {
     let AddProject::Checking(path) = &s.new_thread.add else { return };
     let added = projects.iter().find(|p| s.project(p.id).is_none());
     // Adding a known project again just picks it.
-    let picked = added.or_else(|| projects.iter().find(|p| path.starts_with(&p.path))).map(|p| p.id);
+    let known = projects.iter().filter(|p| path.starts_with(&p.path));
+    let picked = added.or_else(|| known.max_by_key(|p| p.path.components().count())).map(|p| p.id);
     s.new_thread.add = AddProject::Idle;
     if let Some(id) = picked {
         pick_project(s, id);
@@ -94,6 +106,7 @@ pub fn start(s: &mut State, project: Option<ProjectId>) {
     if project.is_some() || s.new_thread.draft.text.trim().is_empty() {
         s.new_thread.project = project;
     }
+    pin_project(s);
     s.new_thread.branches.close();
     s.new_thread.draft.focused = true;
     super::shell::go(s, Route::NewThread);
@@ -105,6 +118,11 @@ fn chosen(s: &State) -> Option<&Project> {
     picked.or_else(|| s.threads.iter().find_map(|x| s.project(x.project))).or_else(|| s.projects.first())
 }
 
+/// Keeps the fallback of [`chosen`] from changing under the user when another thread moves.
+fn pin_project(s: &mut State) {
+    s.new_thread.project = chosen(s).map(|p| p.id);
+}
+
 fn pick_project(s: &mut State, id: ProjectId) {
     s.new_thread.project = Some(id);
     if s.new_thread.branches.is_open() {
@@ -112,25 +130,32 @@ fn pick_project(s: &mut State, id: ProjectId) {
     }
 }
 
+/// One request at a time: an error does not say which one it answers.
+fn is_free(s: &State) -> bool {
+    s.new_thread.creating.is_none() && adding(s).is_none()
+}
+
 fn can_create(s: &State) -> bool {
-    let ui = &s.new_thread;
-    !ui.draft.text.trim().is_empty() && ui.creating.is_none() && chosen(s).is_some() && first_use::claude_ready(s)
+    !s.new_thread.draft.text.trim().is_empty() && is_free(s) && chosen(s).is_some() && first_use::claude_ready(s)
 }
 
 fn create(s: &mut State, _: &mut Tx) {
     let Some(project) = chosen(s).map(|p| p.id).filter(|_| can_create(s)) else { return };
     let prompt = s.new_thread.draft.text.trim().to_owned();
-    wait_for_thread(s, project);
+    wait_for_thread(s, project, Some(prompt.clone()));
     s.send(Command::NewThread { project, prompt });
 }
 
-fn wait_for_thread(s: &mut State, project: ProjectId) {
+fn wait_for_thread(s: &mut State, project: ProjectId, prompt: Option<String>) {
     dismiss(s);
-    s.new_thread.creating = Some(project);
+    s.new_thread.creating = Some(Creating { project, prompt });
 }
 
 /// Asks for a folder and hands it to the engine.
-pub fn add_project(_: &mut State, tx: &mut Tx) {
+pub fn add_project(s: &mut State, tx: &mut Tx) {
+    if !is_free(s) {
+        return;
+    }
     let options = FileDialogOptions {
         title: "Escolha a pasta do projeto".into(),
         confirm_label: Some("Adicionar".into()),
@@ -286,7 +311,7 @@ mod tests {
         let mut s = demo::state();
         start(&mut s, None);
         let known = s.threads[0].clone();
-        wait_for_thread(&mut s, known.project);
+        wait_for_thread(&mut s, known.project, None);
         s.apply(Event::ThreadChanged(known.clone()));
         let child = Thread { id: ThreadId::new(), parent: Some(known.id), ..known };
         s.apply(Event::ThreadChanged(child));
@@ -298,7 +323,7 @@ mod tests {
         let mut s = demo::state();
         write(&mut s, "Oi");
         let project = chosen(&s).unwrap().id;
-        wait_for_thread(&mut s, project);
+        wait_for_thread(&mut s, project, Some("Oi".into()));
         s.apply(Event::Error("sem disco".into()));
         assert!(shows(&s, "sem disco"));
         assert!(can_create(&s));
@@ -312,6 +337,42 @@ mod tests {
         let last = s.threads[0].project;
         start(&mut s, None);
         assert_eq!(chosen(&s).unwrap().id, last);
+    }
+
+    #[test]
+    fn the_project_does_not_change_when_another_thread_moves() {
+        let mut s = demo::state();
+        start(&mut s, None);
+        let before = chosen(&s).unwrap().id;
+        let mut other = s.threads.iter().find(|x| x.project != before).unwrap().clone();
+        other.updated_at = s.now + 1;
+        s.apply(Event::ThreadChanged(other));
+        assert_ne!(s.threads[0].project, before);
+        assert_eq!(chosen(&s).unwrap().id, before);
+    }
+
+    #[test]
+    fn continuing_a_branch_keeps_the_message_not_sent() {
+        let mut s = demo::state();
+        write(&mut s, "Oi");
+        let project = chosen(&s).unwrap().id;
+        wait_for_thread(&mut s, project, None);
+        s.send(Command::ContinueBranch { project, branch: "feature/cupom".into() });
+        s.pump();
+        assert_eq!(s.current().unwrap().title, "feature/cupom");
+        assert_eq!(s.new_thread.draft.text, "Oi");
+    }
+
+    #[test]
+    fn a_known_folder_picks_the_innermost_project() {
+        let mut s = demo::state();
+        let mut inner = s.projects[0].clone();
+        inner.id = ProjectId::new();
+        inner.path = s.projects[0].path.join("site");
+        s.projects.push(inner.clone());
+        s.new_thread.add = AddProject::Checking(inner.path.clone());
+        s.apply(Event::Projects(s.projects.clone()));
+        assert_eq!(chosen(&s).unwrap().id, inner.id);
     }
 
     #[test]
