@@ -7,14 +7,19 @@ use std::path::PathBuf;
 
 use crate::model::{
     Delivery, FileDiff, FileEntry, Message, MessageId, Project, ProjectId, Provider, QuestionId,
-    Thread, ThreadId, Tool, WorktreeInfo,
+    Settings, Thread, ThreadId, Tool, WorktreeInfo,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
-    /// Asks for `Projects` and `Threads`.
+    /// Asks for `Settings`, `Threads` and `Projects`, in this order.
     Load,
     AddProject { path: PathBuf },
+    /// Takes the project and its threads off the lists. Nothing is deleted: the folder, the
+    /// worktrees and the conversations stay, and adding the folder again brings them back.
+    /// Refused while one of its threads works or waits for the user. Answers with `Threads` and
+    /// `Projects`.
+    RemoveProject { project: ProjectId },
     NewThread { project: ProjectId, prompt: String },
     /// Asks for `Messages` and marks the thread as seen.
     OpenThread { thread: ThreadId },
@@ -43,6 +48,9 @@ pub enum Command {
     ListRemoteBranches { project: ProjectId },
     ContinueBranch { project: ProjectId, branch: String },
 
+    /// Replaces the settings. Answers with `Settings`.
+    ChangeSettings(Settings),
+
     /// The official sign-in of the provider, in the browser.
     SignIn(Provider),
     /// Installs the agent if needed and looks again whether it can be used. Never opens the browser.
@@ -55,6 +63,9 @@ pub enum Command {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
+    /// `models` are those the agent offered the last time. Empty until the first session opens.
+    /// Comes again when either changes.
+    Settings { settings: Settings, models: Vec<String> },
     Projects(Vec<Project>),
     Threads(Vec<Thread>),
     /// Created or changed.

@@ -179,7 +179,8 @@ impl State {
                 ..
             } => {}
             Event::Error { message, .. } => self.error = Some(message),
-            Event::OpenTool { .. }
+            Event::Settings { .. }
+            | Event::OpenTool { .. }
             | Event::Files { .. }
             | Event::FileContent { .. }
             | Event::Worktrees { .. }

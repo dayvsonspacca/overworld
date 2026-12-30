@@ -82,6 +82,13 @@ pub enum ThreadState {
     Failed(String),
 }
 
+/// What the user chose for the whole app, on this machine.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Settings {
+    /// The model of new threads. `None` leaves the choice to the agent.
+    pub default_model: Option<String>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Usage {
     pub context_used: u64,

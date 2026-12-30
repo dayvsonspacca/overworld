@@ -158,6 +158,7 @@ impl Engine for Demo {
                 };
                 emit(Event::Projects(projects));
             }
+            Command::RemoveProject { .. } | Command::ChangeSettings(_) => {}
             Command::NewThread { project, prompt } => {
                 let id = self.new_thread(project, &prompt);
                 self.put(id, MessageBody::User { text: prompt });

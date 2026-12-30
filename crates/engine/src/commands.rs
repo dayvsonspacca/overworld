@@ -101,6 +101,9 @@ impl Core {
             Command::AddProject { path } => {
                 self.behind(cause, move |core| core.add_project(&path));
             },
+            Command::RemoveProject { .. } | Command::ChangeSettings(_) => {
+                anyhow::bail!("This is not available yet.");
+            }
             Command::NewThread { project, prompt } => {
                 self.project(project)?;
                 let slot = self.new_thread(project, title_of(&prompt), None)?;
