@@ -1,0 +1,38 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+overworld-core = { path = "crates/core" }
+overworld-git = { path = "crates/git" }
+overworld-store = { path = "crates/store" }
+overworld-agent = { path = "crates/agent" }
+
+# Every Rune crate must share this exact URL and rev.
+rune = { git = "https://github.com/anomalyco/rune", rev = "2327e7048dbd4ab3731ccd2186f69890840c88ca" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "2327e7048dbd4ab3731ccd2186f69890840c88ca", features = ["markdown"] }
+
+agent-client-protocol = "5.10.0"
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v7", "serde"] }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+all = "warn"
+
+# Memory is scarce on the dev machine: keep debug info out of dependencies.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+opt-level = 1

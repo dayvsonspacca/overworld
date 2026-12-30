@@ -1,0 +1,54 @@
+# Working on Overworld
+
+Overworld is a desktop IDE for AI coding, in Rust with [Rune](https://github.com/anomalyco/rune).
+Read `docs/specs/2026-12-30-produto.md` for the product and `docs/specs/2026-12-30-base.md` for what is being built now. The spec wins over anything else.
+
+## Code organisation
+
+| Crate | Owns | May depend on |
+|---|---|---|
+| `crates/core` | Domain types, rules, the `Command`/`Event` contract | nothing from this repo |
+| `crates/git` | Worktrees, diffs, branches, merge, push | `core` |
+| `crates/store` | SQLite persistence | `core` |
+| `crates/agent` | ACP sessions, Claude adapter, gate | `core` |
+| `crates/engine` | Implements `core::engine::Engine` by composing the crates above | all but `app` |
+| `crates/app` | Rune interface, tray, notifications, wiring | all |
+
+- Only `crates/app` may import Rune.
+- The interface talks to the rest only through `core::engine`. Change that contract only when a feature needs it, and tell the other manager.
+- One responsibility per file. Split a file when it stops fitting in one read, around 400 lines.
+- Code, comments and commits in English. Text the user reads, and docs, in Portuguese.
+- No `unwrap` outside tests. Errors reach the user as an `Event`.
+- Comment only what the code cannot say.
+
+## Building without freezing the machine
+
+The machine has 16 GB of RAM, mostly in use, and every agent shares this checkout.
+
+- **Always** use `scripts/cargo.sh` instead of `cargo`. It allows one build at a time.
+- Never change `jobs`, `CARGO_TARGET_DIR` or profiles, and never create another worktree or target folder.
+- Build only your crate: `scripts/cargo.sh test -p overworld-git`. Never `--workspace`; the managers do that at the end.
+- Prefer `check` while writing. Batch your edits, then build once.
+- Do reading, research and anything else that is not a build in parallel with a running build.
+- Never open the app window: it lands on the user's screen. Check the interface headlessly.
+- Do not write large files to `/tmp`; it is in RAM.
+
+## Checking the interface
+
+```sh
+target/debug/overworld --snap target/snaps/home.png --scene home --size 1280x800
+target/debug/overworld --tree target/snaps/home.json --scene home
+```
+
+Then open the PNG and look at it. The Rune source of the pinned revision is in `~/.cargo/git/checkouts/rune-*/`; its source is the truth when docs disagree. Useful there: `docs/api-index.md`, `docs/kit-api-index.md`, `examples/`, `crates/rune-kit/examples/`.
+
+## Git
+
+- Branch `base`. Never touch `main`, never push.
+- Several agents commit here at the same time. Commit only your own files, by path: `git add <paths>` for new ones, then `git commit -m "..." -- <paths>`. Never `git add -A`, and never stash, reset, amend or switch branches.
+- `Cargo.toml` and `Cargo.lock` at the root are shared: edit them in one quick step and commit right away.
+- Conventional commits, small, each one compiling.
+
+## Licences
+
+Zed's source is GPL: read it to learn how a problem is solved, then write our own. Never copy from it.
