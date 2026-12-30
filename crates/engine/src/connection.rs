@@ -75,7 +75,7 @@ impl Slot {
         let agent_age = core.agent_age();
         let agent = core.agent().await?;
         core.close_idle_sessions(self).await;
-        let ticket = core.gate.register(gatekeeper::handler(core, self));
+        let ticket = core.gate.register(gatekeeper::handler(core, self, folder.clone()));
         let options = || SessionOptions {
             cwd: folder.clone(),
             model: model.clone(),

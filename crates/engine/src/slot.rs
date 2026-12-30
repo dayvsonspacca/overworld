@@ -36,7 +36,6 @@ pub(crate) struct Slot {
 pub(crate) struct Moving {
     /// Only one of the tools that run at the same time creates it.
     pub creating: tokio::sync::Mutex<()>,
-    pub done: Mutex<Option<Worktree>>,
     pub notify: Notify,
     /// Keys of the tool calls that became the notice about the worktree.
     pub taken: Mutex<HashSet<String>>,

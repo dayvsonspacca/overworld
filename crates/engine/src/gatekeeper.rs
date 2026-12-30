@@ -1,7 +1,7 @@
 //! Answers the gate for a thread, and gives it a worktree at its first change.
 
 use std::fmt::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 
 use anyhow::Result;
@@ -18,13 +18,14 @@ const GONE: &str = "Overworld is closing this thread, so the action was blocked.
 const MOVING: &str = "Not applied. Overworld is moving this conversation to its own git worktree, \
     and will ask you to go on there. End your turn now, without trying again.";
 
-pub(crate) fn handler(core: &Arc<Core>, slot: &Arc<Slot>) -> Handler {
+/// For a session that was opened in `folder`.
+pub(crate) fn handler(core: &Arc<Core>, slot: &Arc<Slot>, folder: PathBuf) -> Handler {
     // Weak, because the gate belongs to the core.
     let (core, slot) = (Arc::downgrade(core), Arc::downgrade(slot));
-    Arc::new(move |request| answer(core.clone(), slot.clone(), request).boxed())
+    Arc::new(move |request| answer(core.clone(), slot.clone(), folder.clone(), request).boxed())
 }
 
-async fn answer(core: Weak<Core>, slot: Weak<Slot>, request: Request) -> Reply {
+async fn answer(core: Weak<Core>, slot: Weak<Slot>, folder: PathBuf, request: Request) -> Reply {
     let both = core.upgrade().zip(slot.upgrade());
     let Some((core, slot)) = both.filter(|(core, _)| !core.is_quitting()) else {
         return match request {
@@ -33,24 +34,22 @@ async fn answer(core: Weak<Core>, slot: Weak<Slot>, request: Request) -> Reply {
         };
     };
     match request {
-        Request::Tool(input) => Reply::Decision(judge(&core, &slot, input).await),
+        Request::Tool(input) => Reply::Decision(judge(&core, &slot, &folder, input).await),
         Request::OpenFiles(paths) => Reply::Text(open_files(&core, &slot, &paths)),
     }
 }
 
-async fn judge(core: &Arc<Core>, slot: &Arc<Slot>, input: Value) -> Decision {
-    // Of the session in the old folder: whatever it does now would be repeated.
-    if lock(&slot.moving.done).is_some() {
+async fn judge(core: &Arc<Core>, slot: &Arc<Slot>, folder: &Path, input: Value) -> Decision {
+    let worktree = slot.worktree().map(|worktree| worktree.path);
+    // The session is still in the old folder: whatever it does now would be repeated.
+    if worktree.as_deref().is_some_and(|worktree| worktree != folder) {
         return Decision::Deny(MOVING.into());
     }
     let main_dir = match core.project(slot.project) {
         Ok(project) => project.path,
         Err(error) => return Decision::Deny(words(&error)),
     };
-    let scope = Scope {
-        main_dir,
-        worktree: slot.worktree().map(|worktree| worktree.path),
-    };
+    let scope = Scope { main_dir, worktree };
     let call = input["tool_use_id"].as_str().map(str::to_owned);
     // Reads the state of git, so it may block.
     let decision = blocking(move || Ok(decide(&input, &scope))).await;
@@ -98,7 +97,6 @@ impl Slot {
         if let Some(call) = call {
             lock(&self.moving.taken).insert(call.to_owned());
         }
-        *lock(&self.moving.done) = Some(worktree.clone());
         self.replace_tool(core, call, created_words(&worktree, left_behind));
         self.change(core, |thread| thread.worktree = Some(worktree));
         Ok(())

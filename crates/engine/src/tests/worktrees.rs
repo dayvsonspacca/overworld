@@ -114,6 +114,7 @@ fn a_worktree_in_use_is_not_removed() {
     ide.say(thread, "say Still\npause more\nwrite b.txt 2");
     let error = ide.refused(remove(std::slice::from_ref(&folder), true));
     assert!(error.contains("is working"), "{error}");
+    assert_eq!(rows(&mut ide).0.len(), 1);
     world.claude.release("more");
     ide.finish(thread);
     assert_eq!(read(&folder, "b.txt"), "2");

@@ -92,7 +92,6 @@ impl Slot {
             self.settle(core, &end);
             self.end_turn(core, end);
         };
-        *lock(&self.moving.done) = None;
         loop {
             // Left by a turn that ended before it was told to stop.
             let _ = self.moving.notify.notified().now_or_never();
@@ -128,7 +127,6 @@ impl Slot {
                 self.settle(core, &End::Moved);
                 // The next message goes to the worktree even if this one stopped here.
                 self.disconnect(connected).await;
-                *lock(&self.moving.done) = None;
                 lock(&self.moving.taken).clear();
                 if !stopped && !core.is_quitting() {
                     prompt = text(&moved_words(worktree));

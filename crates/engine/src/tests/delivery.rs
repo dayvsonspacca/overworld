@@ -161,3 +161,19 @@ fn a_message_asked_before_the_delivery_comes_first() {
         deliver(&mut ide, thread, "Now").unwrap();
     }
 }
+
+#[test]
+fn a_pull_request_that_cannot_be_opened_says_so() {
+    let world = World::new();
+    let mut ide = world.ide();
+    let thread = ide.run_new("write a.txt 1");
+    let (how, message) = (Delivery::PullRequest, "New file".into());
+    ide.send(Command::Deliver { thread, how, message });
+    let error = delivered(&mut ide, thread).unwrap_err();
+    assert_eq!(error.kind, HandoffErrorKind::Other);
+    assert!(error.message.contains("does not know how to open"), "{}", error.message);
+    // The branch is there, for the user to open it by hand.
+    let branch = ide.worktree(thread).unwrap().branch;
+    let origin = world.path("origin.git");
+    assert_eq!(git(&origin, &["log", "-1", "--format=%s", &branch]), "New file");
+}
