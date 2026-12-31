@@ -31,9 +31,10 @@ pub fn full(s: &State, t: Look, _: &mut Cx<State>, layer: &mut Vec<El>) -> El {
         .h(super::header::HEIGHT)
         .pl(16.0)
         .pr(10.0)
+        .gap(8.0)
         .center_y()
-        .justify_between()
-        .child(text("Overworld").font(t.ty.ui_medium).color(t.c.text_base))
+        .child(text("Overworld").font(t.ty.ui_medium).color(t.c.text_base).grow(1.0))
+        .children(super::update::button(s, t))
         .child(icon_button(t, &icons::SIDEBAR, "Collapse sidebar (Ctrl+B)", |s, _| toggle_sidebar(s)));
     let nav = col()
         .w_full()

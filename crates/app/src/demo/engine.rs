@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-use overworld_core::engine::{AgentStatus, Command, Engine, Event};
+use overworld_core::engine::{AgentStatus, Command, Engine, Event, UpdateStatus};
 use overworld_core::model::{
     Delivery, Message, MessageBody, MessageId, Project, ProjectId, Provider, PullRequestLink, PullRequestState, Thread, ThreadId, ThreadState,
 };
@@ -305,6 +305,12 @@ impl Engine for Demo {
                 self.turn(id);
             }
             Command::SignIn(provider) | Command::CheckAgent(provider) => self.sign_in(provider),
+            Command::InstallUpdate => self.later(|demo| {
+                let version = "0.0.13".to_owned();
+                (demo.emit)(Event::Update(UpdateStatus::Installing { version: version.clone() }));
+                demo.wait(1500);
+                (demo.emit)(Event::Update(UpdateStatus::Installed { version }));
+            }),
             Command::Quit => {}
         }
     }

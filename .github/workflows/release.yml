@@ -1,0 +1,53 @@
+# Each merge on main becomes the next 0.0.N release, which the installed apps offer to update to.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One release at a time, in the order of the merges.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Next version
+        id: version
+        run: |
+          last="$(git tag --list 'v0.0.*' --sort=-version:refname | head -n 1)"
+          n="${last##*.}"
+          echo "number=0.0.$(( ${n:-0} + 1 ))" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        env:
+          OVERWORLD_VERSION: ${{ steps.version.outputs.number }}
+        run: cargo build --release --locked -p overworld
+
+      - name: Package
+        run: |
+          mkdir dist
+          tar -C target/release -czf dist/overworld-x86_64-linux.tar.gz overworld
+          (cd dist && sha256sum overworld-x86_64-linux.tar.gz > overworld-x86_64-linux.tar.gz.sha256)
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.number }}
+        run: |
+          gh release create "v$VERSION" dist/* \
+            --target "$GITHUB_SHA" \
+            --title "Overworld $VERSION" \
+            --generate-notes

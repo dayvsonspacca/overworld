@@ -6,7 +6,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use overworld_core::engine::{AgentStatus, Command, Engine, Event};
+use overworld_core::engine::{AgentStatus, Command, Engine, Event, UpdateStatus};
 use overworld_core::model::{
     Message, MessageBody, Model, Project, ProjectId, Provider, Thread, ThreadId, ThreadState, Timestamp, Tool,
 };
@@ -63,6 +63,8 @@ pub struct State {
     pub models: HashMap<ThreadId, Vec<Model>>,
     /// Only those the engine has already said something about.
     pub agents: HashMap<Provider, AgentStatus>,
+    /// A newer version of the app, once the engine found one.
+    pub update: Option<UpdateStatus>,
     pub error: Option<String>,
     /// Why the engine did not start. Nothing else works then.
     pub fatal: Option<String>,
@@ -97,6 +99,7 @@ impl State {
             messages: HashMap::new(),
             models: HashMap::new(),
             agents: HashMap::new(),
+            update: None,
             error: None,
             fatal: None,
             route: Route::Home,
@@ -188,6 +191,7 @@ impl State {
             Event::Agent { provider, status } => {
                 self.agents.insert(provider, status);
             }
+            Event::Update(status) => self.update = Some(status),
             // Said in the place that waits for it, which the user may not have open.
             Event::Error {
                 command: Some(Command::ListFiles { .. } | Command::ListWorktrees | Command::ListRemoteBranches { .. }),

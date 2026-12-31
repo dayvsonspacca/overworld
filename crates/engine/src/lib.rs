@@ -16,6 +16,7 @@ mod slot;
 mod tests;
 mod transcript;
 mod turn;
+mod updates;
 mod worktrees;
 
 use std::path::PathBuf;
@@ -35,6 +36,13 @@ pub fn start(
     let provider = Provider::default();
     let backend = providers::backend(provider, data_dir.clone());
     commands::start(data_dir, Box::new(on_event), provider, backend)
+}
+
+/// The version this program was released as, like `0.0.12`. `None` for a build made from the
+/// source.
+#[must_use]
+pub fn version() -> Option<String> {
+    overworld_update::current().map(|version| version.to_string())
 }
 
 /// The agent runs this same executable to consult the gate and to reach the

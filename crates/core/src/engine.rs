@@ -65,6 +65,9 @@ pub enum Command {
     /// Installs the agent if needed and looks again whether it can be used. Never opens the browser.
     /// Both answer with `Agent`, even when nothing changed.
     CheckAgent(Provider),
+    /// Puts the version last offered by `Update` in place of this program, for the next start.
+    /// Answers with `Update`.
+    InstallUpdate,
     /// Stops every process the IDE started. The exception to "never block": it
     /// returns once they are gone, so the app can exit right after.
     Quit,
@@ -99,6 +102,8 @@ pub enum Event {
     RemoteBranches { project: ProjectId, branches: Vec<String> },
 
     Agent { provider: Provider, status: AgentStatus },
+    /// A newer version of Overworld. Never comes for a build made from the source.
+    Update(UpdateStatus),
     /// A failure that no other event carries, with the command it answers. `None` when it comes
     /// from something the user did not ask for, such as saving.
     Error { command: Option<Command>, message: String },
@@ -135,6 +140,16 @@ pub enum AgentStatus {
     SignedOut,
     Ready,
     Unavailable(String),
+}
+
+/// Where a newer version is, from being released to waiting for a restart. `version` is like
+/// `0.0.12`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UpdateStatus {
+    Available { version: String },
+    Installing { version: String },
+    /// In place: it runs from the next start of the app.
+    Installed { version: String },
 }
 
 pub trait Engine: Send + Sync {

@@ -11,6 +11,7 @@ Read `docs/specs/2026-12-30-produto.md` for the product and `docs/specs/2026-12-
 | `crates/git` | Worktrees, diffs, branches, merge, push | `core` |
 | `crates/store` | SQLite persistence | `core` |
 | `crates/agent` | ACP sessions, gate, and one folder per provider in `src/providers` | `core` |
+| `crates/update` | The running version, new releases, replacing the program | nothing from this repo |
 | `crates/engine` | Implements `core::engine::Engine` by composing the crates above | all but `app` |
 | `crates/app` | Rune interface, tray, notifications, wiring | all |
 

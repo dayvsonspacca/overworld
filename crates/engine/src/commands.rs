@@ -52,6 +52,7 @@ pub(crate) fn start(
     {
         let _inside = runtime.enter();
         core.follow_pull_requests();
+        core.follow_updates();
     }
 
     let (commands, mut received) = mpsc::unbounded_channel::<Command>();
@@ -208,6 +209,9 @@ impl Core {
                     core.repeat_agent_status();
                 });
             }
+            Command::InstallUpdate => {
+                self.later(cause, |core| async move { core.install_update().await });
+            }
             Command::Quit => {}
         }
         Ok(())
@@ -215,6 +219,7 @@ impl Core {
 
     fn load(self: &Arc<Self>) -> Result<()> {
         self.repeat_agent_status();
+        self.repeat_update_status();
         self.tell_settings();
         self.tell_threads();
         {

@@ -18,6 +18,8 @@ const DEMO_ID: &str = "dev.dayvsonspacca.overworld.demo";
 
 pub fn run(app: App<State>) {
     let demo = std::env::args().skip(1).any(|arg| arg == "--demo");
+    // Before an update replaces the file, which then no longer has this name.
+    let exe = std::env::current_exe().ok();
     let id = if demo { DEMO_ID } else { APP_ID };
     if !desktop::claim(id) {
         return;
@@ -26,6 +28,7 @@ pub fn run(app: App<State>) {
     let prefs = Prefs::open(id);
     let pastes = Pastes::open(id);
     desktop::attach(app, id, &prefs).init(move || state(handle, prefs, pastes, demo)).run();
+    desktop::relaunch_if_asked(exe.as_deref());
 }
 
 fn state(handle: AppHandle<State>, prefs: Prefs, pastes: Option<Pastes>, demo: bool) -> State {

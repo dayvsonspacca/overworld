@@ -2,6 +2,7 @@
 
 mod header;
 mod sidebar;
+mod update;
 
 use std::collections::{HashMap, HashSet};
 
