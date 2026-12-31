@@ -7,6 +7,7 @@ Atualizado em 30/12/2026. Leia antes de começar, e atualize ao terminar algo qu
 - **Base (etapa 1):** projetos, threads, chat, Explorer, worktrees automáticas, Review, entrega por merge ou PR, continuar de uma branch do remoto, bandeja e notificações.
 - **Configurações:** conexões, aparência, modelo padrão e remoção de projetos.
 - **Provedores separados:** o que é particular de um agente fica em `crates/agent/src/providers/`. Só existe o do Claude. Um agente que não consegue esperar o bloqueio antes de agir é recusado.
+- **Fim de uma thread:** a thread guarda o PR que abriu e consulta o estado dele pelo `gh` ao ser aberta e a cada 5 minutos. Mostra "#N Open/Merged/Closed" no cabeçalho e, depois do merge, oferece "Close thread". Fechar remove a worktree e a branch local e arquiva a thread: ela sai da Home, fica em "Show N closed" na sidebar e volta ao receber uma mensagem ou com "Reopen". Se fechar perderia trabalho, a IDE pergunta antes. "Delete thread…", no menu do cabeçalho, apaga a conversa e a worktree após confirmação.
 - **O Overworld trabalha nele mesmo:** numa cópia, criou a worktree, mudou o código, compilou, rodou os testes do `core` e do `engine` e entregou na `main`.
 
 ## Para usar a versão nova
@@ -18,7 +19,8 @@ Feche o app com Quit, rode `scripts/cargo.sh build -p overworld` em `~/Projetos/
 - Nunca foi compilada nem testada no Windows 11.
 - Não verificados com uso real: bandeja, `gh pr create` e push para um remoto de verdade.
 - Não dá para colar imagem no chat, só anexar.
-- Não dá para apagar uma thread, nem trocar de conta já conectado.
+- Não dá para trocar de conta já conectado.
+- O ciclo proposta → PR → fechar nunca rodou contra o GitHub de verdade. Um PR criado pela página do site, quando o `gh` não está logado, não fica guardado na thread.
 - Só 6 sessões ficam abertas ao mesmo tempo. As outras voltam ao receber mensagem.
 - Uma tarefa que o agente deixou em segundo plano não aparece: a thread fica como terminada, e fechar o app interrompe a tarefa sem avisar. O resultado chega sozinho quando ela acaba.
 - Ao negar uma permissão, o cartão mostra um texto em inglês do agente em vez de "Denied by you".
