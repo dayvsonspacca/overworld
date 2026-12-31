@@ -63,7 +63,7 @@ Qual versão roda, se saiu outra mais nova e a troca do executável.
 - Cada PR roda os testes no CI (`.github/workflows/ci.yml`).
 - Cada merge na `main` vira a release `v0.0.N`, com N um a mais que a última tag (`.github/workflows/release.yml`). As notas listam os PRs.
 - O `engine` procura uma release ao abrir e a cada hora. A barra lateral mostra "Update"; depois de instalar, "Restart", que fecha pelo caminho normal do "Quit" e abre a versão nova.
-- Instalar pela primeira vez: `scripts/install.sh`, que põe o executável em `~/.local/bin/overworld` e cria a entrada no menu de aplicativos.
+- Instalar pela primeira vez: `scripts/install.sh`, que põe o executável em `~/.local/bin/overworld-ide` (não `overworld`, nome que outro programa já usa) e cria a entrada no menu de aplicativos.
 
 ## `engine`
 
