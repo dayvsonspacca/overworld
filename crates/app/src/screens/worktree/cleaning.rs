@@ -356,6 +356,8 @@ mod tests {
             worktree: Some(row.worktree.clone()),
             updated_at: 0,
             usage: None,
+            pull_request: None,
+            closed: false,
         };
         row.thread = Some(thread.id);
         let (mut s, spy) = state(vec![row]);

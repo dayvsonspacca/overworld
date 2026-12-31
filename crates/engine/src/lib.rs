@@ -7,6 +7,7 @@ mod core;
 mod delivery;
 mod explorer;
 mod gatekeeper;
+mod lifecycle;
 mod note;
 mod projects;
 mod settings;

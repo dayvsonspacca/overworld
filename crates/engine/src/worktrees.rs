@@ -178,7 +178,7 @@ impl Core {
         self.behind(Command::ListWorktrees, Core::list_worktrees);
     }
 
-    async fn remove_worktree(self: &Arc<Self>, path: PathBuf, discard: bool) -> Result<()> {
+    pub async fn remove_worktree(self: &Arc<Self>, path: PathBuf, discard: bool) -> Result<()> {
         let slot = self.slot_in(&path);
         // Kept until the end, so that no turn starts in a folder that is going away.
         let mut work = None;

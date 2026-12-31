@@ -79,6 +79,8 @@ pub fn thread(project: ProjectId) -> Thread {
         worktree: None,
         updated_at: 1_000,
         usage: None,
+        pull_request: None,
+        closed: false,
     }
 }
 

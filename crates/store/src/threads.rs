@@ -1,5 +1,7 @@
 use anyhow::{Context, Result, ensure};
-use overworld_core::model::{ProjectId, Thread, ThreadId, ThreadState, Worktree};
+use overworld_core::model::{
+    ProjectId, PullRequestLink, PullRequestState, Thread, ThreadId, ThreadState, Worktree,
+};
 use rusqlite::{OptionalExtension, Row, named_params};
 use uuid::Uuid;
 
@@ -16,7 +18,8 @@ impl Store {
         let connection = self.connection();
         let mut statement = connection.prepare_cached(
             "SELECT id, project_id, parent_id, title, state, model, worktree_path,
-                    worktree_branch, worktree_base, updated_at, usage
+                    worktree_branch, worktree_base, updated_at, usage, pull_request_url,
+                    pull_request_state, closed
              FROM threads
              WHERE machine_id = ?1 AND NOT EXISTS (
                  SELECT 1 FROM project_paths
@@ -38,12 +41,14 @@ impl Store {
 
     fn write_thread(&self, thread: &Thread) -> Result<()> {
         let worktree = thread.worktree.as_ref();
+        let pull_request = thread.pull_request.as_ref();
         self.connection()
             .prepare_cached(
                 "INSERT INTO threads (id, project_id, machine_id, parent_id, title, state, model,
-                     worktree_path, worktree_branch, worktree_base, usage, updated_at, changed_at)
+                     worktree_path, worktree_branch, worktree_base, usage, pull_request_url,
+                     pull_request_state, closed, updated_at, changed_at)
                  VALUES (:id, :project, :machine, :parent, :title, :state, :model,
-                     :path, :branch, :base, :usage, :updated_at, :now)
+                     :path, :branch, :base, :usage, :pr_url, :pr_state, :closed, :updated_at, :now)
                  ON CONFLICT (id) DO UPDATE SET
                      project_id = excluded.project_id,
                      parent_id = excluded.parent_id,
@@ -54,13 +59,18 @@ impl Store {
                      worktree_branch = excluded.worktree_branch,
                      worktree_base = excluded.worktree_base,
                      usage = excluded.usage,
+                     pull_request_url = excluded.pull_request_url,
+                     pull_request_state = excluded.pull_request_state,
+                     closed = excluded.closed,
                      updated_at = excluded.updated_at,
                      changed_at = max(excluded.changed_at, changed_at + 1)
                  WHERE (project_id, parent_id, title, state, model, worktree_path,
-                        worktree_branch, worktree_base, usage, updated_at)
+                        worktree_branch, worktree_base, usage, pull_request_url,
+                        pull_request_state, closed, updated_at)
                      IS NOT (excluded.project_id, excluded.parent_id, excluded.title,
                         excluded.state, excluded.model, excluded.worktree_path,
                         excluded.worktree_branch, excluded.worktree_base, excluded.usage,
+                        excluded.pull_request_url, excluded.pull_request_state, excluded.closed,
                         excluded.updated_at)",
             )?
             .execute(named_params! {
@@ -75,10 +85,31 @@ impl Store {
                 ":branch": worktree.map(|worktree| &worktree.branch),
                 ":base": worktree.map(|worktree| &worktree.base),
                 ":usage": thread.usage.as_ref().map(serde_json::to_string).transpose()?,
+                ":pr_url": pull_request.map(|link| &link.url),
+                ":pr_state": pull_request.map(|link| serde_json::to_string(&link.state)).transpose()?,
+                ":closed": thread.closed,
                 ":updated_at": thread.updated_at,
                 ":now": now(),
             })?;
         Ok(())
+    }
+
+    /// Deletes the thread and its messages. Its children stay, without a parent.
+    pub fn delete_thread(&self, thread: ThreadId) -> Result<()> {
+        let delete = || {
+            let mut connection = self.connection();
+            let transaction = connection.transaction()?;
+            let id = thread.0.as_bytes();
+            transaction.execute("DELETE FROM messages WHERE thread_id = ?1", [id])?;
+            transaction.execute(
+                "UPDATE threads SET parent_id = NULL, changed_at = max(?2, changed_at + 1)
+                 WHERE parent_id = ?1",
+                (id, now()),
+            )?;
+            transaction.execute("DELETE FROM threads WHERE id = ?1", [id])?;
+            transaction.commit()
+        };
+        delete().context("Could not delete the thread")
     }
 
     /// The agent's session for this thread, if it has one.
@@ -148,6 +179,13 @@ fn read(row: &Row) -> rusqlite::Result<Thread> {
     };
     let state: String = row.get("state")?;
     let usage: Option<String> = row.get("usage")?;
+    let url: Option<String> = row.get("pull_request_url")?;
+    let pr_state: Option<String> = row.get("pull_request_state")?;
+    let pull_request = url.zip(pr_state).map(|(url, state)| PullRequestLink {
+        url,
+        // The site is asked again, so an unknown state only waits for it.
+        state: serde_json::from_str(&state).unwrap_or(PullRequestState::Open),
+    });
     Ok(Thread {
         id: ThreadId(Uuid::from_bytes(row.get("id")?)),
         project: ProjectId(Uuid::from_bytes(row.get("project_id")?)),
@@ -160,5 +198,7 @@ fn read(row: &Row) -> rusqlite::Result<Thread> {
         model: row.get("model")?,
         worktree,
         updated_at: row.get("updated_at")?,
+        pull_request,
+        closed: row.get("closed")?,
     })
 }

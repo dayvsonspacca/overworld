@@ -5,6 +5,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
+use overworld_core::model::PullRequestState;
 
 use crate::command::{Finished, Run};
 use crate::repo::{RemoteUrl, Repo, normalize_remote};
@@ -33,6 +34,26 @@ pub fn open_pull_request(dir: &Path, branch: &str, title: &str, body: &str) -> R
     }
     let url = compose_url(&remote, &base, branch, title, body)?;
     Ok(PullRequest::Compose { url })
+}
+
+/// Asks the site whether the pull request is still open. Uses the network.
+pub fn pull_request_state(url: &str) -> Result<PullRequestState> {
+    state_with(OsStr::new("gh"), url)
+}
+
+fn state_with(program: &OsStr, url: &str) -> Result<PullRequestState> {
+    let asked = gh(program)
+        .args(["pr", "view", url, "--json", "state", "--jq", ".state"])
+        .run()?;
+    if !asked.ok() {
+        bail!("`gh` could not read the pull request: {}", asked.stderr.trim());
+    }
+    match asked.text().trim() {
+        "OPEN" => Ok(PullRequestState::Open),
+        "MERGED" => Ok(PullRequestState::Merged),
+        "CLOSED" => Ok(PullRequestState::Closed),
+        other => bail!("`gh` gave an unknown state for the pull request: {other}"),
+    }
 }
 
 /// People with two accounts name hosts such as `github-work` in the SSH
@@ -233,6 +254,16 @@ exit 1"#;
                 .to_string()
                 .contains("No commits between")
         );
+    }
+
+    #[test]
+    fn state_comes_from_the_site() {
+        let state = |script: &str| with_program(script, |gh| state_with(gh, "https://github.com/me/app/pull/7"));
+        let asks = r#"[ "$3" = https://github.com/me/app/pull/7 ] || exit 1"#;
+        assert_eq!(state(&format!("{asks}\necho MERGED")).unwrap(), PullRequestState::Merged);
+        assert_eq!(state("echo OPEN").unwrap(), PullRequestState::Open);
+        assert_eq!(state("echo CLOSED").unwrap(), PullRequestState::Closed);
+        assert!(state("echo 'not found' >&2; exit 1").unwrap_err().to_string().contains("not found"));
     }
 
     #[test]

@@ -18,7 +18,11 @@ const FOOT: f32 = 44.0;
 const SHOWN: usize = 6;
 
 fn threads_of<'a>(s: &'a State, p: &'a Project) -> impl Iterator<Item = &'a Thread> {
-    s.threads.iter().filter(|t| t.project == p.id && t.parent.is_none())
+    s.threads.iter().filter(|t| t.project == p.id && t.parent.is_none() && !t.closed)
+}
+
+fn closed_of<'a>(s: &'a State, p: &'a Project) -> impl Iterator<Item = &'a Thread> {
+    s.threads.iter().filter(|t| t.project == p.id && t.parent.is_none() && t.closed)
 }
 
 pub fn full(s: &State, t: Look, _: &mut Cx<State>, layer: &mut Vec<El>) -> El {
@@ -149,7 +153,29 @@ fn project(s: &State, t: Look, p: &Project) -> El {
     if total == 0 {
         block = block.child(row().h(ROW).px(8.0).center_y().child(text("No threads").font(t.ty.text_small).color(t.c.text_faint)));
     }
+    let closed = closed_of(s, p).count();
+    if closed > 0 {
+        let open = s.shell.closed_projects.contains(&id);
+        block = block.child(show_closed(t, id, open, closed));
+        if open {
+            block = block.children(closed_of(s, p).map(|x| thread_row(s, t, x)));
+        }
+    }
     block
+}
+
+fn show_closed(t: Look, project: ProjectId, open: bool, closed: usize) -> El {
+    let label = if open { "Hide closed".to_owned() } else { format!("Show {closed} closed") };
+    clickable(t, false)
+        .key("closed")
+        .expanded(open)
+        .pl(34.0)
+        .on_press(move |s: &mut State| {
+            if !s.shell.closed_projects.remove(&project) {
+                s.shell.closed_projects.insert(project);
+            }
+        })
+        .child(text(label).font(t.ty.text_small).color(t.c.text_muted))
 }
 
 fn more(t: Look, project: ProjectId, all: bool, hidden: usize) -> El {
@@ -169,7 +195,7 @@ fn more(t: Look, project: ProjectId, all: bool, hidden: usize) -> El {
 fn thread_row(s: &State, t: Look, x: &Thread) -> El {
     let id = x.id;
     let on = s.route == Route::Thread(id);
-    let quiet = !on && x.state == ThreadState::Idle;
+    let quiet = !on && (x.state == ThreadState::Idle || x.closed);
     clickable(t, on)
         .key(format!("{id:?}"))
         .on_press(move |s: &mut State| s.open_thread(id))

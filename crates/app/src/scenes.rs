@@ -1,7 +1,9 @@
 //! Named states for snapshots: `overworld --scene NAME --snap out.png`.
 
 use overworld_core::engine::{AgentStatus, Command, Event};
-use overworld_core::model::{Provider, Thread, ThreadId, ThreadState, Tool};
+use overworld_core::model::{
+    Provider, PullRequestLink, PullRequestState, Thread, ThreadId, ThreadState, Tool,
+};
 use rune::Tx;
 
 use crate::{demo, desktop};
@@ -42,6 +44,27 @@ pub const ALL: &[Scene] = &[
     ("chat-error", |s| {
         open(s, "Login screen");
         s.apply(Event::Error { command: None, message: "Could not change the model: the agent did not answer.".into() });
+    }),
+    ("chat-merged", |s| ending(s, PullRequestState::Merged, false)),
+    ("chat-closed", |s| ending(s, PullRequestState::Merged, true)),
+    ("chat-pull-request", |s| ending(s, PullRequestState::Open, false)),
+    ("thread-menu", |s| {
+        ending(s, PullRequestState::Open, false);
+        s.ending.menu_open = true;
+    }),
+    ("close-refused", |s| {
+        open(s, "Login screen");
+        let thread = demo::thread_named(s, "Login screen").unwrap_or_else(ThreadId::new);
+        let message = "The worktree has work that would be lost: 2 uncommitted file(s) and 0 unpushed commit(s).";
+        s.apply(Event::Error { command: Some(Command::CloseThread { thread, discard_changes: false }), message: message.into() });
+    }),
+    ("delete-thread", |s| {
+        open(s, "Login screen");
+        s.ending.ask_delete(s.current().map(|t| t.id));
+    }),
+    ("sidebar-closed", |s| {
+        ending(s, PullRequestState::Merged, true);
+        s.shell.closed_projects.extend(s.projects.iter().map(|p| p.id));
     }),
     ("first-use", |s| first_use(s, AgentStatus::SignedOut)),
     ("first-use-downloading", |s| first_use(s, AgentStatus::Downloading { percent: 42 })),
@@ -180,6 +203,20 @@ fn open(s: &mut State, title: &str) {
         s.open_thread(id);
     }
     s.pump();
+}
+
+/// The thread "Login screen" with a pull request in `state`.
+fn ending(s: &mut State, state: PullRequestState, closed: bool) {
+    open(s, "Login screen");
+    if let Some(mut thread) = s.current().cloned() {
+        let url = "https://github.com/ana/web-shop/pull/42".to_owned();
+        thread.pull_request = Some(PullRequestLink { url, state });
+        thread.closed = closed;
+        if closed {
+            thread.worktree = None;
+        }
+        s.apply(Event::ThreadChanged(thread));
+    }
 }
 
 fn chat(s: &mut State, title: &str, then: fn(&mut State)) {

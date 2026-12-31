@@ -8,7 +8,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize};
 use super::turns;
 use crate::components::{icon_button, state_mark};
 use crate::icons;
-use crate::screens::shell;
+use crate::screens::{ending, shell};
 use crate::state::State;
 use crate::theme::Look;
 
@@ -19,10 +19,11 @@ pub fn view(s: &State, t: Look, cx: &Cx<State>, thread: &Thread) -> Option<El> {
         ThreadState::Failed(reason) => Some(failed(t, thread.id, reason)),
         ThreadState::WaitingForUser | ThreadState::Finished | ThreadState::Idle => None,
     };
-    if offer.is_none() && state.is_none() {
+    let ending = ending::status(s, t, thread);
+    if offer.is_none() && state.is_none() && ending.is_none() {
         return None;
     }
-    Some(col().key("status").w_full().gap(4.0).children(offer).children(state))
+    Some(col().key("status").w_full().gap(4.0).children(offer).children(state).children(ending))
 }
 
 fn working(s: &State, t: Look, cx: &Cx<State>, thread: ThreadId) -> El {

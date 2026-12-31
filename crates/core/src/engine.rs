@@ -21,8 +21,17 @@ pub enum Command {
     /// `Projects`.
     RemoveProject { project: ProjectId },
     NewThread { project: ProjectId, prompt: String },
-    /// Asks for `Messages` and marks the thread as seen.
+    /// Asks for `Messages` and marks the thread as seen. Also looks again at its pull request.
     OpenThread { thread: ThreadId },
+    /// Removes the worktree and its branch, then marks the thread closed. Without
+    /// `discard_changes`, refused when that would lose work that is not on a remote or on `main`.
+    /// Refused while the thread works. Answers with `ThreadChanged`.
+    CloseThread { thread: ThreadId, discard_changes: bool },
+    /// Answers with `ThreadChanged`. The worktree is created again when the agent changes code.
+    ReopenThread { thread: ThreadId },
+    /// Deletes the conversation and the worktree with its branch, losing what was not delivered.
+    /// Refused while the thread works. Answers with `ThreadDeleted`.
+    DeleteThread { thread: ThreadId },
     SendPrompt { thread: ThreadId, text: String, images: Vec<PathBuf> },
     Cancel { thread: ThreadId },
     Retry { thread: ThreadId },
@@ -70,6 +79,7 @@ pub enum Event {
     Threads(Vec<Thread>),
     /// Created or changed.
     ThreadChanged(Thread),
+    ThreadDeleted(ThreadId),
     Messages { thread: ThreadId, messages: Vec<Message> },
     /// Created or replaced, matched by id.
     MessageChanged { thread: ThreadId, message: Message },

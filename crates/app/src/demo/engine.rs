@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use overworld_core::engine::{AgentStatus, Command, Engine, Event};
 use overworld_core::model::{
-    Delivery, Message, MessageBody, MessageId, Project, ProjectId, Provider, Thread, ThreadId, ThreadState,
+    Delivery, Message, MessageBody, MessageId, Project, ProjectId, Provider, PullRequestLink, PullRequestState, Thread, ThreadId, ThreadState,
 };
 
 use super::data::{Data, USUAL_MODEL, models};
@@ -111,6 +111,8 @@ impl Demo {
             worktree: None,
             updated_at: now(),
             usage: None,
+            pull_request: None,
+            closed: false,
         };
         let id = thread.id;
         self.data().threads.push(thread.clone());
@@ -216,7 +218,17 @@ impl Engine for Demo {
                     self.change(thread, |t| t.state = ThreadState::Idle);
                 }
             }
+            Command::CloseThread { thread, discard_changes: _ } => self.change(thread, |t| {
+                t.closed = true;
+                t.worktree = None;
+            }),
+            Command::ReopenThread { thread } => self.change(thread, |t| t.closed = false),
+            Command::DeleteThread { thread } => {
+                self.data().threads.retain(|t| t.id != thread);
+                emit(Event::ThreadDeleted(thread));
+            }
             Command::SendPrompt { thread, text, images: _ } => {
+                self.change(thread, |t| t.closed = false);
                 self.put(thread, MessageBody::User { text });
                 self.turn(thread);
             }
@@ -272,6 +284,10 @@ impl Engine for Demo {
                     Delivery::PullRequest => "https://github.com/ana/web-shop/pull/42",
                     Delivery::Merge => "Everything is in one commit on main: 9c41e7a",
                 };
+                if how == Delivery::PullRequest {
+                    let url = done.to_owned();
+                    self.change(thread, |t| t.pull_request = Some(PullRequestLink { url, state: PullRequestState::Open }));
+                }
                 emit(Event::Delivered { thread, result: Ok(done.into()) });
             }
             Command::Push { thread } => emit(Event::Pushed { thread, result: Ok("overworld/login-screen".into()) }),

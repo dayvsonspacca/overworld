@@ -49,6 +49,10 @@ pub(crate) fn start(
     for thread in threads {
         core.add_slot(thread).recover(&core);
     }
+    {
+        let _inside = runtime.enter();
+        core.follow_pull_requests();
+    }
 
     let (commands, mut received) = mpsc::unbounded_channel::<Command>();
     let worker = core.clone();
@@ -112,13 +116,26 @@ impl Core {
             Command::OpenThread { thread } => {
                 let slot = self.slot(thread)?;
                 slot.show(self);
+                let core = self.clone();
+                let looked = slot.clone();
+                tokio::spawn(async move { core.look_at_pull_request(&looked).await });
                 let available = self.models();
                 if !available.is_empty() {
                     self.emit(Event::Models { thread, available });
                 }
             }
+            Command::CloseThread { thread, discard_changes } => {
+                self.later(cause, move |core| async move { core.close_thread(thread, discard_changes).await });
+            }
+            Command::ReopenThread { thread } => self.reopen_thread(thread)?,
+            Command::DeleteThread { thread } => {
+                self.later(cause, move |core| async move { core.delete_thread(thread).await });
+            }
             Command::SendPrompt { thread, text, images } => {
-                self.slot(thread)?.send(self, text, images);
+                let slot = self.slot(thread)?;
+                // Writing in a closed thread goes on with it.
+                slot.change(self, |thread| thread.closed = false);
+                slot.send(self, text, images);
             }
             Command::Cancel { thread } => self.slot(thread)?.stop(),
             Command::Retry { thread } => self.slot(thread)?.retry(self),
@@ -222,6 +239,19 @@ impl Core {
         tokio::spawn(async move {
             let worker = core.clone();
             if let Err(error) = blocking(move || work(&worker)).await {
+                core.failed(cause, &error);
+            }
+        });
+    }
+
+    /// Like [`Core::behind`], for work that waits instead of blocking.
+    fn later<F>(self: &Arc<Self>, cause: Command, work: impl FnOnce(Arc<Core>) -> F + Send + 'static)
+    where
+        F: Future<Output = Result<()>> + Send + 'static,
+    {
+        let core = self.clone();
+        tokio::spawn(async move {
+            if let Err(error) = work(core.clone()).await {
                 core.failed(cause, &error);
             }
         });

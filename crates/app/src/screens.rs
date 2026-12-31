@@ -3,6 +3,7 @@
 
 pub mod chat;
 pub mod connections;
+pub mod ending;
 pub mod explorer;
 pub mod first_use;
 pub mod home;

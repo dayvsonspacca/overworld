@@ -9,6 +9,7 @@ mod cancel;
 mod delivery;
 mod errors;
 mod explorer;
+mod lifecycle;
 mod moving;
 mod projects;
 mod questions;

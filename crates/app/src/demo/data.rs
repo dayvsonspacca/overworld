@@ -111,6 +111,8 @@ impl Data {
                 worktree: seed.branch.map(|b| worktree(&project.name, b)),
                 updated_at: at,
                 usage: Some(Usage { context_used: 18_000 + 9_500 * i as u64, context_size: 200_000 }),
+                pull_request: None,
+                closed: false,
             });
         }
         let worktrees = worktrees(&projects, &threads);

@@ -6,6 +6,7 @@ use rune::{El, icon, row, text};
 use super::toggle_tool;
 use crate::components::{diff_stat, icon_toggle};
 use crate::icons;
+use crate::screens::ending;
 use crate::state::State;
 use crate::theme::Look;
 
@@ -14,7 +15,7 @@ pub const HEIGHT: f32 = 48.0;
 const NAMED: f32 = 560.0;
 const WITH_BRANCH: f32 = 720.0;
 
-pub fn view(s: &State, t: Look, thread: &Thread, width: f32) -> El {
+pub fn view(s: &State, t: Look, thread: &Thread, width: f32, layer: &mut Vec<El>) -> El {
     let named = width >= NAMED;
     let project = s.project(thread.project).map(|p| p.name.clone()).unwrap_or_default();
     let place = row()
@@ -50,12 +51,14 @@ pub fn view(s: &State, t: Look, thread: &Thread, width: f32) -> El {
         .center_y()
         .border_sides([0.0, 0.0, 1.0, 0.0], t.c.border_muted)
         .child(place)
+        .children(ending::pull_request(t, thread))
         .child(
             row()
                 .gap(2.0)
                 .center_y()
                 .child(toggle(&icons::FILES, "Explorer", Tool::Explorer, None))
                 .child(toggle(&icons::BRANCH, "Worktrees", Tool::Worktree, None))
-                .child(toggle(&icons::REVIEW, "Review", Tool::Review, changes)),
+                .child(toggle(&icons::REVIEW, "Review", Tool::Review, changes))
+                .child(ending::menu(s, t, thread, layer)),
         )
 }
