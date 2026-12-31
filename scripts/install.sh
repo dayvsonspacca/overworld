@@ -9,6 +9,8 @@ repo="dayvsonspacca/overworld"
 asset="overworld-x86_64-linux.tar.gz"
 bin="${XDG_BIN_HOME:-$HOME/.local/bin}"
 apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+# Not `overworld`, a name another program already uses.
+name="overworld-ide"
 
 if [ "$(uname -s)" != Linux ] || [ "$(uname -m)" != x86_64 ]; then
     echo "Overworld is only released for 64-bit Linux (x86-64) for now." >&2
@@ -25,21 +27,21 @@ tar -xzf "$work/$asset" -C "$work" overworld
 
 mkdir -p "$bin" "$apps"
 # Renamed into place, so a running Overworld keeps working until it restarts.
-install -m 755 "$work/overworld" "$bin/.overworld.new"
-mv -f "$bin/.overworld.new" "$bin/overworld"
+install -m 755 "$work/overworld" "$bin/.$name.new"
+mv -f "$bin/.$name.new" "$bin/$name"
 
 cat > "$apps/dev.dayvsonspacca.overworld.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Overworld
 Comment=Desktop IDE for AI coding
-Exec=$bin/overworld
+Exec=$bin/$name
 Terminal=false
 Categories=Development;IDE;
 StartupWMClass=dev.dayvsonspacca.overworld
 EOF
 
-echo "Overworld installed in $bin/overworld. Open it from the applications menu."
+echo "Overworld installed in $bin/$name. Open it from the applications menu."
 case ":$PATH:" in
     *":$bin:"*) ;;
     *) echo "To start it from a terminal, add $bin to your PATH." ;;

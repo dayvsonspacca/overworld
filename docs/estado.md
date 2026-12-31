@@ -13,7 +13,7 @@ Atualizado em 30/12/2026. Leia antes de começar, e atualize ao terminar algo qu
 
 ## Para usar a versão nova
 
-Instale uma vez com `scripts/install.sh`, que baixa a última release para `~/.local/bin/overworld`. Depois, cada PR mergeado vira uma versão que o próprio app oferece em "Update".
+Instale uma vez com `scripts/install.sh`, que baixa a última release para `~/.local/bin/overworld-ide`. Depois, cada PR mergeado vira uma versão que o próprio app oferece em "Update".
 
 Para testar um build local antes do merge: feche o app com Quit, rode `scripts/cargo.sh build -p overworld` e abra `target/debug/overworld`. Não faça esse build com o app aberto.
 
