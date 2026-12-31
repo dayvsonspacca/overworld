@@ -12,7 +12,7 @@ use overworld_core::model::{
 };
 
 use crate::desktop;
-use crate::screens::{chat, connections, explorer, home, new_thread, review, settings, shell, worktree};
+use crate::screens::{chat, connections, ending, explorer, home, new_thread, review, settings, shell, worktree};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Route {
@@ -72,6 +72,7 @@ pub struct State {
     pub home: home::Ui,
     pub new_thread: new_thread::Ui,
     pub chat: chat::Ui,
+    pub ending: ending::Ui,
     pub explorer: explorer::Ui,
     pub worktree: worktree::Ui,
     pub review: review::Ui,
@@ -103,6 +104,7 @@ impl State {
             home: home::Ui::default(),
             new_thread: new_thread::Ui::default(),
             chat: chat::Ui::default(),
+            ending: ending::Ui::default(),
             explorer: explorer::Ui::default(),
             worktree: worktree::Ui::default(),
             review: review::Ui::default(),
@@ -135,6 +137,7 @@ impl State {
     pub fn apply(&mut self, event: Event) {
         shell::on_event(self, &event);
         chat::on_event(self, &event);
+        ending::on_event(self, &event);
         home::on_event(self, &event);
         new_thread::on_event(self, &event);
         explorer::on_event(self, &event);
@@ -155,6 +158,12 @@ impl State {
                 shell::leave_what_is_gone(self);
             }
             Event::ThreadChanged(thread) => self.thread_changed(thread),
+            Event::ThreadDeleted(id) => {
+                self.threads.retain(|t| t.id != id);
+                self.messages.remove(&id);
+                self.models.remove(&id);
+                shell::leave_what_is_gone(self);
+            }
             Event::Messages { thread, messages } => {
                 self.messages.insert(thread, messages);
             }
@@ -185,6 +194,7 @@ impl State {
                 ..
             } => {}
             Event::Error { command, .. } if settings::explains(self, command.as_ref()) => {}
+            Event::Error { command, message } if ending::explains(self, command.as_ref(), &message) => {}
             Event::Error { message, .. } => self.error = Some(message),
             Event::Settings { .. }
             | Event::OpenTool { .. }

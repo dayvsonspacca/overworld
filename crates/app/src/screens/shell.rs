@@ -11,7 +11,7 @@ use rune::{Cx, El, Spring, col, icon, row, text};
 use rune_kit::shell::SplitPane;
 use rune_kit::{Button, ButtonVariant};
 
-use super::{chat, explorer, first_use, home, new_thread, review, settings, worktree};
+use super::{chat, ending, explorer, first_use, home, new_thread, review, settings, worktree};
 use crate::components::problem;
 use crate::state::{Route, State};
 use crate::theme::Look;
@@ -38,6 +38,8 @@ pub struct Ui {
     pub folded_projects: HashSet<ProjectId>,
     /// Projects showing every thread in the sidebar.
     pub full_projects: HashSet<ProjectId>,
+    /// Projects showing their closed threads in the sidebar.
+    pub closed_projects: HashSet<ProjectId>,
     pub menu_open: bool,
 }
 
@@ -51,6 +53,7 @@ impl Default for Ui {
             offered: HashMap::new(),
             folded_projects: HashSet::new(),
             full_projects: HashSet::new(),
+            closed_projects: HashSet::new(),
             menu_open: false,
         }
     }
@@ -177,11 +180,12 @@ fn main_area(s: &State, t: Look, cx: &mut Cx<State>, layer: &mut Vec<El>) -> El 
         .key("chat-pane")
         .w_full()
         .h_full()
-        .child(header::view(s, t, thread, chat_width(s, cx.window_width())))
+        .child(header::view(s, t, thread, chat_width(s, cx.window_width()), layer))
         .children(s.error.as_deref().map(|error| {
             row().key("error").w_full().px(16.0).pt(8.0).child(problem(t, error, |s| s.error = None))
         }))
         .child(col().grow(1.0).min_h(0.0).w_full().child(chat::view(s, t, cx, layer)));
+    ending::confirm(s, t, layer);
     let Some(tool) = s.open_tool() else { return chat };
     let tool = match tool {
         Tool::Explorer => explorer::view(s, t, cx, layer),

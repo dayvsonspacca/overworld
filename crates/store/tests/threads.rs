@@ -1,7 +1,10 @@
 mod common;
 
-use common::{Fixture, thread};
-use overworld_core::model::{ProjectId, Thread, ThreadId, ThreadState, Usage, Worktree};
+use common::{Fixture, message, thread};
+use overworld_core::model::{
+    MessageBody, ProjectId, PullRequestLink, PullRequestState, Thread, ThreadId, ThreadState,
+    Usage, Worktree,
+};
 use uuid::Uuid;
 
 fn changed_at(fixture: &Fixture) -> i64 {
@@ -53,6 +56,11 @@ fn round_trips_every_field() {
             context_used: 12,
             context_size: u64::MAX,
         }),
+        pull_request: Some(PullRequestLink {
+            url: "https://github.com/me/app/pull/7".into(),
+            state: PullRequestState::Merged,
+        }),
+        closed: true,
         ..thread(parent.project)
     };
     fixture.store.save_thread(&child).unwrap();
@@ -65,6 +73,8 @@ fn round_trips_every_field() {
     child.usage = None;
     child.model = None;
     child.parent = None;
+    child.pull_request = None;
+    child.closed = false;
     fixture.store.save_thread(&child).unwrap();
     assert_eq!(fixture.store.threads().unwrap(), [child, parent]);
 }
@@ -197,4 +207,26 @@ fn remembers_that_the_model_was_picked() {
     fixture.store.save_thread(&thread).unwrap();
     assert!(fixture.reopen().model_picked(thread.id).unwrap());
     assert_eq!(fixture.store.threads().unwrap(), [thread]);
+}
+
+#[test]
+fn deletes_a_thread_with_its_messages() {
+    let fixture = Fixture::new();
+    let parent = fixture.saved_thread();
+    let child = Thread {
+        parent: Some(parent.id),
+        ..thread(parent.project)
+    };
+    let store = &fixture.store;
+    store.save_thread(&child).unwrap();
+    let text = MessageBody::User { text: "oi".into() };
+    store.save_message(parent.id, &message(text)).unwrap();
+
+    store.delete_thread(parent.id).unwrap();
+    let orphan = Thread {
+        parent: None,
+        ..child
+    };
+    assert_eq!(fixture.reopen().threads().unwrap(), [orphan]);
+    assert!(store.messages(parent.id).unwrap().is_empty());
 }

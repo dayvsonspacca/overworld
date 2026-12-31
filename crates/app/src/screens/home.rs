@@ -26,12 +26,12 @@ pub fn on_event(_: &mut State, _: &Event) {}
 
 /// The last threads worked on. Threads delegated to an agent stay with their parent.
 fn recent(s: &State) -> impl Iterator<Item = &Thread> {
-    s.threads.iter().filter(|x| x.parent.is_none()).take(SHOWN)
+    s.threads.iter().filter(|x| x.parent.is_none() && !x.closed).take(SHOWN)
 }
 
 /// Threads that wait for the user and [`recent`] leaves out.
 fn waiting_elsewhere(s: &State) -> Vec<&Thread> {
-    let rest = s.threads.iter().filter(|x| x.parent.is_none()).skip(SHOWN);
+    let rest = s.threads.iter().filter(|x| x.parent.is_none() && !x.closed).skip(SHOWN);
     rest.filter(|x| x.state == ThreadState::WaitingForUser).collect()
 }
 

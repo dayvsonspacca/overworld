@@ -139,6 +139,11 @@ impl Ide {
                 }
                 self.threads.insert(thread.id, thread);
             }
+            Event::ThreadDeleted(thread) => {
+                self.threads.remove(&thread);
+                self.messages.remove(&thread);
+                self.complete.remove(&thread);
+            }
             Event::Messages { thread, messages } => {
                 if !self.complete.insert(thread) {
                     let shown = self.messages.entry(thread).or_default();

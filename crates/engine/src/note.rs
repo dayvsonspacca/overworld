@@ -69,6 +69,8 @@ mod tests {
             worktree: None,
             updated_at: 0,
             usage: None,
+            pull_request: None,
+            closed: false,
         };
         let say = |body| Message {
             id: MessageId::new(),

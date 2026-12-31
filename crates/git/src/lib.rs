@@ -21,6 +21,6 @@ pub use deliver::{MergeOutcome, commit_all};
 pub use diff::diff;
 pub use files::{list_files, read_file};
 pub use note::{commit_message, commit_note};
-pub use pull_request::{PullRequest, compose_url, open_pull_request};
+pub use pull_request::{PullRequest, compose_url, open_pull_request, pull_request_state};
 pub use remote::{PullOutcome, PushOutcome, pull, push};
 pub use repo::{Repo, normalize_remote};

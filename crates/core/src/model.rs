@@ -72,6 +72,24 @@ pub struct Thread {
     /// Last activity from the user or the agent.
     pub updated_at: Timestamp,
     pub usage: Option<Usage>,
+    /// The last one opened from this thread.
+    pub pull_request: Option<PullRequestLink>,
+    /// Closed threads leave the lists but keep their conversation, and can be reopened.
+    pub closed: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PullRequestLink {
+    pub url: String,
+    pub state: PullRequestState,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PullRequestState {
+    Open,
+    Merged,
+    /// Closed without merging.
+    Closed,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

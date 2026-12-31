@@ -5,7 +5,8 @@ use std::sync::Arc;
 use anyhow::{Result, anyhow};
 use overworld_core::engine::{Event, HandoffError, HandoffErrorKind};
 use overworld_core::model::{
-    Delivery, ProjectId, Thread, ThreadId, ThreadState, Worktree,
+    Delivery, ProjectId, PullRequestLink, PullRequestState, Thread, ThreadId, ThreadState,
+    Worktree,
 };
 use overworld_git::{
     MergeOutcome, PullOutcome, PullRequest, PushOutcome, Repo, catch_up, commit_all,
@@ -116,6 +117,8 @@ impl Core {
             worktree,
             updated_at: now(),
             usage: None,
+            pull_request: None,
+            closed: false,
         };
         // Until it is known here, a thread of the store looks like one of a removed project.
         let _turn = lock(&self.projects);
@@ -214,6 +217,8 @@ fn pull_request(core: &Core, slot: &Slot, worktree: &Worktree, message: &str) ->
     Ok(match opened {
         PullRequest::Created { url } => {
             slot.notice(core, format!("Pull request opened: {url}"));
+            let link = PullRequestLink { url: url.clone(), state: PullRequestState::Open };
+            slot.change(core, |thread| thread.pull_request = Some(link));
             url
         }
         // The interface opens the page, where the user finishes.
