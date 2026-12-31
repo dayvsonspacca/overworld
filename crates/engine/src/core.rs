@@ -15,6 +15,7 @@ use overworld_store::Store;
 use crate::connector::Connector;
 use crate::settings::Preferences;
 use crate::slot::Slot;
+use crate::updates::Updates;
 
 pub(crate) type Emit = Box<dyn Fn(Event) + Send + Sync>;
 
@@ -32,6 +33,7 @@ pub(crate) struct Core {
     /// See [`InUse`](crate::projects::InUse). A project comes once for each use.
     pub in_use: Mutex<Vec<ProjectId>>,
     pub preferences: Mutex<Preferences>,
+    pub updates: Mutex<Updates>,
     emit: Emit,
     /// The agents are being killed: how their turns end says nothing.
     quitting: AtomicBool,
@@ -49,6 +51,7 @@ impl Core {
             slots: Mutex::default(),
             projects: Mutex::default(),
             in_use: Mutex::default(),
+            updates: Mutex::default(),
             emit,
             quitting: AtomicBool::new(false),
         })

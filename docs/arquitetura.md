@@ -6,6 +6,7 @@ Como a base está organizada por dentro. O que o produto faz está na [spec da b
 app ──Command──▶ engine ──▶ agent ──ACP──▶ claude-agent-acp ──▶ claude
     ◀──Event───         ──▶ git                                   │
                         ──▶ store                                 │
+                        ──▶ update ──▶ releases no GitHub        │
                         ◀───────────── portão ◀── overworld hook ◀┘
 ```
 
@@ -49,6 +50,21 @@ SQLite em `<dados>/overworld.db`. Toda linha tem `changed_at`. O caminho do proj
 
 `NeedsWorktree` é a primeira alteração de uma thread sem worktree.
 
+## `update`
+
+Qual versão roda, se saiu outra mais nova e a troca do executável.
+
+- A versão vem de `OVERWORLD_VERSION` na compilação. Sem ela, o build é de desenvolvimento e nunca se atualiza: uma release apagaria o build do próprio desenvolvedor.
+- Pergunta à API pública de releases do GitHub, sem login. Só existe arquivo para Linux x86-64.
+- O novo executável é escrito ao lado do antigo, conferido pelo SHA-256 e renomeado por cima. O processo que roda continua com o antigo até reiniciar.
+
+## Versões
+
+- Cada PR roda os testes no CI (`.github/workflows/ci.yml`).
+- Cada merge na `main` vira a release `v0.0.N`, com N um a mais que a última tag (`.github/workflows/release.yml`). As notas listam os PRs.
+- O `engine` procura uma release ao abrir e a cada hora. A barra lateral mostra "Update"; depois de instalar, "Restart", que fecha pelo caminho normal do "Quit" e abre a versão nova.
+- Instalar pela primeira vez: `scripts/install.sh`, que põe o executável em `~/.local/bin/overworld-ide` (não `overworld`, nome que outro programa já usa) e cria a entrada no menu de aplicativos.
+
 ## `engine`
 
 Um `Command` vira trabalho em segundo plano, e a resposta volta como `Event`.
@@ -64,6 +80,7 @@ Um `Command` vira trabalho em segundo plano, e a resposta volta como `Event`.
 | `transcript` | Transforma o que o agente diz em mensagens salvas e mostradas |
 | `connector` | Instalação, login e o adaptador em execução |
 | `settings` | As configurações e os modelos conhecidos, cada um em um arquivo da pasta de dados |
+| `updates` | Procura a versão nova de hora em hora e a instala quando o usuário pede |
 | `projects`, `explorer`, `worktrees`, `delivery`, `note` | Um comando ou tela cada |
 
 ### A primeira alteração de uma thread

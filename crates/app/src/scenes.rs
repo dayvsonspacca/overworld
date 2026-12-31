@@ -1,6 +1,6 @@
 //! Named states for snapshots: `overworld --scene NAME --snap out.png`.
 
-use overworld_core::engine::{AgentStatus, Command, Event};
+use overworld_core::engine::{AgentStatus, Command, Event, UpdateStatus};
 use overworld_core::model::{
     Provider, PullRequestLink, PullRequestState, Thread, ThreadId, ThreadState, Tool,
 };
@@ -72,6 +72,8 @@ pub const ALL: &[Scene] = &[
     ("first-use-unavailable", |s| {
         first_use(s, AgentStatus::Unavailable("could not download: no internet connection.".into()));
     }),
+    ("update", |s| s.apply(Event::Update(UpdateStatus::Available { version: "0.0.13".into() }))),
+    ("update-installed", |s| s.apply(Event::Update(UpdateStatus::Installed { version: "0.0.13".into() }))),
     ("signed-out", |s| s.apply(Event::Agent { provider: Provider::default(), status: AgentStatus::SignedOut })),
     ("settings", settings::opened),
     ("settings-rail", |s| {

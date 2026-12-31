@@ -8,15 +8,20 @@ Atualizado em 30/12/2026. Leia antes de começar, e atualize ao terminar algo qu
 - **Configurações:** conexões, aparência, modelo padrão e remoção de projetos.
 - **Provedores separados:** o que é particular de um agente fica em `crates/agent/src/providers/`. Só existe o do Claude. Um agente que não consegue esperar o bloqueio antes de agir é recusado.
 - **Fim de uma thread:** a thread guarda o PR que abriu e consulta o estado dele pelo `gh` ao ser aberta e a cada 5 minutos. Mostra "#N Open/Merged/Closed" no cabeçalho e, depois do merge, oferece "Close thread". Fechar remove a worktree e a branch local e arquiva a thread: ela sai da Home, fica em "Show N closed" na sidebar e volta ao receber uma mensagem ou com "Reopen". Se fechar perderia trabalho, a IDE pergunta antes. "Delete thread…", no menu do cabeçalho, apaga a conversa e a worktree após confirmação.
+- **Versões:** cada PR roda os testes no CI, e cada merge na `main` publica a release `v0.0.N` para Linux x86-64. O app procura uma release nova ao abrir e a cada hora, mostra "Update" no topo da barra lateral e, depois de instalar, "Restart". Build feito a partir do código não se atualiza.
 - **O Overworld trabalha nele mesmo:** numa cópia, criou a worktree, mudou o código, compilou, rodou os testes do `core` e do `engine` e entregou na `main`.
 
 ## Para usar a versão nova
 
-Feche o app com Quit, rode `scripts/cargo.sh build -p overworld` em `~/Projetos/me/overworld` e abra `target/debug/overworld`. Não faça esse build com o app aberto.
+Instale uma vez com `scripts/install.sh`, que baixa a última release para `~/.local/bin/overworld-ide`. Depois, cada PR mergeado vira uma versão que o próprio app oferece em "Update".
+
+Para testar um build local antes do merge: feche o app com Quit, rode `scripts/cargo.sh build -p overworld` e abra `target/debug/overworld`. Não faça esse build com o app aberto.
 
 ## Falta na base
 
-- Nunca foi compilada nem testada no Windows 11.
+- Nunca foi compilada nem testada no Windows 11. Não há release para Windows nem para macOS.
+- A atualização nunca rodou contra uma release de verdade: falta o primeiro merge com o fluxo novo.
+- Na barra lateral recolhida, "Update" não aparece.
 - Não verificados com uso real: bandeja, `gh pr create` e push para um remoto de verdade.
 - Não dá para trocar de conta já conectado.
 - O ciclo proposta → PR → fechar nunca rodou contra o GitHub de verdade. Um PR criado pela página do site, quando o `gh` não está logado, não fica guardado na thread.
