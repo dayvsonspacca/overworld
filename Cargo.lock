@@ -949,6 +949,7 @@ dependencies = [
  "overworld-core",
  "overworld-git",
  "overworld-store",
+ "overworld-update",
  "serde_json",
  "tempfile",
  "tokio",

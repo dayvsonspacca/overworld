@@ -11,6 +11,7 @@ overworld-agent.workspace = true
 overworld-core.workspace = true
 overworld-git.workspace = true
 overworld-store.workspace = true
+overworld-update.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 uuid.workspace = true
