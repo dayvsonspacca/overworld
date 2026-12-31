@@ -7,6 +7,8 @@ mod quit;
 mod tray;
 
 use std::collections::HashSet;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use overworld_core::engine::{Command, Event};
@@ -33,7 +35,12 @@ pub struct Ui {
     /// Threads with a notification that may still be on screen.
     notified: HashSet<ThreadId>,
     quit: Option<quit::Ask>,
+    /// The user quits to start the new version.
+    pub relaunch: bool,
 }
+
+/// Set as the app quits, for [`relaunch_if_asked`], which runs once the window is gone.
+static RELAUNCH: AtomicBool = AtomicBool::new(false);
 
 /// Gives the process its identity. False when Overworld already runs: its window was brought
 /// forward and this process has nothing to do.
@@ -72,6 +79,7 @@ pub fn attach(app: App<State>, app_id: &'static str, prefs: &Prefs) -> App<State
         })
         .on_quit(|s, _| {
             save_placement(s);
+            RELAUNCH.store(s.desktop.relaunch, Ordering::SeqCst);
             // The system will not wait for the cleanup below.
             if rune::session_ending() {
                 s.engine().send(Command::Quit);
@@ -84,6 +92,16 @@ pub fn attach(app: App<State>, app_id: &'static str, prefs: &Prefs) -> App<State
         app = app.window_placement(placement);
     }
     app
+}
+
+/// Starts `exe` again when the user quit to restart into a new version. Call after the app quit.
+pub fn relaunch_if_asked(exe: Option<&Path>) {
+    let Some(exe) = exe.filter(|_| RELAUNCH.load(Ordering::SeqCst)) else { return };
+    // Or the new process would find this one and hand its start over to it.
+    rune::release_instance();
+    if let Err(error) = std::process::Command::new(exe).spawn() {
+        eprintln!("Could not start Overworld again: {error}");
+    }
 }
 
 fn stop_engine(s: &mut State, cleanup: QuitCleanup, _: &mut Tx) {

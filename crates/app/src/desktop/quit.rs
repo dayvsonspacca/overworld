@@ -119,6 +119,7 @@ pub fn unchecked(s: &mut State, reason: &str) {
 
 fn cancel(s: &mut State) {
     s.desktop.quit = None;
+    s.desktop.relaunch = false;
 }
 
 pub fn view(s: &State, t: Look, layer: &mut Vec<El>) {
