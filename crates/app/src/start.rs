@@ -8,7 +8,7 @@ use overworld_core::engine::{Command, Engine, Event};
 use rune::dirs::AppDirs;
 use rune::{App, AppHandle, Tx};
 
-use crate::desktop::{self, Prefs};
+use crate::desktop::{self, Pastes, Prefs};
 use crate::state::{Inbox, State};
 use crate::demo;
 
@@ -24,10 +24,11 @@ pub fn run(app: App<State>) {
     }
     let handle = app.handle();
     let prefs = Prefs::open(id);
-    desktop::attach(app, id, &prefs).init(move || state(handle, prefs, demo)).run();
+    let pastes = Pastes::open(id);
+    desktop::attach(app, id, &prefs).init(move || state(handle, prefs, pastes, demo)).run();
 }
 
-fn state(handle: AppHandle<State>, prefs: Prefs, demo: bool) -> State {
+fn state(handle: AppHandle<State>, prefs: Prefs, pastes: Option<Pastes>, demo: bool) -> State {
     let window = handle.clone();
     let on_event = move |event: Event| {
         window.update(move |s: &mut State, tx: &mut Tx| {
@@ -49,6 +50,7 @@ fn state(handle: AppHandle<State>, prefs: Prefs, demo: bool) -> State {
     s.appearance = prefs.appearance();
     s.desktop.handle = Some(handle);
     s.desktop.prefs = Some(prefs);
+    s.desktop.pastes = pastes;
     s.send(Command::Load);
     s
 }

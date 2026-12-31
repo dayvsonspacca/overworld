@@ -2,6 +2,7 @@
 
 mod composer;
 mod mention;
+mod paste;
 mod prose;
 mod question;
 pub mod samples;

@@ -1,6 +1,7 @@
 //! What the app does outside its window: tray, notifications, single instance and quitting.
 
 mod notify;
+pub mod pastes;
 mod prefs;
 mod quit;
 mod tray;
@@ -14,6 +15,7 @@ use rune::{App, AppHandle, CloseResponse, QuitCleanup, QuitReason, QuitResponse,
 
 use crate::state::{Effect, Route, State};
 
+pub use pastes::Pastes;
 pub use prefs::Prefs;
 pub use quit::{request as request_quit, tick, view};
 
@@ -25,6 +27,7 @@ pub struct Ui {
     /// `None` in snapshots and tests: there is no desktop to talk to.
     pub handle: Option<AppHandle<State>>,
     pub prefs: Option<Prefs>,
+    pub pastes: Option<Pastes>,
     tray: Option<Tray>,
     waiting_shown: usize,
     /// Threads with a notification that may still be on screen.

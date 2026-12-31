@@ -11,7 +11,7 @@ use rune_kit::{
     TextAreaMetrics,
 };
 
-use super::{Fit, mention, question, transcript};
+use super::{Fit, mention, paste, question, transcript};
 use crate::components::icon_button;
 use crate::icons;
 use crate::screens::connections::{model_label, model_name};
@@ -60,7 +60,7 @@ pub fn attach(s: &mut State, thread: ThreadId, paths: &[PathBuf]) {
     draft.edit.focused = true;
 }
 
-fn is_image(path: &Path) -> bool {
+pub fn is_image(path: &Path) -> bool {
     path.extension().is_some_and(|e| IMAGES.iter().any(|known| e.eq_ignore_ascii_case(known)))
 }
 
@@ -170,13 +170,7 @@ pub fn view(s: &State, t: Look, thread: &Thread, fit: Fit, layer: &mut Vec<El>) 
         .on_edit(move |s: &mut State| &mut self::draft(s, id).edit)
         .on_change(move |s: &mut State, _: &mut Tx| mention::edited(s, id))
         .on_key_preview(move |s: &mut State, event, tx| on_key(s, id, event, tx))
-        .on_input_paste(move |s: &mut State, content, _| {
-            let images = content.files().iter().any(|p| is_image(p));
-            if images {
-                attach(s, id, content.files());
-            }
-            images
-        })
+        .on_input_paste(move |s: &mut State, content, _| paste::take(s, id, content))
         .on_submit(move |s: &mut State, tx: &mut Tx| send(s, id, tx))
         .build(writing(t));
 

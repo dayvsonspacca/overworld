@@ -903,6 +903,7 @@ dependencies = [
  "rune",
  "rune-kit",
  "rune-notify",
+ "tempfile",
 ]
 
 [[package]]

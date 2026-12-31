@@ -18,7 +18,6 @@ Feche o app com Quit, rode `scripts/cargo.sh build -p overworld` em `~/Projetos/
 
 - Nunca foi compilada nem testada no Windows 11.
 - Não verificados com uso real: bandeja, `gh pr create` e push para um remoto de verdade.
-- Não dá para colar imagem no chat, só anexar.
 - Não dá para trocar de conta já conectado.
 - O ciclo proposta → PR → fechar nunca rodou contra o GitHub de verdade. Um PR criado pela página do site, quando o `gh` não está logado, não fica guardado na thread.
 - Só 6 sessões ficam abertas ao mesmo tempo. As outras voltam ao receber mensagem.
